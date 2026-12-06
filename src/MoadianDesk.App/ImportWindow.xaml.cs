@@ -19,11 +19,12 @@ public partial class ImportWindow : Window
         InitializeComponent();
         _direction = direction;
         PageTitle.Text = direction == ImportDirection.Purchase ? "ورود اطلاعات خرید" : "ورود اطلاعات فروش";
-        var currentJalaliYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
-        for (var year = currentJalaliYear - 5; year <= currentJalaliYear + 2; year++)
+        for (var year = 1402; year <= 1410; year++)
             FiscalYearCombo.Items.Add(new ComboBoxItem { Content = year.ToString(), Tag = year });
+        var currentJalaliYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
         FiscalYearCombo.SelectedItem = FiscalYearCombo.Items
-            .OfType<ComboBoxItem>().FirstOrDefault(item => (int)item.Tag == currentJalaliYear);
+            .OfType<ComboBoxItem>().FirstOrDefault(item => (int)item.Tag == currentJalaliYear)
+            ?? FiscalYearCombo.Items.OfType<ComboBoxItem>().First(item => (int)item.Tag == 1405);
         QuarterCombo.SelectedIndex = -1;
     }
 
