@@ -508,6 +508,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     invoice.SystemStatus,
                     invoice.SettlementMethod,
                     invoice.IssueDate,
+                    invoice.FiscalYearJalaliYear,
+                    invoice.FiscalQuarter,
                     invoice.SubjectType,
                     invoice.RawRowJson
                 };
@@ -538,6 +540,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                             row.SystemStatus,
                             row.SettlementMethod,
                             row.IssueDate,
+                            row.FiscalYearJalaliYear,
+                            row.FiscalQuarter,
                             row.SubjectType,
                             RawRowJson = JsonSerializer.Serialize(row.RawValues)
                         }),
@@ -643,6 +647,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             ["SystemStatus"] = row.SystemStatus,
             ["SettlementMethod"] = row.SettlementMethod,
             ["IssueDate"] = row.IssueDate,
+            ["FiscalYearJalaliYear"] = row.FiscalYearJalaliYear,
+            ["FiscalQuarter"] = row.FiscalQuarter,
             ["SubjectType"] = row.SubjectType,
             ["RawRowJson"] = JsonSerializer.Serialize(row.RawValues)
         };
