@@ -69,7 +69,9 @@ internal static class ExcelValueNormalizer
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var normalized = NormalizeDigits(value).Trim();
-        var parts = normalized.Split('/', '-', '.');
+        var datePart = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(datePart)) return null;
+        var parts = datePart.Split('/', '-', '.');
         if (parts.Length == 3 &&
             int.TryParse(parts[0], out var year) &&
             int.TryParse(parts[1], out var month) &&
