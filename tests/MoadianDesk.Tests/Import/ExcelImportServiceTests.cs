@@ -104,7 +104,9 @@ public sealed class ExcelImportServiceTests
         var service = new ExcelImportService(database.Context);
         var creditFile = SyntheticWorkbook.Create(
             SyntheticRow.Credit("TAXCREDIT004", "مشتری", "12345678901"));
-        await service.ConfirmAsync(await service.PreviewAsync(creditFile, ImportDirection.Sales));
+        var creditPreview = await service.PreviewAsync(creditFile, ImportDirection.Sales);
+        creditPreview.FiscalQuarter = 3;
+        await service.ConfirmAsync(creditPreview);
 
         var cashFile = SyntheticWorkbook.Create(
             SyntheticRow.Cash("TAXCREDIT004", "مشتری", "12345678901"));
