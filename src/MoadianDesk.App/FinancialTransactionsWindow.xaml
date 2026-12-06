@@ -61,7 +61,7 @@
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="صورتحساب‌های باز همان شخص — مبلغ تخصیص را وارد کنید" Style="{StaticResource SectionTitle}" Margin="4,2,4,12"/>
-                <DataGrid x:Name="AllocationsGrid" ItemsSource="{Binding}" AutoGenerateColumns="False"
+                <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False"
                           IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           FlowDirection="RightToLeft" RowHeight="36" FontSize="12"
