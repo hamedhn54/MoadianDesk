@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
+using Xunit;
 
 namespace MoadianDesk.Tests.Finance;
 
@@ -23,10 +24,7 @@ public sealed class FinancialSchemaTests
             Assert.Equal(0, await db.PaymentAllocations.CountAsync());
             Assert.Equal(0, await db.CheckInstruments.CountAsync());
         }
-        finally
-        {
-            DeleteDatabase(path);
-        }
+        finally { DeleteDatabase(path); }
     }
 
     [Fact]
@@ -46,17 +44,11 @@ public sealed class FinancialSchemaTests
 
             db.PaymentAllocations.Add(new PaymentAllocation
             {
-                FinancialTransactionId = transaction.Id,
-                InvoiceId = invoice.Id,
-                AmountRial = 100
+                FinancialTransactionId = transaction.Id, InvoiceId = invoice.Id, AmountRial = 100
             });
-
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         }
-        finally
-        {
-            DeleteDatabase(path);
-        }
+        finally { DeleteDatabase(path); }
     }
 
     [Fact]
@@ -75,17 +67,11 @@ public sealed class FinancialSchemaTests
 
             db.PaymentAllocations.Add(new PaymentAllocation
             {
-                FinancialTransactionId = transaction.Id,
-                InvoiceId = invoice.Id,
-                AmountRial = 101
+                FinancialTransactionId = transaction.Id, InvoiceId = invoice.Id, AmountRial = 101
             });
-
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         }
-        finally
-        {
-            DeleteDatabase(path);
-        }
+        finally { DeleteDatabase(path); }
     }
 
     [Fact]
@@ -102,45 +88,30 @@ public sealed class FinancialSchemaTests
 
             db.FinancialTransactions.Add(new FinancialTransaction
             {
-                PersonId = person.Id,
-                Direction = FinancialTransactionDirection.Receipt,
-                Method = FinancialTransactionMethod.LetterOfCredit,
-                AmountRial = 100,
+                PersonId = person.Id, Direction = FinancialTransactionDirection.Receipt,
+                Method = FinancialTransactionMethod.LetterOfCredit, AmountRial = 100,
                 TransactionDate = new DateOnly(2026, 12, 6)
             });
-
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         }
-        finally
-        {
-            DeleteDatabase(path);
-        }
+        finally { DeleteDatabase(path); }
     }
 
     private static Person NewPerson(string name) => new() { DisplayName = name };
-
     private static Invoice NewInvoice(Person person, long balance) => new()
     {
-        Person = person,
-        Direction = InvoiceDirection.Purchase,
-        TaxInvoiceNumber = Guid.NewGuid().ToString("N"),
-        TotalAmountRial = balance,
-        InternalBalanceRial = balance,
-        SystemStatus = "تأیید شده"
+        Person = person, Direction = InvoiceDirection.Purchase,
+        TaxInvoiceNumber = Guid.NewGuid().ToString("N"), TotalAmountRial = balance,
+        InternalBalanceRial = balance, SystemStatus = "تأیید شده"
     };
-
     private static FinancialTransaction NewTransaction(Person person, long amount) => new()
     {
-        Person = person,
-        Direction = FinancialTransactionDirection.Payment,
-        Method = FinancialTransactionMethod.BankTransfer,
-        AmountRial = amount,
+        Person = person, Direction = FinancialTransactionDirection.Payment,
+        Method = FinancialTransactionMethod.BankTransfer, AmountRial = amount,
         TransactionDate = new DateOnly(2026, 12, 6)
     };
-
     private static string NewDatabasePath() =>
         Path.Combine(Path.GetTempPath(), $"moadian-finance-{Guid.NewGuid():N}.db");
-
     private static void DeleteDatabase(string path)
     {
         if (File.Exists(path)) File.Delete(path);
