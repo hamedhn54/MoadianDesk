@@ -11,6 +11,9 @@ public sealed class Invoice
     public string SystemStatus { get; set; } = string.Empty;
     public string? SubjectType { get; set; }
     public DateOnly? IssueDate { get; set; }
+    public int? FiscalYearJalaliYear { get; set; }
+    public FiscalYear? FiscalYear { get; set; }
+    public int? FiscalQuarter { get; set; }
     public long TotalAmountRial { get; set; }
     public long SystemSettlementBalanceRial { get; set; }
     public long InternalBalanceRial { get; set; }
