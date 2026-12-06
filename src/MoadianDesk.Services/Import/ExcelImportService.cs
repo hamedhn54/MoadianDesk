@@ -57,6 +57,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
         var seenTaxNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenPersons = new Dictionary<(PersonIdentifierType Type, string Value), string>();
+        var countedExistingPeople = new HashSet<Guid>();
 
         for (var rowNumber = firstRow + 1; rowNumber <= lastRow; rowNumber++)
         {
@@ -172,7 +173,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 var person = matchedPeople[0];
                 preview.ExistingPersonId = person.Id.ToString();
                 preview.PersonNeedsUpdate = !string.Equals(person.DisplayName.Trim(), personName.Trim(), StringComparison.Ordinal);
-                result.ExistingPersons++;
+                if (countedExistingPeople.Add(person.Id)) result.ExistingPersons++;
+                if (preview.PersonNeedsUpdate) result.UpdatedPersons++;
             }
             else
             {
@@ -234,7 +236,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
             Status = ImportBatchStatus.Processing,
             SourceFileName = preview.SourceFileName,
             TotalRowsReviewed = preview.TotalRowsReviewed,
-            CreditRowsImported = preview.CreditRows,
+            CreditRowsImported = preview.Rows.Count(row =>
+                row.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
+                row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged),
             CashRowsIgnored = preview.CashRowsIgnored,
             RowsWithoutSettlementMethod = preview.RowsWithoutSettlementMethod,
             InvalidRows = preview.InvalidRows,
@@ -242,7 +246,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             UpdatedInvoices = preview.UpdatedInvoices,
             UnchangedInvoices = preview.UnchangedInvoices,
             NewPersons = preview.NewPersons,
-            InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers
+            InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers,
+            UpdatedPersons = preview.UpdatedPersons
         };
         _db.ImportBatches.Add(batch);
 
@@ -256,6 +261,10 @@ public sealed class ExcelImportService(MoadianDbContext db)
             .ToListAsync(cancellationToken);
         var personByIdentifier = personCache.ToDictionary(
             x => (x.Type, x.NormalizedValue), x => x.Person);
+        var existingRoles = (await _db.PersonRoles.AsNoTracking()
+            .Where(x => x.Role == role)
+            .Select(x => x.PersonId)
+            .ToListAsync(cancellationToken)).ToHashSet();
 
         var newlyCreatedPeople = new Dictionary<(PersonIdentifierType Type, string Value), Person>();
         var confirmedInvoices = new List<(Invoice Invoice, InvoiceImportPreviewRow Row)>();
@@ -308,8 +317,23 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 }
             }
 
-            if (!person.Roles.Any(x => x.Role == role))
+            if (existingRoles.Add(person.Id))
                 _db.PersonRoles.Add(new PersonRole { Person = person, Role = role });
+
+            foreach (var identifier in row.Identifiers)
+            {
+                var key = (identifier.Type, identifier.NormalizedValue);
+                if (personByIdentifier.ContainsKey(key) || newlyCreatedPeople.ContainsKey(key)) continue;
+                _db.PersonIdentifiers.Add(new PersonIdentifier
+                {
+                    Person = person,
+                    Type = identifier.Type,
+                    Value = identifier.Value,
+                    NormalizedValue = identifier.NormalizedValue,
+                    IsVerified = true
+                });
+                newlyCreatedPeople[key] = person;
+            }
 
             if (invoiceCache.TryGetValue(row.TaxInvoiceNumber, out var invoice))
             {
@@ -552,9 +576,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
     private static InvoiceDirection ToInvoiceDirection(ImportDirection direction) =>
         direction == ImportDirection.Purchase ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
-
-    private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers, bool unused = false) =>
-        ResolveColumns(headers);
 
     private sealed record ImportDirectionColumns(
         int? TaxNumber,
