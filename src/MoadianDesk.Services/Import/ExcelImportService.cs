@@ -562,7 +562,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             .Where(header =>
             {
                 var name = ExcelValueNormalizer.NormalizeHeader(header.Value);
-                return name.Contains("شناسهملی", StringComparison.Ordinal) ||
+                return name.Contains("شناسههویتی", StringComparison.Ordinal) ||
+                       name.Contains("شناسهملی", StringComparison.Ordinal) ||
                        name.Contains("کدملی", StringComparison.Ordinal) ||
                        name.Contains("شمارهاقتصادی", StringComparison.Ordinal) ||
                        name.Contains("کداقتصادی", StringComparison.Ordinal);
@@ -594,7 +595,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             FindTaxNumberColumn(),
             Find("روش تسویه", "روش تسویه صورتحساب"),
             FindPartyName(),
-            Find("مبلغ کل", "مجموع مبلغ صورتحساب", "مبلغ صورتحساب", "جمع کل"),
+            Find("مجموع صورت حساب", "مجموع مبلغ صورتحساب", "مبلغ کل", "مبلغ صورتحساب", "جمع کل"),
             Find("مانده تسویه صورت حساب", "مانده تسویه صورتحساب", "مانده تسویه"),
             FindStatusColumn(),
             Find("تاریخ صدور صورتحساب", "تاریخ صدور", "تاریخ صورتحساب"),
