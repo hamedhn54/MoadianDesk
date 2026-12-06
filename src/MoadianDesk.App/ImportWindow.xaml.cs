@@ -112,6 +112,10 @@ public partial class ImportWindow : Window
         UpdatedRowsText.Text = preview.UpdatedInvoices.ToString("N0");
         UnchangedRowsText.Text = preview.UnchangedInvoices.ToString("N0");
         InvalidRowsText.Text = preview.InvalidRows.ToString("N0");
+        NewPersonsText.Text = preview.NewPersons.ToString("N0");
+        ExistingPersonsText.Text = preview.ExistingPersons.ToString("N0");
+        UpdatedPersonsText.Text = preview.UpdatedPersons.ToString("N0");
+        InvalidPersonIdsText.Text = preview.InvalidPersonIdentifiers.ToString("N0");
         WarningsText.Text = string.Join(Environment.NewLine, preview.Warnings);
         PreviewGrid.ItemsSource = preview.Rows;
     }
@@ -120,6 +124,7 @@ public partial class ImportWindow : Window
     {
         TotalRowsText.Text = CreditRowsText.Text = NewRowsText.Text =
             UpdatedRowsText.Text = UnchangedRowsText.Text = InvalidRowsText.Text = "—";
+        NewPersonsText.Text = ExistingPersonsText.Text = UpdatedPersonsText.Text = InvalidPersonIdsText.Text = "—";
         WarningsText.Text = string.Empty;
     }
 
