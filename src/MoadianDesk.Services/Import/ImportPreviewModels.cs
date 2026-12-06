@@ -16,6 +16,7 @@ public sealed class ImportPreviewResult
     public int UnchangedInvoices { get; set; }
     public int NewPersons { get; set; }
     public int ExistingPersons { get; set; }
+    public int UpdatedPersons { get; set; }
     public int InvalidPersonIdentifiers { get; set; }
     public List<string> Warnings { get; } = [];
     public List<InvoiceImportPreviewRow> Rows { get; } = [];
