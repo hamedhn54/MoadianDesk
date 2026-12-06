@@ -35,7 +35,10 @@
                         Foreground="{StaticResource Brush.Navy}" BorderThickness="0" FontWeight="SemiBold"
                         IsEnabled="False" Cursor="Hand"/>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="دوره مالیاتی فایل:" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="سال مالی:" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="FiscalYearCombo" Width="115" Height="34" Padding="8,4"
+                              SelectionChanged="QuarterCombo_SelectionChanged"/>
+                    <TextBlock Text="فصل:" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,8,0"/>
                     <ComboBox x:Name="QuarterCombo" Width="190" Height="34" Padding="8,4"
                               SelectionChanged="QuarterCombo_SelectionChanged">
                         <ComboBoxItem Content="فصل اول — بهار" Tag="1"/>
@@ -43,7 +46,7 @@
                         <ComboBoxItem Content="فصل سوم — پاییز" Tag="3"/>
                         <ComboBoxItem Content="فصل چهارم — زمستان" Tag="4"/>
                     </ComboBox>
-                    <TextBlock Text="فصل را مطابق دوره خروجی سامانه انتخاب کنید." Foreground="{StaticResource Brush.Muted}" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <TextBlock Text="سال و فصل باید با تاریخ صدور صورتحساب‌ها منطبق باشند." Foreground="{StaticResource Brush.Muted}" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
