@@ -84,8 +84,9 @@ public partial class DataBrowserWindow : Window
         };
         if (handCursor)
         {
-            column.ElementStyle = new Style(typeof(TextBlock));
-            column.ElementStyle.Setters.Add(new Setter(TextBlock.CursorProperty, Cursors.Hand));
+            var elementStyle = new Style(typeof(TextBlock));
+            elementStyle.Setters.Add(new Setter(TextBlock.CursorProperty, Cursors.Hand));
+            column.ElementStyle = elementStyle;
         }
         RecordsGrid.Columns.Add(column);
     }
