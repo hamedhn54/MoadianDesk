@@ -42,6 +42,8 @@
                 <UniformGrid Columns="6">
                     <StackPanel><TextBlock Text="کل ردیف‌ها" Style="{StaticResource MutedText}"/><TextBlock x:Name="TotalRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,5,0,0"/></StackPanel>
                     <StackPanel><TextBlock Text="نسیه" Style="{StaticResource MutedText}"/><TextBlock x:Name="CreditRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Blue}" Margin="0,5,0,0"/></StackPanel>
+                    <StackPanel><TextBlock Text="غیرنسیه / نادیده" Style="{StaticResource MutedText}"/><TextBlock x:Name="CashRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Muted}" Margin="0,5,0,0"/></StackPanel>
+                    <StackPanel><TextBlock Text="روش تسویه خالی" Style="{StaticResource MutedText}"/><TextBlock x:Name="MissingMethodRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Orange}" Margin="0,5,0,0"/></StackPanel>
                     <StackPanel><TextBlock Text="جدید" Style="{StaticResource MutedText}"/><TextBlock x:Name="NewRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Green}" Margin="0,5,0,0"/></StackPanel>
                     <StackPanel><TextBlock Text="تغییرکرده" Style="{StaticResource MutedText}"/><TextBlock x:Name="UpdatedRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Orange}" Margin="0,5,0,0"/></StackPanel>
                     <StackPanel><TextBlock Text="بدون تغییر" Style="{StaticResource MutedText}"/><TextBlock x:Name="UnchangedRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,5,0,0"/></StackPanel>
