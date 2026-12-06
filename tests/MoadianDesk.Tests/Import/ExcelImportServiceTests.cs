@@ -21,6 +21,7 @@ public sealed class ExcelImportServiceTests
 
         var preview = await new ExcelImportService(database.Context)
             .PreviewAsync(file, ImportDirection.Sales);
+        preview.FiscalQuarter = 3;
 
         Assert.Equal(3, preview.TotalRowsReviewed);
         Assert.Equal(1, preview.CreditRows);
@@ -45,6 +46,7 @@ public sealed class ExcelImportServiceTests
 
         var service = new ExcelImportService(database.Context);
         var preview = await service.PreviewAsync(file, ImportDirection.Sales);
+        preview.FiscalQuarter = 3;
         var batch = await service.ConfirmAsync(preview);
 
         var invoice = await database.Context.Invoices
@@ -52,9 +54,11 @@ public sealed class ExcelImportServiceTests
             .SingleAsync();
 
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
+        Assert.Equal("FiscalQuarter=3", batch.Notes);
         Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
+        Assert.Equal(1_100_000, invoice.SystemSettlementBalanceWithVatRial);
         Assert.Equal(1_250_000, invoice.InternalBalanceRial);
         Assert.Equal("مشتری آزمایشی", invoice.Person.DisplayName);
         Assert.Single(await database.Context.PersonIdentifiers.ToListAsync());
@@ -72,11 +76,13 @@ public sealed class ExcelImportServiceTests
         var firstFile = SyntheticWorkbook.Create(
             SyntheticRow.Credit("TAXCREDIT003", "نام اولیه", "12345678901", total: "1,250,000", balance: "1,000,000"));
         var firstPreview = await service.PreviewAsync(firstFile, ImportDirection.Sales);
+        firstPreview.FiscalQuarter = 3;
         await service.ConfirmAsync(firstPreview);
 
         var updatedFile = SyntheticWorkbook.Create(
             SyntheticRow.Credit("TAXCREDIT003", "نام به‌روزشده", "12345678901", total: "1,500,000", balance: "900,000"));
         var updatedPreview = await service.PreviewAsync(updatedFile, ImportDirection.Sales);
+        updatedPreview.FiscalQuarter = 3;
 
         Assert.Equal(1, updatedPreview.UpdatedInvoices);
         Assert.Equal(1, updatedPreview.ExistingPersons);
