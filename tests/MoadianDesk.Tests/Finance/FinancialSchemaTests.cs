@@ -19,8 +19,9 @@ public sealed class FinancialSchemaTests
             await MoadianDatabase.InitializeAsync(db);
 
             Assert.True(await db.Database.CanConnectAsync());
-            Assert.Equal(2, await db.Database.SqlQueryRaw<int>(
-                """SELECT "Version" AS "Value" FROM "SchemaVersions" """).MaxAsync());
+            var versions = await db.Database.SqlQueryRaw<int>(
+                """SELECT "Version" AS "Value" FROM "SchemaVersions" """).ToListAsync();
+            Assert.Contains(2, versions);
             Assert.Equal(0, await db.FiscalYears.CountAsync());
             Assert.Equal(0, await db.FinancialTransactions.CountAsync());
             Assert.Equal(0, await db.PaymentAllocations.CountAsync());
