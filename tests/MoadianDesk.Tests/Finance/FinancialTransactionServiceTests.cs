@@ -56,6 +56,20 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task CreatePayment_RejectsAllocationsAboveTransactionAmount()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(
+            new CreateFinancialTransactionInput(person.Id, FinancialTransactionDirection.Payment,
+                FinancialTransactionMethod.BankTransfer, 300, new DateOnly(2026, 10, 10), null,
+                [new FinancialAllocationInput(invoice.Id, 301)])));
+        Assert.Empty(await database.Context.FinancialTransactions.ToListAsync());
+    }
+
+    [Fact]
     public async Task CreatePayment_RejectsInvoiceBelongingToAnotherPerson()
     {
         await using var database = await TestDatabase.CreateAsync();
