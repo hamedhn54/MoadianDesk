@@ -39,7 +39,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
         AddMissingColumnWarnings(columns, result);
         if (columns.TaxNumber is null || columns.SettlementMethod is null ||
-            columns.PersonName is null || columns.TotalAmount is null)
+            columns.PersonName is null || columns.TotalAmount is null ||
+            columns.SystemBalance is null || columns.SystemStatus is null)
         {
             result.Warnings.Add("ستون‌های ضروری شناسایی نشدند؛ ورود این فایل تا اصلاح نگاشت ستون‌ها ممکن نیست.");
             return result;
@@ -58,6 +59,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         var seenTaxNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenPersons = new Dictionary<(PersonIdentifierType Type, string Value), string>();
         var countedExistingPeople = new HashSet<Guid>();
+        var countedUpdatedPeople = new HashSet<Guid>();
 
         for (var rowNumber = firstRow + 1; rowNumber <= lastRow; rowNumber++)
         {
@@ -74,7 +76,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             if (string.IsNullOrWhiteSpace(settlement))
             {
                 result.RowsWithoutSettlementMethod++;
-                var missingMethodTaxNumber = Read(row, columns.TaxNumber);
+                var missingMethodTaxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
                 var previouslyCredit = existingInvoices.ContainsKey(missingMethodTaxNumber);
                 if (previouslyCredit)
                 {
@@ -99,7 +101,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             if (!ExcelValueNormalizer.NormalizeHeader(settlement).Contains("نسیه", StringComparison.Ordinal))
             {
                 result.CashRowsIgnored++;
-                var cashTaxNumber = Read(row, columns.TaxNumber);
+                var cashTaxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
                 var previouslyCredit = existingInvoices.ContainsKey(cashTaxNumber);
                 if (previouslyCredit)
                 {
@@ -122,10 +124,11 @@ public sealed class ExcelImportService(MoadianDbContext db)
             }
 
             result.CreditRows++;
-            var taxNumber = Read(row, columns.TaxNumber);
+            var taxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
             var personName = Read(row, columns.PersonName);
             var totalText = Read(row, columns.TotalAmount);
             var balanceText = Read(row, columns.SystemBalance);
+            var balanceIsValid = string.IsNullOrWhiteSpace(balanceText) || ExcelValueNormalizer.TryParseRial(balanceText, out _);
             var status = Read(row, columns.SystemStatus);
             var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
 
@@ -138,10 +141,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 SettlementMethod = settlement,
                 SystemStatus = status,
                 TotalAmountRial = ExcelValueNormalizer.TryParseRial(totalText, out var total) ? total : 0,
-                SystemSettlementBalanceRial = string.IsNullOrWhiteSpace(balanceText) ||
-                    ExcelValueNormalizer.TryParseRial(balanceText, out _) == false
-                    ? 0
-                    : ParseAmount(balanceText),
+                SystemSettlementBalanceRial = string.IsNullOrWhiteSpace(balanceText) ? 0 : ParseAmount(balanceText),
                 IssueDate = ExcelValueNormalizer.ParseDate(Read(row, columns.IssueDate)),
                 SubjectType = NullIfEmpty(Read(row, columns.SubjectType)),
                 ReferencedTaxInvoiceNumber = NullIfEmpty(Read(row, columns.ReferenceTaxNumber)),
@@ -155,7 +155,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             };
 
             if (string.IsNullOrWhiteSpace(taxNumber) || string.IsNullOrWhiteSpace(personName) ||
-                !ExcelValueNormalizer.TryParseRial(totalText, out _) || identifiers.Count == 0)
+                !ExcelValueNormalizer.TryParseRial(totalText, out _) || !balanceIsValid || identifiers.Count == 0)
             {
                 preview.Outcome = ImportRowOutcome.Invalid;
                 preview.Message = "شماره مالیاتی، نام طرف معامله، مبلغ کل یا شناسه هویتی معتبر ناقص است.";
@@ -196,7 +196,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 preview.ExistingPersonId = person.Id.ToString();
                 preview.PersonNeedsUpdate = !string.Equals(person.DisplayName.Trim(), personName.Trim(), StringComparison.Ordinal);
                 if (countedExistingPeople.Add(person.Id)) result.ExistingPersons++;
-                if (preview.PersonNeedsUpdate) result.UpdatedPersons++;
+                if (preview.PersonNeedsUpdate && countedUpdatedPeople.Add(person.Id)) result.UpdatedPersons++;
             }
             else
             {
@@ -235,10 +235,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
             result.Rows.Add(preview);
         }
 
-        if (columns.SystemBalance is null)
-            result.Warnings.Add("ستون مانده تسویه صورت‌حساب شناسایی نشد؛ مانده سامانه برای ردیف‌ها صفر در نظر گرفته شده است.");
-        if (columns.SystemStatus is null)
-            result.Warnings.Add("ستون وضعیت سامانه شناسایی نشد؛ وضعیت‌ها خالی خواهند بود و صلاحیت مانده قطعی تعیین نمی‌شود.");
         if (columns.IdentifierColumns.Count == 0)
             result.Warnings.Add("هیچ ستون شناسه هویتی شناسایی نشد؛ ردیف‌های نسیه بدون شناسه معتبر قابل ثبت نیستند.");
 
@@ -406,6 +402,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 else
                 {
                     invoice.LastObservedAtUtc = DateTimeOffset.UtcNow;
+                    invoice.RawRowJson = JsonSerializer.Serialize(row.RawValues);
                     invoice.ImportBatch = batch;
                 }
             }
@@ -477,6 +474,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         invoice.SubjectType = row.SubjectType;
         invoice.IssueDate = row.IssueDate;
         invoice.TotalAmountRial = row.TotalAmountRial;
+        invoice.InternalBalanceRial = row.TotalAmountRial;
         invoice.SystemSettlementBalanceRial = row.SystemSettlementBalanceRial;
         invoice.IsAwaitingResponse = row.IsAwaitingResponse;
         invoice.IsRejected = row.IsRejected;
