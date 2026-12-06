@@ -495,6 +495,19 @@ public sealed class ExcelImportService(MoadianDbContext db)
             return null;
         }
 
+        int? FindStatusColumn()
+        {
+            foreach (var header in headers)
+            {
+                var normalized = ExcelValueNormalizer.NormalizeHeader(header.Value);
+                if (normalized.Contains("وضعیت", StringComparison.Ordinal) &&
+                    !normalized.Contains("احتساب", StringComparison.Ordinal) &&
+                    !normalized.Contains("عدم", StringComparison.Ordinal))
+                    return header.Key;
+            }
+            return null;
+        }
+
         var identifierColumns = headers
             .Where(header =>
             {
@@ -513,7 +526,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             Find("نام فروشنده", "فروشنده", "نام خریدار", "خریدار", "نام شخص"),
             Find("مبلغ کل", "مجموع مبلغ صورتحساب", "مبلغ صورتحساب", "جمع کل"),
             Find("مانده تسویه صورت حساب", "مانده تسویه صورتحساب", "مانده تسویه"),
-            Find("وضعیت صورتحساب", "وضعیت سامانه", "وضعیت"),
+            FindStatusColumn(),
             Find("تاریخ صدور صورتحساب", "تاریخ صدور", "تاریخ صورتحساب"),
             Find("موضوع صورتحساب", "موضوع"),
             Find("شماره مالیاتی صورتحساب مرجع", "شماره مالیاتی مرجع", "شماره صورتحساب مرجع", "شماره مالیاتی ارجاعی"),
