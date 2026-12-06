@@ -12,6 +12,10 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
     public DbSet<InvoiceReference> InvoiceReferences => Set<InvoiceReference>();
     public DbSet<InvoiceChangeHistory> InvoiceChangeHistory => Set<InvoiceChangeHistory>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+    public DbSet<FinancialTransaction> FinancialTransactions => Set<FinancialTransaction>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<CheckInstrument> CheckInstruments => Set<CheckInstrument>();
+    public DbSet<FinancialTransactionEvent> FinancialTransactionEvents => Set<FinancialTransactionEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -23,5 +27,42 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         modelBuilder.Entity<InvoiceReference>(e => { e.ToTable("InvoiceReferences"); e.HasKey(x => x.Id); e.Property(x => x.ReferencedTaxInvoiceNumber).HasMaxLength(100).IsRequired(); e.Property(x => x.ReferenceType).HasMaxLength(100); e.HasOne(x => x.Invoice).WithMany(x => x.References).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade); e.HasOne(x => x.ReferencedInvoice).WithMany().HasForeignKey(x => x.ReferencedInvoiceId).OnDelete(DeleteBehavior.Restrict); e.HasIndex(x => new { x.InvoiceId, x.ReferencedTaxInvoiceNumber, x.ReferencedDirection }); });
         modelBuilder.Entity<InvoiceChangeHistory>(e => { e.ToTable("InvoiceChangeHistory"); e.HasKey(x => x.Id); e.Property(x => x.ChangeType).HasMaxLength(50).IsRequired(); e.HasIndex(x => new { x.InvoiceId, x.ObservedAtUtc }); e.HasOne(x => x.Invoice).WithMany(x => x.ChangeHistory).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade); e.HasOne(x => x.ImportBatch).WithMany(x => x.InvoiceChanges).HasForeignKey(x => x.ImportBatchId).OnDelete(DeleteBehavior.SetNull); });
         modelBuilder.Entity<ImportBatch>(e => { e.ToTable("ImportBatches"); e.HasKey(x => x.Id); e.Property(x => x.SourceFileName).HasMaxLength(260).IsRequired(); e.Property(x => x.FileSha256).HasMaxLength(64); e.Property(x => x.Notes).HasMaxLength(2000); e.HasIndex(x => x.StartedAtUtc); });
+
+        modelBuilder.Entity<FinancialTransaction>(e =>
+        {
+            e.ToTable("FinancialTransactions", t => { t.HasCheckConstraint("CK_FinancialTransactions_Amount_Positive", "\"AmountRial\" > 0"); t.HasCheckConstraint("CK_FinancialTransactions_LetterOfCredit_PaymentOnly", "\"Direction\" <> 2 OR \"Method\" <> 4"); });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.HasIndex(x => new { x.PersonId, x.TransactionDate });
+            e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Allocations).WithOne(x => x.FinancialTransaction).HasForeignKey(x => x.FinancialTransactionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PaymentAllocation>(e =>
+        {
+            e.ToTable("PaymentAllocations", t => t.HasCheckConstraint("CK_PaymentAllocations_Amount_Positive", "\"AmountRial\" > 0"));
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.FinancialTransactionId, x.InvoiceId }).IsUnique();
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<CheckInstrument>(e =>
+        {
+            e.ToTable("CheckInstruments", t => t.HasCheckConstraint("CK_CheckInstruments_Amount_Positive", "\"AmountRial\" > 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CheckNumber).HasMaxLength(100).IsRequired();
+            e.Property(x => x.BankName).HasMaxLength(200);
+            e.HasIndex(x => new { x.PersonId, x.DueDate, x.Status });
+            e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.FinancialTransaction).WithMany().HasForeignKey(x => x.FinancialTransactionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<FinancialTransactionEvent>(e =>
+        {
+            e.ToTable("FinancialTransactionEvents", t => t.HasCheckConstraint("CK_FinancialTransactionEvents_Amount_NonNegative", "\"AmountRial\" >= 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.HasIndex(x => new { x.FinancialTransactionId, x.CreatedAtUtc });
+            e.HasIndex(x => new { x.CheckInstrumentId, x.CreatedAtUtc });
+            e.HasOne(x => x.FinancialTransaction).WithMany(x => x.Events).HasForeignKey(x => x.FinancialTransactionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CheckInstrument).WithMany(x => x.Events).HasForeignKey(x => x.CheckInstrumentId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
