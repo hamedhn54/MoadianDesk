@@ -1,11 +1,13 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 
 namespace MoadianDesk.Data;
 
 public static class MoadianDatabase
 {
     public const string DatabaseFileName = "moadian-desk.db";
-    private const int CurrentSchemaVersion = 1;
 
     public static string GetDefaultDatabasePath()
     {
@@ -24,13 +26,12 @@ public static class MoadianDatabase
     }
 
     /// <summary>
-    /// Creates a new database when absent and applies additive, versioned schema upgrades
-    /// to existing databases. Existing user tables and rows are never dropped or rebuilt.
+    /// Creates a new database when absent and applies additive, versioned schema upgrades.
+    /// Existing business records are retained and assigned to their Jalali issue year.
     /// </summary>
     public static async Task InitializeAsync(MoadianDbContext db, CancellationToken cancellationToken = default)
     {
         await db.Database.EnsureCreatedAsync(cancellationToken);
-
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS "SchemaVersions" (
                 "Version" INTEGER NOT NULL PRIMARY KEY,
@@ -38,10 +39,10 @@ public static class MoadianDatabase
             );
             """, cancellationToken);
 
-        var applied = await db.Database.SqlQueryRaw<int>(
+        var versions = await db.Database.SqlQueryRaw<int>(
             """SELECT "Version" AS "Value" FROM "SchemaVersions" ORDER BY "Version" DESC LIMIT 1""")
             .ToListAsync(cancellationToken);
-        var current = applied.FirstOrDefault();
+        var current = versions.FirstOrDefault();
 
         if (current < 1)
         {
@@ -51,26 +52,19 @@ public static class MoadianDatabase
                 await db.Database.ExecuteSqlRawAsync("""
                     CREATE TABLE IF NOT EXISTS "FinancialTransactions" (
                         "Id" TEXT NOT NULL CONSTRAINT "PK_FinancialTransactions" PRIMARY KEY,
-                        "PersonId" TEXT NOT NULL,
-                        "Direction" INTEGER NOT NULL,
-                        "Method" INTEGER NOT NULL,
+                        "PersonId" TEXT NOT NULL, "Direction" INTEGER NOT NULL, "Method" INTEGER NOT NULL,
                         "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" > 0),
-                        "TransactionDate" TEXT NOT NULL,
-                        "Description" TEXT NULL,
-                        "CreatedAtUtc" TEXT NOT NULL,
+                        "TransactionDate" TEXT NOT NULL, "Description" TEXT NULL, "CreatedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "CK_FinancialTransactions_LetterOfCredit_PaymentOnly" CHECK ("Direction" <> 2 OR "Method" <> 4),
                         CONSTRAINT "FK_FinancialTransactions_Persons_PersonId"
                             FOREIGN KEY ("PersonId") REFERENCES "Persons" ("Id") ON DELETE RESTRICT
                     );
                     CREATE INDEX IF NOT EXISTS "IX_FinancialTransactions_PersonId_TransactionDate"
                         ON "FinancialTransactions" ("PersonId", "TransactionDate");
-
                     CREATE TABLE IF NOT EXISTS "PaymentAllocations" (
                         "Id" TEXT NOT NULL CONSTRAINT "PK_PaymentAllocations" PRIMARY KEY,
-                        "FinancialTransactionId" TEXT NOT NULL,
-                        "InvoiceId" TEXT NOT NULL,
-                        "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" > 0),
-                        "CreatedAtUtc" TEXT NOT NULL,
+                        "FinancialTransactionId" TEXT NOT NULL, "InvoiceId" TEXT NOT NULL,
+                        "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" > 0), "CreatedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "FK_PaymentAllocations_FinancialTransactions_FinancialTransactionId"
                             FOREIGN KEY ("FinancialTransactionId") REFERENCES "FinancialTransactions" ("Id") ON DELETE RESTRICT,
                         CONSTRAINT "FK_PaymentAllocations_Invoices_InvoiceId"
@@ -78,20 +72,12 @@ public static class MoadianDatabase
                     );
                     CREATE UNIQUE INDEX IF NOT EXISTS "IX_PaymentAllocations_FinancialTransactionId_InvoiceId"
                         ON "PaymentAllocations" ("FinancialTransactionId", "InvoiceId");
-
                     CREATE TABLE IF NOT EXISTS "CheckInstruments" (
                         "Id" TEXT NOT NULL CONSTRAINT "PK_CheckInstruments" PRIMARY KEY,
-                        "PersonId" TEXT NOT NULL,
-                        "Direction" INTEGER NOT NULL,
-                        "CheckNumber" TEXT NOT NULL,
-                        "BankName" TEXT NULL,
-                        "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" > 0),
-                        "InstrumentDate" TEXT NOT NULL,
-                        "DueDate" TEXT NOT NULL,
-                        "ClearedDate" TEXT NULL,
-                        "Status" INTEGER NOT NULL,
-                        "FinancialTransactionId" TEXT NULL,
-                        "CreatedAtUtc" TEXT NOT NULL,
+                        "PersonId" TEXT NOT NULL, "Direction" INTEGER NOT NULL, "CheckNumber" TEXT NOT NULL,
+                        "BankName" TEXT NULL, "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" > 0),
+                        "InstrumentDate" TEXT NOT NULL, "DueDate" TEXT NOT NULL, "ClearedDate" TEXT NULL,
+                        "Status" INTEGER NOT NULL, "FinancialTransactionId" TEXT NULL, "CreatedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "FK_CheckInstruments_Persons_PersonId"
                             FOREIGN KEY ("PersonId") REFERENCES "Persons" ("Id") ON DELETE RESTRICT,
                         CONSTRAINT "FK_CheckInstruments_FinancialTransactions_FinancialTransactionId"
@@ -99,17 +85,12 @@ public static class MoadianDatabase
                     );
                     CREATE INDEX IF NOT EXISTS "IX_CheckInstruments_PersonId_DueDate_Status"
                         ON "CheckInstruments" ("PersonId", "DueDate", "Status");
-
                     CREATE TABLE IF NOT EXISTS "FinancialTransactionEvents" (
                         "Id" TEXT NOT NULL CONSTRAINT "PK_FinancialTransactionEvents" PRIMARY KEY,
-                        "FinancialTransactionId" TEXT NULL,
-                        "CheckInstrumentId" TEXT NULL,
-                        "RelatedEventId" TEXT NULL,
-                        "EventType" INTEGER NOT NULL,
+                        "FinancialTransactionId" TEXT NULL, "CheckInstrumentId" TEXT NULL,
+                        "RelatedEventId" TEXT NULL, "EventType" INTEGER NOT NULL,
                         "AmountRial" INTEGER NOT NULL CHECK ("AmountRial" >= 0),
-                        "EffectiveDate" TEXT NULL,
-                        "Notes" TEXT NULL,
-                        "CreatedAtUtc" TEXT NOT NULL,
+                        "EffectiveDate" TEXT NULL, "Notes" TEXT NULL, "CreatedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "FK_FinancialTransactionEvents_FinancialTransactions_FinancialTransactionId"
                             FOREIGN KEY ("FinancialTransactionId") REFERENCES "FinancialTransactions" ("Id") ON DELETE RESTRICT,
                         CONSTRAINT "FK_FinancialTransactionEvents_CheckInstruments_CheckInstrumentId"
@@ -119,36 +100,25 @@ public static class MoadianDatabase
                         ON "FinancialTransactionEvents" ("FinancialTransactionId", "CreatedAtUtc");
                     CREATE INDEX IF NOT EXISTS "IX_FinancialTransactionEvents_CheckInstrumentId_CreatedAtUtc"
                         ON "FinancialTransactionEvents" ("CheckInstrumentId", "CreatedAtUtc");
-
                     CREATE TRIGGER IF NOT EXISTS "TR_PaymentAllocations_Validate"
                     BEFORE INSERT ON "PaymentAllocations"
                     BEGIN
                         SELECT CASE WHEN NOT EXISTS (
-                            SELECT 1
-                            FROM "FinancialTransactions" t
-                            JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
-                            WHERE t."Id" = NEW."FinancialTransactionId"
-                              AND t."PersonId" = i."PersonId"
-                              AND ((t."Direction" = 1 AND i."Direction" = 1)
-                                OR (t."Direction" = 2 AND i."Direction" = 2))
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
                         ) THEN RAISE(ABORT, 'Allocation party or direction mismatch') END;
-
                         SELECT CASE WHEN (
                             COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
-                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"), 0)
-                            + NEW."AmountRial"
-                        ) > (SELECT "AmountRial" FROM "FinancialTransactions"
-                             WHERE "Id" = NEW."FinancialTransactionId")
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"), 0) + NEW."AmountRial"
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
                         THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
-
                         SELECT CASE WHEN (
                             COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
-                                      WHERE "InvoiceId" = NEW."InvoiceId"), 0)
-                            + NEW."AmountRial"
+                                      WHERE "InvoiceId" = NEW."InvoiceId"), 0) + NEW."AmountRial"
                         ) > (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId")
                         THEN RAISE(ABORT, 'Allocation exceeds invoice internal balance') END;
                     END;
-
                     INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
                     VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                     """, cancellationToken);
@@ -160,5 +130,107 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 2)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS "FiscalYears" (
+                        "JalaliYear" INTEGER NOT NULL CONSTRAINT "PK_FiscalYears" PRIMARY KEY,
+                        "Title" TEXT NOT NULL,
+                        "StartDate" TEXT NOT NULL,
+                        "EndDate" TEXT NOT NULL
+                    );
+                    """, cancellationToken);
+
+                if (!await HasColumnAsync(db, "Invoices", "FiscalYearJalaliYear", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""
+                        ALTER TABLE "Invoices" ADD COLUMN "FiscalYearJalaliYear" INTEGER NULL
+                        REFERENCES "FiscalYears" ("JalaliYear") ON DELETE RESTRICT;
+                        """, cancellationToken);
+                if (!await HasColumnAsync(db, "Invoices", "FiscalQuarter", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Invoices" ADD COLUMN "FiscalQuarter" INTEGER NULL;""", cancellationToken);
+                if (!await HasColumnAsync(db, "ImportBatches", "FiscalYearJalaliYear", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""
+                        ALTER TABLE "ImportBatches" ADD COLUMN "FiscalYearJalaliYear" INTEGER NULL
+                        REFERENCES "FiscalYears" ("JalaliYear") ON DELETE RESTRICT;
+                        """, cancellationToken);
+                if (!await HasColumnAsync(db, "ImportBatches", "FiscalQuarter", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "ImportBatches" ADD COLUMN "FiscalQuarter" INTEGER NULL;""", cancellationToken);
+
+                await BackfillFiscalYearsAsync(db, cancellationToken);
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE INDEX IF NOT EXISTS "IX_Invoices_FiscalYearJalaliYear_FiscalQuarter"
+                    ON "Invoices" ("FiscalYearJalaliYear", "FiscalQuarter");
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (2, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+    }
+
+    private static async Task<bool> HasColumnAsync(
+        MoadianDbContext db, string table, string column, CancellationToken cancellationToken)
+    {
+        var rows = await db.Database.SqlQueryRaw<int>(
+            $"SELECT COUNT(*) AS \"Value\" FROM pragma_table_info('{table}') WHERE name = '{column}'")
+            .ToListAsync(cancellationToken);
+        return rows.FirstOrDefault() > 0;
+    }
+
+    private static async Task BackfillFiscalYearsAsync(
+        MoadianDbContext db, CancellationToken cancellationToken)
+    {
+        var invoices = await db.Invoices.Where(x => x.IssueDate != null).ToListAsync(cancellationToken);
+        var knownYears = await db.FiscalYears.Select(x => x.JalaliYear).ToListAsync(cancellationToken);
+        var yearSet = knownYears.ToHashSet();
+
+        foreach (var invoice in invoices)
+        {
+            var (year, quarter) = JalaliFiscalCalendar.GetPeriod(invoice.IssueDate!.Value);
+            if (invoice.FiscalYearJalaliYear != year || invoice.FiscalQuarter != quarter)
+            {
+                invoice.FiscalYearJalaliYear = year;
+                invoice.FiscalQuarter = quarter;
+            }
+            if (yearSet.Add(year))
+            {
+                var range = JalaliFiscalCalendar.GetRange(year);
+                db.FiscalYears.Add(new FiscalYear
+                {
+                    JalaliYear = year,
+                    Title = JalaliFiscalCalendar.GetTitle(year),
+                    StartDate = range.Start,
+                    EndDate = range.End
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        var batches = await db.ImportBatches.Include(x => x.Invoices).ToListAsync(cancellationToken);
+        foreach (var batch in batches)
+        {
+            var periods = batch.Invoices
+                .Where(x => x.FiscalYearJalaliYear.HasValue && x.FiscalQuarter.HasValue)
+                .Select(x => (Year: x.FiscalYearJalaliYear!.Value, Quarter: x.FiscalQuarter!.Value))
+                .Distinct().ToList();
+            if (periods.Count == 1)
+            {
+                batch.FiscalYearJalaliYear = periods[0].Year;
+                batch.FiscalQuarter = periods[0].Quarter;
+            }
+        }
+        await db.SaveChangesAsync(cancellationToken);
     }
 }
