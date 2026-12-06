@@ -30,7 +30,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             .ToDictionary(cell => cell.Address.ColumnNumber, cell => cell.GetFormattedString().Trim());
         if (headers.Count == 0) throw new InvalidDataException("ردیف عنوان ستون‌ها خالی است.");
 
-        var columns = ResolveColumns(headers);
+        var columns = ResolveColumns(headers, direction);
         var result = new ImportPreviewResult
         {
             Direction = direction,
@@ -506,7 +506,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             .Select(pair => pair.Key).ToArray();
     }
 
-    private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers)
+    private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers, ImportDirection direction)
     {
         int? Find(params string[] aliases)
         {
@@ -533,7 +533,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
             return null;
         }
 
-        var identifierColumns = headers
+        var partyToken = direction == ImportDirection.Purchase ? "فروشنده" : "خریدار";
+        var otherPartyToken = direction == ImportDirection.Purchase ? "خریدار" : "فروشنده";
+        var identifierCandidates = headers
             .Where(header =>
             {
                 var name = ExcelValueNormalizer.NormalizeHeader(header.Value);
@@ -544,11 +546,31 @@ public sealed class ExcelImportService(MoadianDbContext db)
             })
             .Select(header => (header.Key, header.Value))
             .ToList();
+        var partyIdentifiers = identifierCandidates
+            .Where(header => ExcelValueNormalizer.NormalizeHeader(header.Value)
+                .Contains(ExcelValueNormalizer.NormalizeHeader(partyToken), StringComparison.Ordinal))
+            .ToList();
+        var identifierColumns = partyIdentifiers.Count > 0
+            ? partyIdentifiers
+            : identifierCandidates.Where(header => !ExcelValueNormalizer.NormalizeHeader(header.Value)
+                .Contains(ExcelValueNormalizer.NormalizeHeader(otherPartyToken), StringComparison.Ordinal)).ToList();
+
+        int? FindPartyName()
+        {
+            foreach (var header in headers)
+            {
+                var normalized = ExcelValueNormalizer.NormalizeHeader(header.Value);
+                if (normalized.Contains("نام", StringComparison.Ordinal) &&
+                    normalized.Contains(ExcelValueNormalizer.NormalizeHeader(partyToken), StringComparison.Ordinal))
+                    return header.Key;
+            }
+            return Find("نام شخص", "نام طرف معامله", partyToken);
+        }
 
         return new ImportDirectionColumns(
             Find("شماره مالیاتی", "شماره منحصر به فرد مالیاتی", "شماره مالیاتی صورتحساب", "شماره منحصر بفرد مالیاتی"),
             Find("روش تسویه", "روش تسویه صورتحساب"),
-            Find("نام فروشنده", "فروشنده", "نام خریدار", "خریدار", "نام شخص"),
+            FindPartyName(),
             Find("مبلغ کل", "مجموع مبلغ صورتحساب", "مبلغ صورتحساب", "جمع کل"),
             Find("مانده تسویه صورت حساب", "مانده تسویه صورتحساب", "مانده تسویه"),
             FindStatusColumn(),
