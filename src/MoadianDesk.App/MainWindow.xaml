@@ -74,6 +74,7 @@
                         <StackPanel>
                             <TextBlock Text="MOADIAN DESK" Foreground="#AAB6C9" FontSize="10" FontWeight="Bold" />
                             <TextBlock Text="محیط امن مدیریت اطلاعات مالیاتی" Foreground="#71819B" FontSize="10" Margin="0,5,0,0" />
+                            <TextBlock Text="توسعه‌دهنده: Hamed.HN" Foreground="{StaticResource Brush.Gold}" FontSize="10" FontWeight="SemiBold" Margin="0,9,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
