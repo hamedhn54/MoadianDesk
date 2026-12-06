@@ -181,9 +181,19 @@ public static class MoadianDatabase
     private static async Task<bool> HasColumnAsync(
         MoadianDbContext db, string table, string column, CancellationToken cancellationToken)
     {
-        var rows = await db.Database.SqlQueryRaw<int>(
-            $"SELECT COUNT(*) AS \"Value\" FROM pragma_table_info('{table}') WHERE name = '{column}'")
-            .ToListAsync(cancellationToken);
+        var sql = (table, column) switch
+        {
+            ("Invoices", "FiscalYearJalaliYear") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalYearJalaliYear'""",
+            ("Invoices", "FiscalQuarter") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalQuarter'""",
+            ("ImportBatches", "FiscalYearJalaliYear") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalYearJalaliYear'""",
+            ("ImportBatches", "FiscalQuarter") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalQuarter'""",
+            _ => throw new ArgumentOutOfRangeException(nameof(column))
+        };
+        var rows = await db.Database.SqlQueryRaw<int>(sql).ToListAsync(cancellationToken);
         return rows.FirstOrDefault() > 0;
     }
 
