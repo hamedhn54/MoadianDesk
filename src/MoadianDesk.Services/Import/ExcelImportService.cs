@@ -348,7 +348,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         CancellationToken cancellationToken = default)
     {
         if (preview.RequiresDecision)
-            throw new InvalidOperationException("در فایل، تغییر روش تسویه صورتحساب قبلاً نسیه شناسایی شده است. پیش از ثبت نهایی باید این مورد تعیین تکلیف شود.");
+            throw new InvalidOperationException("در فایل مغایرت سال/فصل تاریخ صدور یا تغییر روش تسویه صورتحساب قبلی شناسایی شده است؛ پیش از ثبت نهایی باید تعیین تکلیف شود.");
         if (preview.JalaliYear is < 1300 or > 1600 || preview.FiscalQuarter is < 1 or > 4)
             throw new InvalidOperationException("سال و فصل مالی فایل مشخص نیست؛ هر دو را انتخاب کنید.");
         var importableRows = preview.Rows.Where(row =>
