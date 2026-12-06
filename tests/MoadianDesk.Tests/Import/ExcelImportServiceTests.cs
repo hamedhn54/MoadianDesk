@@ -64,8 +64,7 @@ public sealed class ExcelImportServiceTests
             SyntheticRow.Credit("TAXCREDIT002", "مشتری آزمایشی", "12345678901"));
 
         var service = new ExcelImportService(database.Context);
-        var preview = await service.PreviewAsync(file, ImportDirection.Sales);
-        preview.FiscalQuarter = 3;
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales, 1405, 3);
         var batch = await service.ConfirmAsync(preview);
 
         var invoice = await database.Context.Invoices
@@ -79,6 +78,8 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(1405, invoice.FiscalYearJalaliYear);
         Assert.Equal(3, invoice.FiscalQuarter);
         Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
+        Assert.Equal(1, await database.Context.FiscalYears.CountAsync());
+
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
         Assert.Equal(1_100_000, TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial));
