@@ -1,4 +1,5 @@
 using System.Windows;
+using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.App;
 
@@ -8,4 +9,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
     }
+
+    private void PurchaseImport_Click(object sender, RoutedEventArgs e) =>
+        new ImportWindow(ImportDirection.Purchase) { Owner = this }.ShowDialog();
+
+    private void SalesImport_Click(object sender, RoutedEventArgs e) =>
+        new ImportWindow(ImportDirection.Sales) { Owner = this }.ShowDialog();
 }
