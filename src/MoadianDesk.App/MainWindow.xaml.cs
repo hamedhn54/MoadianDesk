@@ -15,4 +15,10 @@ public partial class MainWindow : Window
 
     private void SalesImport_Click(object sender, RoutedEventArgs e) =>
         new ImportWindow(ImportDirection.Sales) { Owner = this }.ShowDialog();
+
+    private void Persons_Click(object sender, RoutedEventArgs e) =>
+        new DataBrowserWindow(DataBrowserMode.Persons) { Owner = this }.ShowDialog();
+
+    private void Invoices_Click(object sender, RoutedEventArgs e) =>
+        new DataBrowserWindow(DataBrowserMode.Invoices) { Owner = this }.ShowDialog();
 }
