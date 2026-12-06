@@ -1,0 +1,194 @@
+using ClosedXML.Excel;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
+using MoadianDesk.Services.Import;
+
+namespace MoadianDesk.Tests.Import;
+
+public sealed class ExcelImportServiceTests
+{
+    [Fact]
+    public async Task Preview_ImportsOnlyCreditRows_AndIgnoresCashAndIndividualException()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAX-CREDIT-001", "تأمین‌کننده نمونه", "12345678901"),
+            SyntheticRow.Cash("TAX-CASH-001", "خریدار نقدی", "12345678902"),
+            SyntheticRow.IndividualSale("TAX-INDIVIDUAL-001"));
+
+        var preview = await new ExcelImportService(database.Context)
+            .PreviewAsync(file, ImportDirection.Sales);
+
+        Assert.Equal(3, preview.TotalRowsReviewed);
+        Assert.Equal(1, preview.CreditRows);
+        Assert.Equal(2, preview.CashRowsIgnored);
+        Assert.Equal(0, preview.InvalidRows);
+        Assert.Equal(1, preview.NewInvoices);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-CASH-001" && row.Outcome == ImportRowOutcome.Ignored);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-INDIVIDUAL-001" && row.Outcome == ImportRowOutcome.Ignored);
+        Assert.Empty(await database.Context.Invoices.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Confirm_CreatesInvoicePersonRoleAndCreationHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAX-CREDIT-002", "مشتری آزمایشی", "12345678901"));
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales);
+        var batch = await service.ConfirmAsync(preview);
+
+        var invoice = await database.Context.Invoices
+            .Include(x => x.Person)
+            .SingleAsync();
+
+        Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
+        Assert.Equal("TAX-CREDIT-002", invoice.TaxInvoiceNumber);
+        Assert.Equal(1_250_000, invoice.TotalAmountRial);
+        Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
+        Assert.Equal(1_250_000, invoice.InternalBalanceRial);
+        Assert.Equal("مشتری آزمایشی", invoice.Person.DisplayName);
+        Assert.Single(await database.Context.PersonIdentifiers.ToListAsync());
+        Assert.Contains(await database.Context.PersonRoles.ToListAsync(),
+            role => role.Role == PersonRoleType.Customer);
+        Assert.Contains(await database.Context.InvoiceChangeHistory.ToListAsync(),
+            history => history.ChangeType == "Created");
+    }
+
+    [Fact]
+    public async Task Reimport_UpdatesExistingInvoiceWithoutDuplicatingPersonOrInvoice()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var service = new ExcelImportService(database.Context);
+        var firstFile = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAX-CREDIT-003", "نام اولیه", "12345678901", total: "1,250,000", balance: "1,000,000"));
+        var firstPreview = await service.PreviewAsync(firstFile, ImportDirection.Sales);
+        await service.ConfirmAsync(firstPreview);
+
+        var updatedFile = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAX-CREDIT-003", "نام به‌روزشده", "12345678901", total: "1,500,000", balance: "900,000"));
+        var updatedPreview = await service.PreviewAsync(updatedFile, ImportDirection.Sales);
+
+        Assert.Equal(1, updatedPreview.UpdatedInvoices);
+        Assert.Equal(1, updatedPreview.ExistingPersons);
+        await service.ConfirmAsync(updatedPreview);
+
+        var invoice = await database.Context.Invoices.Include(x => x.Person).SingleAsync();
+        Assert.Equal(1, await database.Context.Invoices.CountAsync());
+        Assert.Equal(1, await database.Context.Persons.CountAsync());
+        Assert.Equal(1_500_000, invoice.TotalAmountRial);
+        Assert.Equal(900_000, invoice.SystemSettlementBalanceRial);
+        Assert.Equal("نام به‌روزشده", invoice.Person.DisplayName);
+        Assert.Equal(2, await database.Context.InvoiceChangeHistory.CountAsync());
+    }
+
+    [Fact]
+    public async Task Confirm_IsBlockedWhenPreviouslyCreditInvoiceChangesToCash()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var service = new ExcelImportService(database.Context);
+        var creditFile = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAX-CREDIT-004", "مشتری", "12345678901"));
+        await service.ConfirmAsync(await service.PreviewAsync(creditFile, ImportDirection.Sales));
+
+        var cashFile = SyntheticWorkbook.Create(
+            SyntheticRow.Cash("TAX-CREDIT-004", "مشتری", "12345678901"));
+        var cashPreview = await service.PreviewAsync(cashFile, ImportDirection.Sales);
+
+        Assert.True(cashPreview.RequiresDecision);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConfirmAsync(cashPreview));
+        Assert.Equal(1, await database.Context.Invoices.CountAsync());
+        Assert.Equal(1_250_000, (await database.Context.Invoices.SingleAsync()).TotalAmountRial);
+    }
+
+    private sealed class TestDatabase : IAsyncDisposable
+    {
+        private readonly SqliteConnection _connection;
+        public MoadianDbContext Context { get; }
+
+        private TestDatabase(SqliteConnection connection, MoadianDbContext context)
+        {
+            _connection = connection;
+            Context = context;
+        }
+
+        public static async Task<TestDatabase> CreateAsync()
+        {
+            var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder<MoadianDbContext>()
+                .UseSqlite(connection)
+                .Options;
+            var context = new MoadianDbContext(options);
+            await context.Database.EnsureCreatedAsync();
+            return new TestDatabase(connection, context);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Context.DisposeAsync();
+            await _connection.DisposeAsync();
+        }
+    }
+
+    private static class SyntheticWorkbook
+    {
+        private static readonly string[] Headers =
+        [
+            "شماره مالیاتی صورت‌حساب",
+            "روش تسویه",
+            "نام خریدار",
+            "مجموع صورت‌حساب",
+            "مانده تسویه صورت‌حساب",
+            "وضعیت صورت‌حساب",
+            "تاریخ صدور صورت‌حساب",
+            "موضوع صورتحساب",
+            "شماره مالیاتی صورت‌حساب مرجع",
+            "شناسه هویتی خریدار"
+        ];
+
+        public static string Create(params SyntheticRow[] rows)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"moadian-test-{Guid.NewGuid():N}.xlsx");
+            using var workbook = new XLWorkbook();
+            var sheet = workbook.AddWorksheet("invoice");
+            for (var column = 0; column < Headers.Length; column++)
+                sheet.Cell(1, column + 1).Value = Headers[column];
+
+            for (var index = 0; index < rows.Length; index++)
+            {
+                var row = rows[index];
+                var values = new[]
+                {
+                    row.TaxNumber, row.Settlement, row.PersonName, row.Total, row.Balance,
+                    row.Status, "1405/07/14 01:00:00", "اصلی", string.Empty, row.Identifier
+                };
+                for (var column = 0; column < values.Length; column++)
+                    sheet.Cell(index + 2, column + 1).Value = values[column];
+            }
+
+            workbook.SaveAs(path);
+            return path;
+        }
+    }
+
+    private sealed record SyntheticRow(
+        string TaxNumber, string Settlement, string PersonName, string Total,
+        string Balance, string Status, string Identifier)
+    {
+        public static SyntheticRow Credit(string tax, string name, string identifier,
+            string total = "1,250,000", string balance = "1,000,000") =>
+            new(tax, "نسیه", name, total, balance, "تأیید شده", identifier);
+
+        public static SyntheticRow Cash(string tax, string name, string identifier) =>
+            new(tax, "نقدی", name, "500,000", "0", "تأیید شده", identifier);
+
+        public static SyntheticRow IndividualSale(string tax) =>
+            new(tax, "نسیه", string.Empty, "3,230,901", "2,937,183",
+                "عدم نیاز به واکنش", string.Empty);
+    }
+}
