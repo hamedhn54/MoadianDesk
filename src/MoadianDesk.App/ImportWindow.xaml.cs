@@ -63,7 +63,7 @@ public partial class ImportWindow : Window
             ShowPreview(_preview);
             ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
             StatusText.Text = _preview.RequiresDecision
-                ? "ثبت نهایی متوقف است؛ تغییر روش تسویه یک صورتحساب قبلی نیازمند تصمیم است."
+                ? "ثبت نهایی متوقف است؛ مغایرت سال/فصل یا تغییر روش تسویه نیازمند بررسی است."
                 : _preview.Warnings.Count == 0
                     ? "پیش‌نمایش آماده است. اطلاعات را بررسی و در صورت صحت تأیید کنید."
                     : "پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید.";
