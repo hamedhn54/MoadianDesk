@@ -15,9 +15,9 @@ public sealed class ExcelImportServiceTests
     {
         await using var database = await TestDatabase.CreateAsync();
         var file = SyntheticWorkbook.Create(
-            SyntheticRow.Credit("TAX-CREDIT-001", "تأمین‌کننده نمونه", "12345678901"),
-            SyntheticRow.Cash("TAX-CASH-001", "خریدار نقدی", "12345678902"),
-            SyntheticRow.IndividualSale("TAX-INDIVIDUAL-001"));
+            SyntheticRow.Credit("TAXCREDIT001", "تأمین‌کننده نمونه", "12345678901"),
+            SyntheticRow.Cash("TAXCASH001", "خریدار نقدی", "12345678902"),
+            SyntheticRow.IndividualSale("TAXINDIVIDUAL001"));
 
         var preview = await new ExcelImportService(database.Context)
             .PreviewAsync(file, ImportDirection.Sales);
@@ -27,8 +27,8 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(2, preview.CashRowsIgnored);
         Assert.Equal(0, preview.InvalidRows);
         Assert.Equal(1, preview.NewInvoices);
-        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-CASH-001" && row.Outcome == ImportRowOutcome.Ignored);
-        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-INDIVIDUAL-001" && row.Outcome == ImportRowOutcome.Ignored);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAXCASH001" && row.Outcome == ImportRowOutcome.Ignored);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAXINDIVIDUAL001" && row.Outcome == ImportRowOutcome.Ignored);
         var batch = await new ExcelImportService(database.Context).ConfirmAsync(preview);
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
         Assert.Single(await database.Context.Invoices.ToListAsync());
@@ -41,7 +41,7 @@ public sealed class ExcelImportServiceTests
     {
         await using var database = await TestDatabase.CreateAsync();
         var file = SyntheticWorkbook.Create(
-            SyntheticRow.Credit("TAX-CREDIT-002", "مشتری آزمایشی", "12345678901"));
+            SyntheticRow.Credit("TAXCREDIT002", "مشتری آزمایشی", "12345678901"));
 
         var service = new ExcelImportService(database.Context);
         var preview = await service.PreviewAsync(file, ImportDirection.Sales);
@@ -52,7 +52,7 @@ public sealed class ExcelImportServiceTests
             .SingleAsync();
 
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
-        Assert.Equal("TAX-CREDIT-002", invoice.TaxInvoiceNumber);
+        Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
         Assert.Equal(1_250_000, invoice.InternalBalanceRial);
@@ -70,12 +70,12 @@ public sealed class ExcelImportServiceTests
         await using var database = await TestDatabase.CreateAsync();
         var service = new ExcelImportService(database.Context);
         var firstFile = SyntheticWorkbook.Create(
-            SyntheticRow.Credit("TAX-CREDIT-003", "نام اولیه", "12345678901", total: "1,250,000", balance: "1,000,000"));
+            SyntheticRow.Credit("TAXCREDIT003", "نام اولیه", "12345678901", total: "1,250,000", balance: "1,000,000"));
         var firstPreview = await service.PreviewAsync(firstFile, ImportDirection.Sales);
         await service.ConfirmAsync(firstPreview);
 
         var updatedFile = SyntheticWorkbook.Create(
-            SyntheticRow.Credit("TAX-CREDIT-003", "نام به‌روزشده", "12345678901", total: "1,500,000", balance: "900,000"));
+            SyntheticRow.Credit("TAXCREDIT003", "نام به‌روزشده", "12345678901", total: "1,500,000", balance: "900,000"));
         var updatedPreview = await service.PreviewAsync(updatedFile, ImportDirection.Sales);
 
         Assert.Equal(1, updatedPreview.UpdatedInvoices);
@@ -97,11 +97,11 @@ public sealed class ExcelImportServiceTests
         await using var database = await TestDatabase.CreateAsync();
         var service = new ExcelImportService(database.Context);
         var creditFile = SyntheticWorkbook.Create(
-            SyntheticRow.Credit("TAX-CREDIT-004", "مشتری", "12345678901"));
+            SyntheticRow.Credit("TAXCREDIT004", "مشتری", "12345678901"));
         await service.ConfirmAsync(await service.PreviewAsync(creditFile, ImportDirection.Sales));
 
         var cashFile = SyntheticWorkbook.Create(
-            SyntheticRow.Cash("TAX-CREDIT-004", "مشتری", "12345678901"));
+            SyntheticRow.Cash("TAXCREDIT004", "مشتری", "12345678901"));
         var cashPreview = await service.PreviewAsync(cashFile, ImportDirection.Sales);
 
         Assert.True(cashPreview.RequiresDecision);
