@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -114,6 +115,8 @@ public sealed class FinancialSchemaTests
         Path.Combine(Path.GetTempPath(), $"moadian-finance-{Guid.NewGuid():N}.db");
     private static void DeleteDatabase(string path)
     {
+        // Microsoft.Data.Sqlite pools connections by default; clear pooled handles before deleting test files.
+        SqliteConnection.ClearAllPools();
         if (File.Exists(path)) File.Delete(path);
         if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
         if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
