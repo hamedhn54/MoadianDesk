@@ -1,0 +1,104 @@
+<Window x:Class="MoadianDesk.App.FinancialTransactionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="پرداخت‌ها و دریافت‌ها | MoadianDesk"
+        Width="1260" Height="860" MinWidth="1000" MinHeight="700"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
+        Loaded="Window_Loaded">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="0.8*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,18">
+            <TextBlock Text="ثبت پرداخت‌ها و دریافت‌های واقعی" FontSize="23" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
+            <TextBlock Text="ثبت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص جزئی به صورتحساب‌های باز مجاز است." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
+            <StackPanel>
+                <UniformGrid Columns="5">
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="نوع عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="DirectionCombo" Height="36" SelectionChanged="DirectionCombo_SelectionChanged">
+                            <ComboBoxItem Content="پرداخت به فروشنده" Tag="Payment"/>
+                            <ComboBoxItem Content="دریافت از خریدار" Tag="Receipt"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="PersonCombo" Height="36" DisplayMemberPath="DisplayName"
+                                  SelectedValuePath="Id" SelectionChanged="PersonCombo_SelectionChanged"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="مبلغ کل (ریال)" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="AmountText" Height="36" Padding="9,7" Text="0"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="تاریخ عملیات (شمسی)" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="DateText" Height="36" Padding="9,7"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="روش" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="MethodCombo" Height="36">
+                            <ComboBoxItem Content="حواله / انتقال بانکی" Tag="BankTransfer"/>
+                            <ComboBoxItem Content="تهاتر" Tag="Setoff"/>
+                            <ComboBoxItem x:Name="LetterOfCreditItem" Content="اعتبار اسنادی" Tag="LetterOfCredit"/>
+                        </ComboBox>
+                    </StackPanel>
+                </UniformGrid>
+                <TextBlock Text="شرح (اختیاری)" Style="{StaticResource MutedText}" Margin="0,13,0,5"/>
+                <TextBox x:Name="DescriptionText" Height="34" Padding="9,6"/>
+                <TextBlock Text="تخصیص‌ها اختیاری و قابل‌تقسیم‌اند؛ مبلغ تخصیص هر صورتحساب نباید از مانده باز آن بیشتر باشد. مبلغ تخصیص‌نیافته نزد شخص باقی می‌ماند و در این فرم حساب بانکی یا صندوق ثبت نمی‌شود."
+                           Foreground="{StaticResource Brush.Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="صورتحساب‌های باز همان شخص — مبلغ تخصیص را وارد کنید" Style="{StaticResource SectionTitle}" Margin="4,2,4,12"/>
+                <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False"
+                          IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          FlowDirection="RightToLeft" RowHeight="36" FontSize="12"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="2*" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="120" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="مانده باز فعلی (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="170" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="مبلغ تخصیص (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="StatusText" Text="شخص و صورتحساب‌های باز را انتخاب و مبلغ تخصیص را وارد کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="ثبت عملیات" Click="Save_Click" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+            <Button Grid.Column="2" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
+        </Grid>
+
+        <Border Grid.Row="4" Style="{StaticResource Card}" Padding="12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="آخرین پرداخت‌ها و دریافت‌های ثبت‌شده" Style="{StaticResource SectionTitle}" Margin="4,2,4,10"/>
+                <DataGrid x:Name="RecentTransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                          CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          FlowDirection="RightToLeft" RowHeight="32" FontSize="11">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="تاریخ شمسی" Binding="{Binding DateLabel}" Width="120"/>
+                        <DataGridTextColumn Header="نوع" Binding="{Binding DirectionLabel}" Width="115"/>
+                        <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
+                        <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="150"/>
+                        <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
+                        <DataGridTextColumn Header="تخصیص‌یافته (ریال)" Binding="{Binding AllocatedLabel}" Width="160"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
