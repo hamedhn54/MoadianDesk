@@ -14,6 +14,7 @@ public partial class FinancialTransactionsWindow : Window
 {
     private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
     private bool _ready;
+    private bool _loadingPeople;
 
     public FinancialTransactionsWindow()
     {
@@ -28,6 +29,7 @@ public partial class FinancialTransactionsWindow : Window
     {
         _ready = true;
         await LoadPeopleAsync();
+        await LoadInvoicesAsync();
         await LoadRecentTransactionsAsync();
     }
 
@@ -44,7 +46,7 @@ public partial class FinancialTransactionsWindow : Window
 
     private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready) await LoadInvoicesAsync();
+        if (_ready && !_loadingPeople) await LoadInvoicesAsync();
     }
 
     private async Task LoadPeopleAsync()
@@ -59,8 +61,16 @@ public partial class FinancialTransactionsWindow : Window
             .OrderBy(person => person.DisplayName)
             .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
             .ToListAsync();
-        PersonCombo.ItemsSource = people;
-        PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+        _loadingPeople = true;
+        try
+        {
+            PersonCombo.ItemsSource = people;
+            PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+        }
+        finally
+        {
+            _loadingPeople = false;
+        }
         if (people.Count == 0)
             StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
                 ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
