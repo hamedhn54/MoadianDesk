@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
 using MoadianDesk.Services.Import;
+using Xunit;
 
 namespace MoadianDesk.Tests.Import;
 
@@ -28,7 +29,11 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(1, preview.NewInvoices);
         Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-CASH-001" && row.Outcome == ImportRowOutcome.Ignored);
         Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAX-INDIVIDUAL-001" && row.Outcome == ImportRowOutcome.Ignored);
-        Assert.Empty(await database.Context.Invoices.ToListAsync());
+        var batch = await new ExcelImportService(database.Context).ConfirmAsync(preview);
+        Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
+        Assert.Single(await database.Context.Invoices.ToListAsync());
+        Assert.Single(await database.Context.Persons.ToListAsync());
+        Assert.Single(await database.Context.PersonIdentifiers.ToListAsync());
     }
 
     [Fact]
