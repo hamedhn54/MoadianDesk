@@ -6,6 +6,7 @@ namespace MoadianDesk.Services.Import;
 public sealed class ImportPreviewResult
 {
     public ImportDirection Direction { get; init; }
+    public int JalaliYear { get; set; }
     public int FiscalQuarter { get; set; }
     public string SourceFileName { get; init; } = string.Empty;
     public string? FileSha256 { get; set; }
@@ -50,6 +51,8 @@ public sealed class InvoiceImportPreviewRow
     public long SystemSettlementBalanceWithVatRial => TaxAmountCalculator.AddTenPercentVat(SystemSettlementBalanceRial);
     public string IssueDateLabel => PersianDateFormatter.Format(IssueDate);
     public DateOnly? IssueDate { get; init; }
+    public int? FiscalYearJalaliYear { get; set; }
+    public int? FiscalQuarter { get; set; }
     public string? SubjectType { get; init; }
     public string? ReferencedTaxInvoiceNumber { get; init; }
     public PersonIdentifierType? IdentifierType { get; init; }
