@@ -22,7 +22,8 @@
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="دستیار سامانه مؤدیان" Foreground="{StaticResource Brush.Text}" FontSize="17" FontWeight="Bold" />
-                        <TextBlock Text="Hamed.HN" Foreground="{StaticResource Brush.Muted}" FontSize="9" FontWeight="SemiBold" />
+                        <TextBlock Text="MOADIAN DESK" Foreground="{StaticResource Brush.Muted}" FontSize="9" FontWeight="SemiBold" />
+                        <TextBlock Text="Hamed.HN" Foreground="{StaticResource Brush.Gold}" FontSize="9" FontWeight="SemiBold" Margin="0,2,0,0" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

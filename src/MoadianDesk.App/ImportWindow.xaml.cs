@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -17,6 +18,7 @@ public partial class ImportWindow : Window
         InitializeComponent();
         _direction = direction;
         PageTitle.Text = direction == ImportDirection.Purchase ? "ورود اطلاعات خرید" : "ورود اطلاعات فروش";
+        QuarterCombo.SelectedIndex = -1;
     }
 
     private void SelectFile_Click(object sender, RoutedEventArgs e)
@@ -32,7 +34,7 @@ public partial class ImportWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         _selectedFilePath = dialog.FileName;
         FileNameText.Text = System.IO.Path.GetFileName(_selectedFilePath);
-        PreviewButton.IsEnabled = true;
+        PreviewButton.IsEnabled = QuarterCombo.SelectedIndex >= 0;
         ConfirmButton.IsEnabled = false;
         _preview = null;
         StatusText.Text = "برای بررسی ساختار و محتوای فایل، گزینه پیش‌نمایش را انتخاب کنید.";
@@ -51,6 +53,7 @@ public partial class ImportWindow : Window
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
             _preview = await service.PreviewAsync(_selectedFilePath, _direction);
+            _preview.FiscalQuarter = SelectedFiscalQuarter;
             ShowPreview(_preview);
             ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
             StatusText.Text = _preview.RequiresDecision
@@ -66,7 +69,7 @@ public partial class ImportWindow : Window
         }
         finally
         {
-            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath);
+            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) && QuarterCombo.SelectedIndex >= 0;
         }
     }
 
@@ -127,6 +130,16 @@ public partial class ImportWindow : Window
             UpdatedRowsText.Text = UnchangedRowsText.Text = InvalidRowsText.Text = "—";
         NewPersonsText.Text = ExistingPersonsText.Text = UpdatedPersonsText.Text = InvalidPersonIdsText.Text = "—";
         WarningsText.Text = string.Empty;
+    }
+
+    private int SelectedFiscalQuarter => QuarterCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var quarter) ? quarter : 0;
+
+    private void QuarterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PreviewButton is not null)
+            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) && SelectedFiscalQuarter is >= 1 and <= 4;
+        ConfirmButton.IsEnabled = false;
+        _preview = null;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

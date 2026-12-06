@@ -286,6 +286,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
     {
         if (preview.RequiresDecision)
             throw new InvalidOperationException("در فایل، تغییر روش تسویه صورتحساب قبلاً نسیه شناسایی شده است. پیش از ثبت نهایی باید این مورد تعیین تکلیف شود.");
+        if (preview.FiscalQuarter is < 1 or > 4)
+            throw new InvalidOperationException("دوره مالیاتی فایل مشخص نیست؛ یکی از چهار فصل را انتخاب کنید.");
 
         await _db.Database.EnsureCreatedAsync(cancellationToken);
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
@@ -308,7 +310,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             UnchangedInvoices = preview.UnchangedInvoices,
             NewPersons = preview.NewPersons,
             InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers,
-            UpdatedPersons = preview.UpdatedPersons
+            UpdatedPersons = preview.UpdatedPersons,
+            Notes = $"FiscalQuarter={preview.FiscalQuarter}"
         };
         _db.ImportBatches.Add(batch);
 
