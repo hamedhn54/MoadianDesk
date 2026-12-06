@@ -1,4 +1,5 @@
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 
 namespace MoadianDesk.Services.Import;
 
@@ -45,6 +46,8 @@ public sealed class InvoiceImportPreviewRow
     public string SystemStatus { get; init; } = string.Empty;
     public long TotalAmountRial { get; init; }
     public long SystemSettlementBalanceRial { get; init; }
+    public long SystemSettlementBalanceWithVatRial => TaxAmountCalculator.AddTenPercentVat(SystemSettlementBalanceRial);
+    public string IssueDateLabel => PersianDateFormatter.Format(IssueDate);
     public DateOnly? IssueDate { get; init; }
     public string? SubjectType { get; init; }
     public string? ReferencedTaxInvoiceNumber { get; init; }
