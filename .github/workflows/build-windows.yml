@@ -40,3 +40,5 @@ jobs:
         run: dotnet restore MoadianDesk.sln
       - name: Build
         run: dotnet build MoadianDesk.sln --configuration Release --no-restore
+      - name: Run tests
+        run: dotnet test tests/MoadianDesk.Tests/MoadianDesk.Tests.csproj --configuration Release --no-build

@@ -330,8 +330,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
         var newlyCreatedPeople = new Dictionary<(PersonIdentifierType Type, string Value), Person>();
         var confirmedInvoices = new List<(Invoice Invoice, InvoiceImportPreviewRow Row)>();
 
-        foreach (var row in preview.Rows.Where(x => x.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
-                                                    x.Outcome != ImportRowOutcome.Invalid))
+        foreach (var row in preview.Rows.Where(x =>
+            ExcelValueNormalizer.NormalizeHeader(x.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
+            x.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var matches = row.Identifiers

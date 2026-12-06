@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MoadianDesk.Data", "src\Moa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MoadianDesk.Services", "src\MoadianDesk.Services\MoadianDesk.Services.csproj", "{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0004}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MoadianDesk.Tests", "tests\\MoadianDesk.Tests\\MoadianDesk.Tests.csproj", "{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0005}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,5 +34,9 @@ Global
 		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0004}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0004}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D47D4C1B-5B0A-4BB9-8C3A-7C2C5E7D0005}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
