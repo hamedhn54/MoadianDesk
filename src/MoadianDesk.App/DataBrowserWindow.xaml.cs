@@ -225,6 +225,10 @@ public partial class DataBrowserWindow : Window
             var companyRole = (CompanyRoleFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             if (companyRole == "Customer" && !company.IsCustomer) return false;
             if (companyRole == "Supplier" && !company.IsSupplier) return false;
+
+            var balanceStatus = (CompanyBalanceFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            if (balanceStatus == "HasBalance" && !company.HasBalance) return false;
+            if (balanceStatus == "NoBalance" && company.HasBalance) return false;
             return true;
         }
 
@@ -313,6 +317,7 @@ public partial class DataBrowserWindow : Window
         public bool IsSupplier { get; init; }
         public int InvoiceCount { get; init; }
         public long CreditBalance { get; init; }
+        public bool HasBalance => CreditBalance != 0;
         public string CreditBalanceLabel => CreditBalance.ToString("N0");
         public string UpdatedAt { get; init; } = string.Empty;
         public string SearchText { get; init; } = string.Empty;

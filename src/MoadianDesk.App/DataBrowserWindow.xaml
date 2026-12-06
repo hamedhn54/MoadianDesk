@@ -68,6 +68,12 @@
                         <ComboBoxItem Content="مشتری" Tag="Customer"/>
                         <ComboBoxItem Content="تأمین‌کننده" Tag="Supplier"/>
                     </ComboBox>
+                    <TextBlock Text="وضعیت مانده" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="18,0,8,0"/>
+                    <ComboBox x:Name="CompanyBalanceFilter" Width="155" Height="34" SelectionChanged="Filter_SelectionChanged">
+                        <ComboBoxItem Content="همه" Tag="All"/>
+                        <ComboBoxItem Content="مانده‌دارها" Tag="HasBalance"/>
+                        <ComboBoxItem Content="بدون مانده" Tag="NoBalance"/>
+                    </ComboBox>
                 </StackPanel>
             </StackPanel>
         </Border>
