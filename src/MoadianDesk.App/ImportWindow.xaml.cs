@@ -52,11 +52,13 @@ public partial class ImportWindow : Window
             var service = new ExcelImportService(db);
             _preview = await service.PreviewAsync(_selectedFilePath, _direction);
             ShowPreview(_preview);
-            ConfirmButton.IsEnabled = _preview.Rows.Any(row =>
+            ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.Rows.Any(row =>
                 row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged);
-            StatusText.Text = _preview.Warnings.Count == 0
-                ? "پیش‌نمایش آماده است. اطلاعات را بررسی و در صورت صحت تأیید کنید."
-                : "پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید.";
+            StatusText.Text = _preview.RequiresDecision
+                ? "ثبت نهایی متوقف است؛ تغییر روش تسویه یک صورتحساب قبلی نیازمند تصمیم است."
+                : _preview.Warnings.Count == 0
+                    ? "پیش‌نمایش آماده است. اطلاعات را بررسی و در صورت صحت تأیید کنید."
+                    : "پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید.";
         }
         catch (Exception exception)
         {
