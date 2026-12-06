@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
