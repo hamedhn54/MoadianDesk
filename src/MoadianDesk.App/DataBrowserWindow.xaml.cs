@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
@@ -19,6 +19,7 @@ public enum DataBrowserMode
 
 public partial class DataBrowserWindow : Window
 {
+    private static readonly PersianCalendar PersianCalendar = new();
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
     private ICollectionView? _view;
@@ -30,12 +31,16 @@ public partial class DataBrowserWindow : Window
         ConfigurePage();
         RecordsGrid.ItemsSource = _records;
         _view = CollectionViewSource.GetDefaultView(_records);
-        _view.Filter = MatchesSearch;
+        _view.Filter = MatchesFilters;
+        DirectionFilter.SelectedIndex = 0;
+        QuarterFilter.SelectedIndex = 0;
+        ApprovalFilter.SelectedIndex = 0;
     }
 
     private void ConfigurePage()
     {
         RecordsGrid.Columns.Clear();
+        InvoiceFilters.Visibility = _mode == DataBrowserMode.Invoices ? Visibility.Visible : Visibility.Collapsed;
         if (_mode == DataBrowserMode.Persons)
         {
             Title = PageTitle.Text = "بانک اشخاص | MoadianDesk";
@@ -45,18 +50,26 @@ public partial class DataBrowserWindow : Window
             AddTextColumn("نقش", "RolesLabel", 130);
             AddTextColumn("شناسه‌های ثبت‌شده", "IdentifiersLabel", 190);
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 100);
-            AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
+            AddTextColumn("آخرین بروزرسانی (شمسی)", "UpdatedAt", 145);
         }
         else
         {
             Title = PageTitle.Text = "فهرست صورتحساب‌ها | MoadianDesk";
-            PageSubtitle.Text = "صورتحساب‌های نسیه ذخیره‌شده؛ مانده اعلامی سامانه و مانده داخلی جداگانه نمایش داده می‌شوند";
-            AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 190);
-            AddTextColumn("جهت", "DirectionLabel", 75);
-            AddTextColumn("طرف معامله", "PersonName", 175);
-            AddTextColumn("تاریخ صدور", "IssueDateLabel", 95);
+            PageSubtitle.Text = "فیلتر بر اساس نوع، دوره مالیاتی و وضعیت تأیید؛ مانده سامانه با ۱۰٪ ارزش افزوده نمایش داده می‌شود";
+            var taxColumn = new DataGridTextColumn
+            {
+                Header = "شماره مالیاتی (برای کپی کلیک کنید)",
+                Binding = new Binding("TaxInvoiceNumber"),
+                Width = new DataGridLength(235),
+                IsReadOnly = true
+            };
+            RecordsGrid.Columns.Add(taxColumn);
+            AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
+            AddTextColumn("دوره مالیاتی", "FiscalQuarterLabel", 125);
+            AddTextColumn("طرف معامله", "PersonName", 165);
+            AddTextColumn("تاریخ صدور (شمسی)", "IssueDateLabel", 105);
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
-            AddTextColumn("مانده سامانه (ریال)", "SystemBalanceLabel", 135);
+            AddTextColumn("مانده سامانه با ارزش افزوده (ریال)", "SystemBalanceWithVatLabel", 175);
             AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 135);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
             AddTextColumn("وضعیت بررسی", "StateLabel", 110);
@@ -68,7 +81,7 @@ public partial class DataBrowserWindow : Window
         RecordsGrid.Columns.Add(new DataGridTextColumn
         {
             Header = header,
-            Binding = new System.Windows.Data.Binding(path),
+            Binding = new Binding(path),
             Width = new DataGridLength(width),
             IsReadOnly = true
         });
@@ -112,7 +125,7 @@ public partial class DataBrowserWindow : Window
                         IdentifiersLabel = string.Join("، ", person.Identifiers
                             .Select(identifier => identifier.Value).Distinct()),
                         InvoiceCount = person.Invoices.Count,
-                        UpdatedAt = person.UpdatedAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm"),
+                        UpdatedAt = FormatPersianDateTime(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             string.Join(" ", person.Identifiers.Select(identifier => identifier.Value)))
                     });
@@ -122,28 +135,45 @@ public partial class DataBrowserWindow : Window
             {
                 var invoices = await db.Invoices.AsNoTracking()
                     .Include(x => x.Person)
+                    .Include(x => x.ImportBatch)
                     .OrderByDescending(x => x.IssueDate)
                     .ThenBy(x => x.TaxInvoiceNumber)
                     .ToListAsync();
 
                 foreach (var invoice in invoices)
                 {
+                    var quarter = ParseFiscalQuarter(invoice.ImportBatch?.Notes);
+                    var directionLabel = invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش";
+                    var quarterLabel = quarter switch
+                    {
+                        1 => "فصل اول — بهار",
+                        2 => "فصل دوم — تابستان",
+                        3 => "فصل سوم — پاییز",
+                        4 => "فصل چهارم — زمستان",
+                        _ => "نامشخص"
+                    };
+                    var rawBalance = invoice.SystemSettlementBalanceRial;
+                    var adjustedBalance = invoice.SystemSettlementBalanceWithVatRial;
                     _records.Add(new InvoiceListRow
                     {
                         TaxInvoiceNumber = invoice.TaxInvoiceNumber,
-                        DirectionLabel = invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
+                        DirectionLabel = directionLabel,
+                        FiscalQuarter = quarter,
+                        FiscalQuarterLabel = quarterLabel,
                         PersonName = invoice.Person.DisplayName,
-                        IssueDateLabel = invoice.IssueDate?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "—",
+                        IssueDateLabel = FormatPersianDate(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
-                        SystemBalanceLabel = invoice.SystemSettlementBalanceRial.ToString("N0"),
+                        SystemBalanceRawLabel = rawBalance.ToString("N0"),
+                        SystemBalanceWithVatLabel = adjustedBalance.ToString("N0"),
                         InternalBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
                         SystemStatus = invoice.SystemStatus,
+                        IsApproved = invoice.IsEligibleForDefinitiveBalance,
                         StateLabel = invoice.IsVoided ? "باطل‌شده" :
                             invoice.IsRejected ? "ردشده" :
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
-                            invoice.IsEligibleForDefinitiveBalance ? "قابل احتساب" : "غیرقطعی",
+                            invoice.IsEligibleForDefinitiveBalance ? "تأییدشده" : "غیرقطعی",
                         SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.Person.DisplayName,
-                            invoice.SystemStatus, invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش")
+                            invoice.SystemStatus, directionLabel, quarterLabel)
                     });
                 }
             }
@@ -154,7 +184,7 @@ public partial class DataBrowserWindow : Window
                 ? (_mode == DataBrowserMode.Persons
                     ? "هنوز شخصی در پایگاه داده ثبت نشده است. پس از ورود اکسل نسیه معتبر، اشخاص شناسایی‌شده در این بخش نمایش داده می‌شوند."
                     : "هنوز صورتحساب نسیه‌ای در پایگاه داده ثبت نشده است. صورتحساب‌های نقدی و ردیف‌های نادیده‌گرفته‌شده در این فهرست نمایش داده نمی‌شوند.")
-                : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
+                : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید. برای کپی متن جدول از Ctrl+C استفاده کنید.";
             StatusText.Text = "اطلاعات از پایگاه داده محلی خوانده شد.";
         }
         catch (Exception exception)
@@ -168,21 +198,37 @@ public partial class DataBrowserWindow : Window
         }
     }
 
-    private bool MatchesSearch(object item)
+    private bool MatchesFilters(object item)
     {
         var query = SearchBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(query)) return true;
-        var searchText = item switch
+        if (!string.IsNullOrWhiteSpace(query))
         {
-            PersonListRow person => person.SearchText,
-            InvoiceListRow invoice => invoice.SearchText,
-            _ => string.Empty
-        };
-        return searchText.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            var searchText = item switch
+            {
+                PersonListRow person => person.SearchText,
+                InvoiceListRow invoice => invoice.SearchText,
+                _ => string.Empty
+            };
+            if (!searchText.Contains(query, StringComparison.CurrentCultureIgnoreCase)) return false;
+        }
+
+        if (item is not InvoiceListRow row) return true;
+        var direction = (DirectionFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+        if (direction == "Purchase" && row.DirectionLabel != "خرید") return false;
+        if (direction == "Sales" && row.DirectionLabel != "فروش") return false;
+
+        var quarter = (QuarterFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+        if (quarter == "Unknown" && row.FiscalQuarter.HasValue) return false;
+        if (int.TryParse(quarter, out var selectedQuarter) && row.FiscalQuarter != selectedQuarter) return false;
+
+        var approval = (ApprovalFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+        if (approval == "Approved" && !row.IsApproved) return false;
+        if (approval == "NotApproved" && row.IsApproved) return false;
+        return true;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
-
+    private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e) => _view?.Refresh();
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadRecordsAsync();
 
     private void RecordsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -190,9 +236,56 @@ public partial class DataBrowserWindow : Window
         DetailsText.Text = RecordsGrid.SelectedItem switch
         {
             PersonListRow person => $"نام: {person.DisplayName}\nنوع: {person.KindLabel}    نقش: {person.RolesLabel}\nشناسه‌ها: {person.IdentifiersLabel}\nتعداد صورتحساب‌های مرتبط: {person.InvoiceCount}\nآخرین بروزرسانی: {person.UpdatedAt}",
-            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nجهت: {invoice.DirectionLabel}    طرف معامله: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال    مانده اعلامی سامانه: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
+            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    دوره مالیاتی: {invoice.FiscalQuarterLabel}\nطرف معامله: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمانده خام اعلامی سامانه (بدون ارزش افزوده): {invoice.SystemBalanceRawLabel} ریال\nمانده سامانه با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceWithVatLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
             _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
         };
+    }
+
+    private void RecordsGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_mode != DataBrowserMode.Invoices || RecordsGrid.SelectedItem is not InvoiceListRow invoice) return;
+        var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
+        if (cell?.Column.DisplayIndex != 0) return;
+        CopyTaxNumber(invoice.TaxInvoiceNumber);
+    }
+
+    private void CopyTaxNumber(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        Clipboard.SetText(value);
+        StatusText.Text = $"شماره مالیاتی کپی شد: {value}";
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        while (child is not null)
+        {
+            if (child is T parent) return parent;
+            child = VisualTreeHelper.GetParent(child);
+        }
+        return null;
+    }
+
+    private static int? ParseFiscalQuarter(string? notes)
+    {
+        const string prefix = "FiscalQuarter=";
+        if (notes is null || !notes.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        return int.TryParse(notes[prefix.Length..], out var quarter) && quarter is >= 1 and <= 4
+            ? quarter : null;
+    }
+
+    private static string FormatPersianDate(DateOnly? date)
+    {
+        if (date is null) return "—";
+        var value = date.Value.ToDateTime(TimeOnly.MinValue);
+        return $"{PersianCalendar.GetYear(value):0000}/{PersianCalendar.GetMonth(value):00}/{PersianCalendar.GetDayOfMonth(value):00}";
+    }
+
+    private static string FormatPersianDateTime(DateTimeOffset value)
+    {
+        var local = value.ToLocalTime();
+        var date = local.DateTime;
+        return $"{PersianCalendar.GetYear(date):0000}/{PersianCalendar.GetMonth(date):00}/{PersianCalendar.GetDayOfMonth(date):00} {date:HH:mm}";
     }
 
     private sealed class PersonListRow
@@ -210,12 +303,16 @@ public partial class DataBrowserWindow : Window
     {
         public string TaxInvoiceNumber { get; init; } = string.Empty;
         public string DirectionLabel { get; init; } = string.Empty;
+        public int? FiscalQuarter { get; init; }
+        public string FiscalQuarterLabel { get; init; } = string.Empty;
         public string PersonName { get; init; } = string.Empty;
         public string IssueDateLabel { get; init; } = string.Empty;
         public string TotalAmountLabel { get; init; } = string.Empty;
-        public string SystemBalanceLabel { get; init; } = string.Empty;
+        public string SystemBalanceRawLabel { get; init; } = string.Empty;
+        public string SystemBalanceWithVatLabel { get; init; } = string.Empty;
         public string InternalBalanceLabel { get; init; } = string.Empty;
         public string SystemStatus { get; init; } = string.Empty;
+        public bool IsApproved { get; init; }
         public string StateLabel { get; init; } = string.Empty;
         public string SearchText { get; init; } = string.Empty;
     }
