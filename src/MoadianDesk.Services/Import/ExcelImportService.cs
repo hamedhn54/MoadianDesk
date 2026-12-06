@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Cryptography;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
@@ -36,6 +37,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             Direction = direction,
             SourceFileName = Path.GetFileName(filePath)
         };
+        await using (var fileStream = File.OpenRead(filePath))
+            result.FileSha256 = Convert.ToHexString(await SHA256.HashDataAsync(fileStream, cancellationToken));
 
         AddMissingColumnWarnings(columns, result);
         if (columns.TaxNumber is null || columns.SettlementMethod is null ||
@@ -218,7 +221,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     existingInvoice.SystemStatus != preview.SystemStatus ||
                     existingInvoice.SettlementMethod != preview.SettlementMethod ||
                     existingInvoice.IssueDate != preview.IssueDate ||
-                    existingInvoice.SubjectType != preview.SubjectType;
+                    existingInvoice.SubjectType != preview.SubjectType ||
+                    existingInvoice.RawRowJson != JsonSerializer.Serialize(preview.RawValues);
                 preview.Outcome = changed ? ImportRowOutcome.Updated : ImportRowOutcome.Unchanged;
                 preview.Message = changed ? "صورتحساب قبلی دارای تغییر است." : "صورتحساب با اطلاعات قبلی یکسان است.";
                 if (changed) result.UpdatedInvoices++; else result.UnchangedInvoices++;
