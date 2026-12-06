@@ -118,7 +118,7 @@ public partial class ImportWindow : Window
     {
         TotalRowsText.Text = preview.TotalRowsReviewed.ToString("N0");
         CreditRowsText.Text = preview.CreditRows.ToString("N0");
-        CashRowsText.Text = preview.CashRowsIgnored.ToString("N0");
+        CashRowsText.Text = (preview.CashRowsIgnored + preview.ZeroBalanceRowsIgnored + preview.RejectedRowsIgnored).ToString("N0");
         MissingMethodRowsText.Text = preview.RowsWithoutSettlementMethod.ToString("N0");
         NewRowsText.Text = preview.NewInvoices.ToString("N0");
         UpdatedRowsText.Text = preview.UpdatedInvoices.ToString("N0");
