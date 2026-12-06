@@ -74,12 +74,23 @@ public sealed class ExcelImportService(MoadianDbContext db)
             if (string.IsNullOrWhiteSpace(settlement))
             {
                 result.RowsWithoutSettlementMethod++;
+                var missingMethodTaxNumber = Read(row, columns.TaxNumber);
+                var previouslyCredit = existingInvoices.ContainsKey(missingMethodTaxNumber);
+                if (previouslyCredit)
+                {
+                    result.RequiresDecision = true;
+                    result.Warnings.Add($"ردیف {rowNumber}: روش تسویه صورتحسابی که قبلاً نسیه بوده خالی است؛ تعیین تکلیف لازم است.");
+                }
                 result.Rows.Add(new InvoiceImportPreviewRow
                 {
                     ExcelRowNumber = rowNumber,
                     Outcome = ImportRowOutcome.Ignored,
-                    Message = "روش تسویه خالی است؛ ردیف وارد بانک عملیاتی نمی‌شود.",
+                    Message = previouslyCredit
+                        ? "این صورتحساب قبلاً نسیه بوده و اکنون روش تسویه خالی است؛ تا تعیین تکلیف هیچ تغییری اعمال نمی‌شود."
+                        : "روش تسویه خالی است؛ ردیف وارد بانک عملیاتی نمی‌شود.",
                     SettlementMethod = string.Empty,
+                    RequiresDecision = previouslyCredit,
+                    TaxInvoiceNumber = missingMethodTaxNumber,
                     RawValues = raw
                 });
                 continue;
@@ -88,12 +99,23 @@ public sealed class ExcelImportService(MoadianDbContext db)
             if (!ExcelValueNormalizer.NormalizeHeader(settlement).Contains("نسیه", StringComparison.Ordinal))
             {
                 result.CashRowsIgnored++;
+                var cashTaxNumber = Read(row, columns.TaxNumber);
+                var previouslyCredit = existingInvoices.ContainsKey(cashTaxNumber);
+                if (previouslyCredit)
+                {
+                    result.RequiresDecision = true;
+                    result.Warnings.Add($"ردیف {rowNumber}: روش تسویه صورتحساب قبلی از نسیه به غیرنسیه تغییر کرده است؛ تعیین تکلیف لازم است.");
+                }
                 result.Rows.Add(new InvoiceImportPreviewRow
                 {
                     ExcelRowNumber = rowNumber,
                     Outcome = ImportRowOutcome.Ignored,
-                    Message = "صورتحساب غیرنسیه است و فقط در آمار بررسی ثبت می‌شود.",
+                    Message = previouslyCredit
+                        ? "تغییر روش تسویه از نسیه به غیرنسیه شناسایی شد؛ تا تصمیم کاربر رکورد قبلی حفظ و بدون تغییر می‌ماند."
+                        : "صورتحساب غیرنسیه است و در بانک عملیاتی ذخیره نمی‌شود.",
                     SettlementMethod = settlement,
+                    TaxInvoiceNumber = cashTaxNumber,
+                    RequiresDecision = previouslyCredit,
                     RawValues = raw
                 });
                 continue;
@@ -227,6 +249,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
         ImportPreviewResult preview,
         CancellationToken cancellationToken = default)
     {
+        if (preview.RequiresDecision)
+            throw new InvalidOperationException("در فایل، تغییر روش تسویه صورتحساب قبلاً نسیه شناسایی شده است. پیش از ثبت نهایی باید این مورد تعیین تکلیف شود.");
+
         await _db.Database.EnsureCreatedAsync(cancellationToken);
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
 
