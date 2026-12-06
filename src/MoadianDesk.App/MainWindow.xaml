@@ -57,8 +57,8 @@
                     </StackPanel>
                     <StackPanel Grid.Row="1" Margin="22,4,18,0">
                         <TextBlock Text="مدیریت اطلاعات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,12" />
-                        <TextBlock Text="⇧   ورود اطلاعات خرید" Style="{StaticResource NavLabel}" Margin="13,11" />
-                        <TextBlock Text="⇩   ورود اطلاعات فروش" Style="{StaticResource NavLabel}" Margin="13,11" />
+                        <Button Content="⇧   ورود اطلاعات خرید" Click="PurchaseImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="⇩   ورود اطلاعات فروش" Click="SalesImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <TextBlock Text="▤   صورتحساب‌ها" Style="{StaticResource NavLabel}" Margin="13,11" />
                         <TextBlock Text="♙   بانک اشخاص" Style="{StaticResource NavLabel}" Margin="13,11" />
                         <Border Height="1" Background="#2A3A56" Margin="8,12" />
