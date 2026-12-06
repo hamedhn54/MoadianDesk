@@ -261,6 +261,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             Direction = preview.Direction,
             Status = ImportBatchStatus.Processing,
             SourceFileName = preview.SourceFileName,
+            FileSha256 = preview.FileSha256,
             TotalRowsReviewed = preview.TotalRowsReviewed,
             CreditRowsImported = preview.Rows.Count(row =>
                 ExcelValueNormalizer.NormalizeHeader(row.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
@@ -371,7 +372,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     invoice.SystemStatus,
                     invoice.SettlementMethod,
                     invoice.IssueDate,
-                    invoice.SubjectType
+                    invoice.SubjectType,
+                    invoice.RawRowJson
                 };
                 var changed = invoice.PersonId != person.Id ||
                     invoice.TotalAmountRial != row.TotalAmountRial ||
@@ -379,7 +381,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     invoice.SystemStatus != row.SystemStatus ||
                     invoice.SettlementMethod != row.SettlementMethod ||
                     invoice.IssueDate != row.IssueDate ||
-                    invoice.SubjectType != row.SubjectType;
+                    invoice.SubjectType != row.SubjectType ||
+                    invoice.RawRowJson != JsonSerializer.Serialize(row.RawValues);
 
                 if (changed)
                 {
@@ -399,7 +402,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                             row.SystemStatus,
                             row.SettlementMethod,
                             row.IssueDate,
-                            row.SubjectType
+                            row.SubjectType,
+                            RawRowJson = JsonSerializer.Serialize(row.RawValues)
                         }),
                         ChangedFieldsJson = JsonSerializer.Serialize(GetChangedFields(previous, row, person.Id))
                     });
@@ -501,7 +505,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             ["SystemStatus"] = row.SystemStatus,
             ["SettlementMethod"] = row.SettlementMethod,
             ["IssueDate"] = row.IssueDate,
-            ["SubjectType"] = row.SubjectType
+            ["SubjectType"] = row.SubjectType,
+            ["RawRowJson"] = JsonSerializer.Serialize(row.RawValues)
         };
         return newValues.Where(pair =>
             !old.TryGetProperty(pair.Key, out var value) ||
