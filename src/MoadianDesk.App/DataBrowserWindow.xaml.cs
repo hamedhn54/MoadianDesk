@@ -60,7 +60,7 @@ public partial class DataBrowserWindow : Window
         else
         {
             Title = PageTitle.Text = "فهرست صورتحساب‌ها | MoadianDesk";
-            PageSubtitle.Text = "فیلتر بر اساس نوع، دوره مالیاتی و وضعیت تأیید؛ مانده سامانه با ۱۰٪ ارزش افزوده نمایش داده می‌شود";
+            PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت واقعی ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
             AddTextColumn("سال مالی", "JalaliYearLabel", 85);
@@ -70,7 +70,7 @@ public partial class DataBrowserWindow : Window
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
             AddTextColumn("مبلغ ارزش افزوده (ریال)", "VatAmountLabel", 145);
             AddTextColumn("مانده با ۱۰٪ ارزش افزوده (ریال)", "SystemBalanceLabel", 165);
-            AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 135);
+            AddTextColumn("مانده باز ثبت‌شده در برنامه (ریال)", "InternalBalanceLabel", 205);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
             AddTextColumn("وضعیت بررسی", "StateLabel", 110);
         }
@@ -106,7 +106,7 @@ public partial class DataBrowserWindow : Window
 
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            await PopulateFiscalYearFiltersAsync(db);
+            PopulateFiscalYearFilters();
 
             if (_mode == DataBrowserMode.Persons)
             {
@@ -179,8 +179,9 @@ public partial class DataBrowserWindow : Window
                         InternalBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
                         SystemStatus = invoice.SystemStatus,
                         IsApproved = invoice.IsEligibleForDefinitiveBalance,
-                        StateLabel = invoice.IsVoided ? "باطل‌شده" :
-                            invoice.IsRejected ? "ردشده" :
+                        StateLabel = invoice.IsVoided ? "باطل‌شده؛ خارج از عملیات" :
+                            invoice.IsRejected ? "ردشده؛ خارج از عملیات" :
+                            invoice.SystemSettlementBalanceRial == 0 ? "مانده نسیه صفر" :
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
                             invoice.IsEligibleForDefinitiveBalance ? "تأییدشده" : "غیرقطعی",
                         SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.Person.DisplayName,
@@ -254,11 +255,10 @@ public partial class DataBrowserWindow : Window
         return true;
     }
 
-    private async Task PopulateFiscalYearFiltersAsync(MoadianDbContext db)
+    private void PopulateFiscalYearFilters()
     {
-        var years = await db.FiscalYears.AsNoTracking().Select(x => x.JalaliYear).ToListAsync();
         var currentYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
-        var options = years.Concat(Enumerable.Range(currentYear - 5, 8)).Append(currentYear).Distinct().OrderByDescending(x => x).ToList();
+        var options = Enumerable.Range(1402, 9).ToList();
         FiscalYearFilter.Items.Clear();
         FiscalYearFilter.Items.Add(new ComboBoxItem { Content = "همه سال‌ها", Tag = "All" });
         CompanyBalanceYearFilter.Items.Clear();

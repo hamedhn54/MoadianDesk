@@ -72,7 +72,7 @@ public sealed class ExcelImportServiceTests
             .SingleAsync();
 
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
-        Assert.Equal("FiscalYear=1405;FiscalQuarter=3", batch.Notes);
+        Assert.Equal("FiscalYear=1405;FiscalQuarter=3;ZeroBalanceIgnored=0;RejectedIgnored=0", batch.Notes);
         Assert.Equal(1405, batch.FiscalYearJalaliYear);
         Assert.Equal(3, batch.FiscalQuarter);
         Assert.Equal(1405, invoice.FiscalYearJalaliYear);
@@ -120,6 +120,72 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(900_000, invoice.SystemSettlementBalanceRial);
         Assert.Equal("نام به‌روزشده", invoice.Person.DisplayName);
         Assert.Equal(2, await database.Context.InvoiceChangeHistory.CountAsync());
+    }
+
+    [Fact]
+    public async Task Confirm_IgnoresZeroBalanceAndRejectedRows_ButAcceptsSystemConfirmedRows()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXZERO001", "شرکت بدون مانده", "12345678901", balance: "0"),
+            SyntheticRow.Credit("TAXREJECT001", "شرکت ردشده", "12345678902", status: "رد شده"),
+            SyntheticRow.Credit("TAXSYSTEM001", "شرکت تأیید سیستمی", "12345678903", status: "تأیید سیستمی"));
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales, 1405, 3);
+
+        Assert.Equal(1, preview.ZeroBalanceRowsIgnored);
+        Assert.Equal(1, preview.RejectedRowsIgnored);
+        Assert.Equal(1, preview.NewInvoices);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAXZERO001" && row.Outcome == ImportRowOutcome.Ignored);
+        Assert.Contains(preview.Rows, row => row.TaxInvoiceNumber == "TAXREJECT001" && row.Outcome == ImportRowOutcome.Ignored);
+        await service.ConfirmAsync(preview);
+
+        var stored = await database.Context.Invoices.ToListAsync();
+        var invoice = Assert.Single(stored);
+        Assert.Equal("TAXSYSTEM001", invoice.TaxInvoiceNumber);
+        Assert.True(invoice.IsEligibleForDefinitiveBalance);
+    }
+
+    [Fact]
+    public async Task ReimportingZeroBalance_ExcludesPreviouslyImportedInvoiceFromOperationalBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var service = new ExcelImportService(database.Context);
+        var initial = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXZEROUPDATE001", "شرکت آزمایشی", "12345678901"));
+        await service.ConfirmAsync(await service.PreviewAsync(initial, ImportDirection.Sales, 1405, 3));
+
+        var zeroBalance = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXZEROUPDATE001", "شرکت آزمایشی", "12345678901", balance: "0"));
+        var preview = await service.PreviewAsync(zeroBalance, ImportDirection.Sales, 1405, 3);
+        Assert.Equal(1, preview.ZeroBalanceRowsIgnored);
+        await service.ConfirmAsync(preview);
+
+        var invoice = await database.Context.Invoices.SingleAsync();
+        Assert.Equal(0, invoice.SystemSettlementBalanceRial);
+        Assert.False(invoice.IsEligibleForDefinitiveBalance);
+        Assert.Equal(1_250_000, invoice.InternalBalanceRial);
+    }
+
+    [Fact]
+    public async Task ReimportingRejectedStatus_ExcludesPreviouslyImportedInvoice()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var service = new ExcelImportService(database.Context);
+        var initial = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXREJECTUPDATE001", "شرکت آزمایشی", "12345678901"));
+        await service.ConfirmAsync(await service.PreviewAsync(initial, ImportDirection.Sales, 1405, 3));
+
+        var rejected = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXREJECTUPDATE001", "شرکت آزمایشی", "12345678901", status: "رد شده"));
+        var preview = await service.PreviewAsync(rejected, ImportDirection.Sales, 1405, 3);
+        Assert.Equal(1, preview.RejectedRowsIgnored);
+        await service.ConfirmAsync(preview);
+
+        var invoice = await database.Context.Invoices.SingleAsync();
+        Assert.True(invoice.IsRejected);
+        Assert.False(invoice.IsEligibleForDefinitiveBalance);
     }
 
     [Fact]
@@ -251,8 +317,8 @@ public sealed class ExcelImportServiceTests
         public string SecondaryIdentifier { get; init; } = string.Empty;
         public static SyntheticRow Credit(string tax, string name, string identifier,
             string total = "1,250,000", string balance = "1,000,000",
-            string secondaryIdentifier = "") =>
-            new(tax, "نسیه", name, total, balance, "تأیید شده", identifier)
+            string secondaryIdentifier = "", string status = "تأیید شده") =>
+            new(tax, "نسیه", name, total, balance, status, identifier)
             {
                 SecondaryIdentifier = secondaryIdentifier
             };
