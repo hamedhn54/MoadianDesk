@@ -61,10 +61,18 @@
                         <ComboBoxItem Content="تأییدنشده" Tag="NotApproved"/>
                     </ComboBox>
                 </StackPanel>
+                <StackPanel x:Name="CompanyFilters" Orientation="Horizontal" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock Text="نقش شرکت" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="CompanyRoleFilter" Width="175" Height="34" SelectionChanged="Filter_SelectionChanged">
+                        <ComboBoxItem Content="همه شرکت‌ها" Tag="All"/>
+                        <ComboBoxItem Content="مشتری" Tag="Customer"/>
+                        <ComboBoxItem Content="تأمین‌کننده" Tag="Supplier"/>
+                    </ComboBox>
+                </StackPanel>
             </StackPanel>
         </Border>
         <Grid Grid.Row="2">
-            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="1.25*"/><RowDefinition Height="0.9*"/></Grid.RowDefinitions>
             <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
                 <DataGrid x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                           CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
@@ -75,14 +83,16 @@
                           SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp">
                 </DataGrid>
             </Border>
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14" MinHeight="112">
-                <StackPanel>
-                    <TextBlock Text="جزئیات رکورد انتخاب‌شده — متن قابل انتخاب و کپی است" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                    <TextBox x:Name="DetailsText" Text="برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" MinHeight="190">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Text="جزئیات رکورد انتخاب‌شده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+                    <TextBox x:Name="DetailsText" Grid.Row="1" Text="برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
                              IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                             Foreground="{StaticResource Brush.Muted}" TextWrapping="Wrap"
-                             AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="55"/>
-                </StackPanel>
+                             Foreground="{StaticResource Brush.Text}" FontSize="14" Padding="4,2"
+                             TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Disabled" MinHeight="130"/>
+                </Grid>
             </Border>
         </Grid>
         <TextBlock Grid.Row="3" x:Name="StatusText" Text="اطلاعات از پایگاه داده محلی خوانده می‌شود."
