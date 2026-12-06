@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
 
 namespace MoadianDesk.Services.Import;
@@ -11,10 +12,32 @@ public sealed class ExcelImportService(MoadianDbContext db)
 {
     private readonly MoadianDbContext _db = db;
 
-    public async Task<ImportPreviewResult> PreviewAsync(
+    public Task<ImportPreviewResult> PreviewAsync(
         string filePath,
         ImportDirection direction,
+        CancellationToken cancellationToken = default) =>
+        PreviewInternalAsync(filePath, direction, null, null, cancellationToken);
+
+    public Task<ImportPreviewResult> PreviewAsync(
+        string filePath,
+        ImportDirection direction,
+        int jalaliYear,
+        int fiscalQuarter,
         CancellationToken cancellationToken = default)
+    {
+        if (jalaliYear < 1300 || jalaliYear > 1600)
+            throw new ArgumentOutOfRangeException(nameof(jalaliYear));
+        if (fiscalQuarter is < 1 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(fiscalQuarter));
+        return PreviewInternalAsync(filePath, direction, jalaliYear, fiscalQuarter, cancellationToken);
+    }
+
+    private async Task<ImportPreviewResult> PreviewInternalAsync(
+        string filePath,
+        ImportDirection direction,
+        int? selectedJalaliYear,
+        int? selectedFiscalQuarter,
+        CancellationToken cancellationToken)
     {
         if (!File.Exists(filePath)) throw new FileNotFoundException("فایل انتخاب‌شده پیدا نشد.", filePath);
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
@@ -40,6 +63,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
         await using (var fileStream = File.OpenRead(filePath))
             result.FileSha256 = Convert.ToHexString(await SHA256.HashDataAsync(fileStream, cancellationToken));
 
+        if (selectedJalaliYear.HasValue) result.JalaliYear = selectedJalaliYear.Value;
+        if (selectedFiscalQuarter.HasValue) result.FiscalQuarter = selectedFiscalQuarter.Value;
         AddMissingColumnWarnings(columns, result);
         if (columns.TaxNumber is null || columns.SettlementMethod is null ||
             columns.PersonName is null || columns.TotalAmount is null ||
@@ -191,6 +216,41 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 IsEligibleForDefinitiveBalance = IsDefinitivelyEligible(status)
             };
 
+            if (preview.IssueDate is not DateOnly issueDate)
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = "تاریخ صدور معتبر یا قابل تشخیص نیست؛ تعیین سال مالی بدون تاریخ صدور ممکن نیست.";
+                result.InvalidRows++;
+                result.Warnings.Add($"ردیف {rowNumber}: تاریخ صدور معتبر نیست و برای جلوگیری از اختلاط سال‌ها وارد نمی‌شود.");
+                result.Rows.Add(preview);
+                continue;
+            }
+
+            var issuePeriod = JalaliFiscalCalendar.GetPeriod(issueDate);
+            preview.FiscalYearJalaliYear = issuePeriod.Year;
+            preview.FiscalQuarter = issuePeriod.Quarter;
+            if ((selectedJalaliYear.HasValue && issuePeriod.Year != selectedJalaliYear.Value) ||
+                (selectedFiscalQuarter.HasValue && issuePeriod.Quarter != selectedFiscalQuarter.Value))
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = $"تاریخ صدور متعلق به سال {issuePeriod.Year}، فصل {issuePeriod.Quarter} است و با دوره انتخاب‌شده فایل تطبیق ندارد.";
+                result.InvalidRows++;
+                result.Warnings.Add($"ردیف {rowNumber}: سال/فصل تاریخ صدور با سال/فصل انتخابی فایل مغایرت دارد.");
+                result.Rows.Add(preview);
+                continue;
+            }
+            if (result.JalaliYear == 0) result.JalaliYear = issuePeriod.Year;
+            if (result.FiscalQuarter == 0) result.FiscalQuarter = issuePeriod.Quarter;
+            if (result.JalaliYear != issuePeriod.Year || result.FiscalQuarter != issuePeriod.Quarter)
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = "فایل شامل صورتحساب‌هایی از بیش از یک سال یا فصل است؛ هر فصل باید جداگانه وارد شود.";
+                result.InvalidRows++;
+                result.Warnings.Add("فایل چند دوره مالیاتی را در بر می‌گیرد؛ برای جلوگیری از اختلاط، آن را به فایل‌های فصلی جدا تقسیم کنید.");
+                result.Rows.Add(preview);
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(taxNumber) || string.IsNullOrWhiteSpace(personName) ||
                 !ExcelValueNormalizer.TryParseRial(totalText, out _) || !balanceIsValid ||
                 string.IsNullOrWhiteSpace(status) || identifiers.Count == 0)
@@ -286,16 +346,26 @@ public sealed class ExcelImportService(MoadianDbContext db)
     {
         if (preview.RequiresDecision)
             throw new InvalidOperationException("در فایل، تغییر روش تسویه صورتحساب قبلاً نسیه شناسایی شده است. پیش از ثبت نهایی باید این مورد تعیین تکلیف شود.");
-        if (preview.FiscalQuarter is < 1 or > 4)
-            throw new InvalidOperationException("دوره مالیاتی فایل مشخص نیست؛ یکی از چهار فصل را انتخاب کنید.");
+        if (preview.JalaliYear is < 1300 or > 1600 || preview.FiscalQuarter is < 1 or > 4)
+            throw new InvalidOperationException("سال و فصل مالی فایل مشخص نیست؛ هر دو را انتخاب کنید.");
+        var importableRows = preview.Rows.Where(row =>
+            ExcelValueNormalizer.NormalizeHeader(row.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
+            row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged).ToList();
+        if (preview.InvalidRows > 0)
+            throw new InvalidOperationException("پیش‌نمایش دارای ردیف نامعتبر است؛ ابتدا مغایرت تاریخ‌ها و اطلاعات را برطرف کنید.");
+        if (importableRows.Any(row => row.FiscalYearJalaliYear != preview.JalaliYear ||
+                                      row.FiscalQuarter != preview.FiscalQuarter))
+            throw new InvalidOperationException("سال یا فصل صورتحساب با دوره انتخابی فایل مغایرت دارد.");
 
-        await _db.Database.EnsureCreatedAsync(cancellationToken);
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
 
         var batch = new ImportBatch
         {
             Direction = preview.Direction,
             Status = ImportBatchStatus.Processing,
+            FiscalYearJalaliYear = preview.JalaliYear,
+            FiscalQuarter = preview.FiscalQuarter,
             SourceFileName = preview.SourceFileName,
             FileSha256 = preview.FileSha256,
             TotalRowsReviewed = preview.TotalRowsReviewed,
@@ -311,8 +381,19 @@ public sealed class ExcelImportService(MoadianDbContext db)
             NewPersons = preview.NewPersons,
             InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers,
             UpdatedPersons = preview.UpdatedPersons,
-            Notes = $"FiscalQuarter={preview.FiscalQuarter}"
+            Notes = $"FiscalYear={preview.JalaliYear};FiscalQuarter={preview.FiscalQuarter}"
         };
+        if (!await _db.FiscalYears.AnyAsync(x => x.JalaliYear == preview.JalaliYear, cancellationToken))
+        {
+            var range = JalaliFiscalCalendar.GetRange(preview.JalaliYear);
+            _db.FiscalYears.Add(new FiscalYear
+            {
+                JalaliYear = preview.JalaliYear,
+                Title = JalaliFiscalCalendar.GetTitle(preview.JalaliYear),
+                StartDate = range.Start,
+                EndDate = range.End
+            });
+        }
         _db.ImportBatches.Add(batch);
 
         var direction = ToInvoiceDirection(preview.Direction);
@@ -537,6 +618,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
         invoice.SystemStatus = row.SystemStatus;
         invoice.SubjectType = row.SubjectType;
         invoice.IssueDate = row.IssueDate;
+        invoice.FiscalYearJalaliYear = row.FiscalYearJalaliYear;
+        invoice.FiscalQuarter = row.FiscalQuarter;
         invoice.TotalAmountRial = row.TotalAmountRial;
         invoice.SystemSettlementBalanceRial = row.SystemSettlementBalanceRial;
         invoice.IsAwaitingResponse = row.IsAwaitingResponse;
