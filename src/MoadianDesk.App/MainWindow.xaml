@@ -143,7 +143,7 @@
                             </StackPanel>
                         </Border>
                     </Grid>
-                    <TextBlock Text="MoadianDesk  •  محیط مدیریت آفلاین اطلاعات مالیاتی" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,25,0,0" />
+                    <TextBlock Text="MoadianDesk  •  محیط مدیریت آفلاین اطلاعات مالیاتی  •  توسعه‌دهنده: Hamed.HN" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,25,0,0" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

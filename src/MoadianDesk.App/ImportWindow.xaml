@@ -82,9 +82,9 @@
                     <DataGridTextColumn Header="ردیف" Binding="{Binding ExcelRowNumber}" Width="55"/>
                     <DataGridTextColumn Header="نتیجه" Binding="{Binding OutcomeLabel}" Width="90"/>
                     <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="170"/>
-                    <DataGridTextColumn Header="طرف معامله" Binding="{Binding PersonName}" Width="160"/>
+                    <DataGridTextColumn Header="طرف مقابل" Binding="{Binding PersonName}" Width="160"/>
                     <DataGridTextColumn Header="شناسه هویتی" Binding="{Binding PersonIdentifier}" Width="115"/>
-                    <DataGridTextColumn Header="تاریخ صدور (شمسی)" Binding="{Binding IssueDateLabel}" Width="115"/>
+                    <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="115"/>
                     <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountRial, StringFormat={}{0:N0}}" Width="125"/>
                     <DataGridTextColumn Header="مانده خام سامانه (ریال)" Binding="{Binding SystemSettlementBalanceRial, StringFormat={}{0:N0}}" Width="135"/>
                     <DataGridTextColumn Header="مانده با ۱۰٪ ارزش افزوده (ریال)" Binding="{Binding SystemSettlementBalanceWithVatRial, StringFormat={}{0:N0}}" Width="170"/>
