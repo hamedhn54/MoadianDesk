@@ -126,14 +126,48 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 continue;
             }
 
-            result.CreditRows++;
             var taxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
             var personName = Read(row, columns.PersonName);
+            var status = Read(row, columns.SystemStatus);
+            var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
+
+            // In sales exports, a credit-labelled invoice with no buyer identity/name
+            // and the system status "عدم نیاز به واکنش" is treated as an individual
+            // consumer sale (cash-equivalent) and is not operationally imported.
+            if (direction == ImportDirection.Sales &&
+                !string.IsNullOrWhiteSpace(taxNumber) &&
+                string.IsNullOrWhiteSpace(personName) &&
+                identifiers.Count == 0 &&
+                ContainsAny(status, "عدم نیاز به واکنش", "عدم‌نیاز به واکنش"))
+            {
+                result.CashRowsIgnored++;
+                var previouslyImported = existingInvoices.ContainsKey(taxNumber);
+                if (previouslyImported)
+                {
+                    result.RequiresDecision = true;
+                    result.Warnings.Add($"ردیف {rowNumber}: صورتحسابی که اکنون طبق قاعده فروش به شخص حقیقی نقدی تلقی می‌شود، قبلاً در برنامه ثبت شده است؛ پیش از ثبت نهایی باید سابقه آن بررسی شود.");
+                }
+
+                result.Rows.Add(new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    Outcome = ImportRowOutcome.Ignored,
+                    Message = previouslyImported
+                        ? "طبق قاعده فروش به شخص حقیقی، این ردیف نقدی محسوب می‌شود؛ سابقه قبلی تا تعیین تکلیف حفظ می‌شود."
+                        : "فروش به شخص حقیقی با وضعیت عدم نیاز به واکنش، نقدی محسوب می‌شود و وارد بانک عملیاتی نمی‌شود.",
+                    TaxInvoiceNumber = taxNumber,
+                    SettlementMethod = settlement,
+                    SystemStatus = status,
+                    RequiresDecision = previouslyImported,
+                    RawValues = raw
+                });
+                continue;
+            }
+
+            result.CreditRows++;
             var totalText = Read(row, columns.TotalAmount);
             var balanceText = Read(row, columns.SystemBalance);
             var balanceIsValid = string.IsNullOrWhiteSpace(balanceText) || ExcelValueNormalizer.TryParseRial(balanceText, out _);
-            var status = Read(row, columns.SystemStatus);
-            var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
 
             var preview = new InvoiceImportPreviewRow
             {
