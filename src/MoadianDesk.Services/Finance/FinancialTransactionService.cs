@@ -24,6 +24,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         CreateFinancialTransactionInput input,
         CancellationToken cancellationToken = default)
     {
+        if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
+            throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
         if (input.AmountRial <= 0)
             throw new InvalidOperationException("مبلغ پرداخت یا دریافت باید بیشتر از صفر باشد.");
         if (input.Method == FinancialTransactionMethod.Check)
@@ -32,9 +34,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             input.Method == FinancialTransactionMethod.LetterOfCredit)
             throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است و در دریافت قابل انتخاب نیست.");
 
-        var allocations = input.Allocations.Where(x => x.AmountRial > 0).ToList();
-        if (allocations.Any(x => x.AmountRial < 0))
+        var requestedAllocations = input.Allocations.ToList();
+        if (requestedAllocations.Any(x => x.AmountRial < 0))
             throw new InvalidOperationException("مبلغ تخصیص نمی‌تواند منفی باشد.");
+        var allocations = requestedAllocations.Where(x => x.AmountRial > 0).ToList();
         if (allocations.Select(x => x.InvoiceId).Distinct().Count() != allocations.Count)
             throw new InvalidOperationException("هر صورتحساب در یک پرداخت فقط یک بار باید در فهرست تخصیص بیاید.");
         if (allocations.Sum(x => x.AmountRial) > input.AmountRial)
