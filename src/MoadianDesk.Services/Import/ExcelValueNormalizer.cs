@@ -68,25 +68,25 @@ internal static class ExcelValueNormalizer
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var normalized = NormalizeDigits(value).Trim();
-        if (DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.None, out var gregorian))
-            return DateOnly.FromDateTime(gregorian);
-
         var parts = normalized.Split('/', '-', '.');
-        if (parts.Length != 3 ||
-            !int.TryParse(parts[0], out var year) ||
-            !int.TryParse(parts[1], out var month) ||
-            !int.TryParse(parts[2], out var day))
-            return null;
-
-        try
+        if (parts.Length == 3 &&
+            int.TryParse(parts[0], out var year) &&
+            int.TryParse(parts[1], out var month) &&
+            int.TryParse(parts[2], out var day))
         {
-            if (year >= 1200 && year <= 1600)
-                return DateOnly.FromDateTime(PersianCalendar.ToDateTime(year, month, day, 0, 0, 0, 0));
-            if (year >= 1900 && year <= 2200)
-                return new DateOnly(year, month, day);
+            try
+            {
+                if (year >= 1200 && year <= 1600)
+                    return DateOnly.FromDateTime(PersianCalendar.ToDateTime(year, month, day, 0, 0, 0, 0));
+                if (year >= 1900 && year <= 2200)
+                    return new DateOnly(year, month, day);
+            }
+            catch (ArgumentOutOfRangeException) { return null; }
         }
-        catch (ArgumentOutOfRangeException) { }
-        return null;
+
+        return DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.None, out var gregorian)
+            ? DateOnly.FromDateTime(gregorian)
+            : null;
     }
 
     public static bool IsValidIdentifier(PersonIdentifierType type, string value)
