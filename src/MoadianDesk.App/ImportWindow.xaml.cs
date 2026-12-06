@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Services.Import;
 
 namespace MoadianDesk.App;
@@ -18,6 +19,11 @@ public partial class ImportWindow : Window
         InitializeComponent();
         _direction = direction;
         PageTitle.Text = direction == ImportDirection.Purchase ? "ورود اطلاعات خرید" : "ورود اطلاعات فروش";
+        var currentJalaliYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
+        for (var year = currentJalaliYear - 5; year <= currentJalaliYear + 2; year++)
+            FiscalYearCombo.Items.Add(new ComboBoxItem { Content = year.ToString(), Tag = year });
+        FiscalYearCombo.SelectedItem = FiscalYearCombo.Items
+            .OfType<ComboBoxItem>().FirstOrDefault(item => (int)item.Tag == currentJalaliYear);
         QuarterCombo.SelectedIndex = -1;
     }
 
@@ -34,7 +40,7 @@ public partial class ImportWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         _selectedFilePath = dialog.FileName;
         FileNameText.Text = System.IO.Path.GetFileName(_selectedFilePath);
-        PreviewButton.IsEnabled = QuarterCombo.SelectedIndex >= 0;
+        PreviewButton.IsEnabled = FiscalYearCombo.SelectedIndex >= 0 && QuarterCombo.SelectedIndex >= 0;
         ConfirmButton.IsEnabled = false;
         _preview = null;
         StatusText.Text = "برای بررسی ساختار و محتوای فایل، گزینه پیش‌نمایش را انتخاب کنید.";
@@ -52,12 +58,12 @@ public partial class ImportWindow : Window
             StatusText.Text = "در حال بررسی فایل اکسل و تطبیق با اطلاعات ذخیره‌شده...";
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
-            _preview = await service.PreviewAsync(_selectedFilePath, _direction);
-            _preview.FiscalQuarter = SelectedFiscalQuarter;
+            _preview = await service.PreviewAsync(
+                _selectedFilePath, _direction, SelectedFiscalYear, SelectedFiscalQuarter);
             ShowPreview(_preview);
             ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
             StatusText.Text = _preview.RequiresDecision
-                ? "ثبت نهایی متوقف است؛ تغییر روش تسویه یک صورتحساب قبلی نیازمند تصمیم است."
+                ? "ثبت نهایی متوقف است؛ مغایرت سال/فصل یا تغییر روش تسویه نیازمند بررسی است."
                 : _preview.Warnings.Count == 0
                     ? "پیش‌نمایش آماده است. اطلاعات را بررسی و در صورت صحت تأیید کنید."
                     : "پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید.";
@@ -69,7 +75,8 @@ public partial class ImportWindow : Window
         }
         finally
         {
-            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) && QuarterCombo.SelectedIndex >= 0;
+            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) &&
+                FiscalYearCombo.SelectedIndex >= 0 && QuarterCombo.SelectedIndex >= 0;
         }
     }
 
@@ -132,12 +139,17 @@ public partial class ImportWindow : Window
         WarningsText.Text = string.Empty;
     }
 
-    private int SelectedFiscalQuarter => QuarterCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var quarter) ? quarter : 0;
+    private int SelectedFiscalYear => FiscalYearCombo.SelectedItem is ComboBoxItem yearItem &&
+        int.TryParse(yearItem.Tag?.ToString(), out var year) ? year : 0;
+
+    private int SelectedFiscalQuarter => QuarterCombo.SelectedItem is ComboBoxItem quarterItem &&
+        int.TryParse(quarterItem.Tag?.ToString(), out var quarter) ? quarter : 0;
 
     private void QuarterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PreviewButton is not null)
-            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) && SelectedFiscalQuarter is >= 1 and <= 4;
+            PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedFilePath) &&
+                SelectedFiscalYear is >= 1300 and <= 1600 && SelectedFiscalQuarter is >= 1 and <= 4;
         ConfirmButton.IsEnabled = false;
         _preview = null;
     }

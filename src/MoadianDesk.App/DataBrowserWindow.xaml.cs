@@ -47,12 +47,14 @@ public partial class DataBrowserWindow : Window
         if (_mode == DataBrowserMode.Persons)
         {
             Title = PageTitle.Text = "شرکت‌ها | MoadianDesk";
-            PageSubtitle.Text = "پرونده یکپارچه شرکت‌ها، شناسه منتخب و مانده حساب صورتحساب‌های نسیه";
+            PageSubtitle.Text = "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
             AddTextColumn("نام شرکت", "DisplayName", 210);
             AddTextColumn("نقش", "RolesLabel", 135);
             AddTextColumn("شناسه ملی/کد اقتصادی", "PrimaryIdentifier", 175);
-            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 115);
-            AddTextColumn("مانده حساب نسیه (ریال)", "CreditBalanceLabel", 190);
+            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 105);
+            AddTextColumn("مانده انتقالی از سال‌های قبل (ریال)", "OpeningBalanceLabel", 190);
+            AddTextColumn("مانده صورتحساب‌های سال انتخابی (ریال)", "CurrentYearBalanceLabel", 190);
+            AddTextColumn("مانده کل تا سال انتخابی (ریال)", "CreditBalanceLabel", 185);
             AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
         else
@@ -61,7 +63,8 @@ public partial class DataBrowserWindow : Window
             PageSubtitle.Text = "فیلتر بر اساس نوع، دوره مالیاتی و وضعیت تأیید؛ مانده سامانه با ۱۰٪ ارزش افزوده نمایش داده می‌شود";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
-            AddTextColumn("دوره مالیاتی", "FiscalQuarterLabel", 125);
+            AddTextColumn("سال مالی", "JalaliYearLabel", 85);
+            AddTextColumn("فصل مالی", "FiscalQuarterLabel", 125);
             AddTextColumn("طرف مقابل", "PersonName", 165);
             AddTextColumn("تاریخ صدور", "IssueDateLabel", 115);
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
@@ -102,7 +105,8 @@ public partial class DataBrowserWindow : Window
             _records.Clear();
 
             await using var db = MoadianDatabase.CreateContext();
-            await db.Database.EnsureCreatedAsync();
+            await MoadianDatabase.InitializeAsync(db);
+            await PopulateFiscalYearFiltersAsync(db);
 
             if (_mode == DataBrowserMode.Persons)
             {
@@ -130,10 +134,7 @@ public partial class DataBrowserWindow : Window
                         IsSupplier = person.Roles.Any(role => role.Role == PersonRoleType.Supplier),
                         PrimaryIdentifier = SelectPrimaryIdentifier(person.Identifiers),
                         InvoiceCount = person.Invoices.Count,
-                        CreditBalance = person.Invoices
-                            .Where(invoice => invoice.IsEligibleForDefinitiveBalance &&
-                                !invoice.IsVoided && !invoice.IsRejected && !invoice.IsAwaitingResponse)
-                            .Sum(invoice => invoice.InternalBalanceRial),
+                        Invoices = person.Invoices.ToList(),
                         UpdatedAt = PersianDateFormatter.Format(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             SelectPrimaryIdentifier(person.Identifiers))
@@ -151,7 +152,7 @@ public partial class DataBrowserWindow : Window
 
                 foreach (var invoice in invoices)
                 {
-                    var quarter = ParseFiscalQuarter(invoice.ImportBatch?.Notes);
+                    var quarter = invoice.FiscalQuarter;
                     var directionLabel = invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش";
                     var quarterLabel = quarter switch
                     {
@@ -165,6 +166,8 @@ public partial class DataBrowserWindow : Window
                     {
                         TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                         DirectionLabel = directionLabel,
+                        JalaliYear = invoice.FiscalYearJalaliYear,
+                        JalaliYearLabel = invoice.FiscalYearJalaliYear?.ToString() ?? "نامشخص",
                         FiscalQuarter = quarter,
                         FiscalQuarterLabel = quarterLabel,
                         PersonName = invoice.Person.DisplayName,
@@ -181,11 +184,12 @@ public partial class DataBrowserWindow : Window
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
                             invoice.IsEligibleForDefinitiveBalance ? "تأییدشده" : "غیرقطعی",
                         SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.Person.DisplayName,
-                            invoice.SystemStatus, directionLabel, quarterLabel)
+                            invoice.SystemStatus, directionLabel, invoice.FiscalYearJalaliYear, quarterLabel)
                     });
                 }
             }
 
+            RefreshCompanyBalances();
             CountText.Text = _records.Count.ToString("N0");
             _view?.Refresh();
             DetailsText.Text = _records.Count == 0
@@ -237,6 +241,9 @@ public partial class DataBrowserWindow : Window
         if (direction == "Purchase" && row.DirectionLabel != "خرید") return false;
         if (direction == "Sales" && row.DirectionLabel != "فروش") return false;
 
+        var fiscalYear = (FiscalYearFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+        if (int.TryParse(fiscalYear, out var selectedYear) && row.JalaliYear != selectedYear) return false;
+
         var quarter = (QuarterFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
         if (quarter == "Unknown" && row.FiscalQuarter.HasValue) return false;
         if (int.TryParse(quarter, out var selectedQuarter) && row.FiscalQuarter != selectedQuarter) return false;
@@ -247,16 +254,60 @@ public partial class DataBrowserWindow : Window
         return true;
     }
 
+    private async Task PopulateFiscalYearFiltersAsync(MoadianDbContext db)
+    {
+        var years = await db.FiscalYears.AsNoTracking().Select(x => x.JalaliYear).ToListAsync();
+        var currentYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
+        var options = years.Concat(Enumerable.Range(currentYear - 5, 8)).Append(currentYear).Distinct().OrderByDescending(x => x).ToList();
+        FiscalYearFilter.Items.Clear();
+        FiscalYearFilter.Items.Add(new ComboBoxItem { Content = "همه سال‌ها", Tag = "All" });
+        CompanyBalanceYearFilter.Items.Clear();
+        CompanyBalanceYearFilter.Items.Add(new ComboBoxItem { Content = "همه سال‌ها", Tag = "All" });
+        foreach (var year in options)
+        {
+            FiscalYearFilter.Items.Add(new ComboBoxItem { Content = year.ToString(), Tag = year.ToString() });
+            CompanyBalanceYearFilter.Items.Add(new ComboBoxItem { Content = year.ToString(), Tag = year.ToString() });
+        }
+        FiscalYearFilter.SelectedIndex = 0;
+        CompanyBalanceYearFilter.SelectedItem = CompanyBalanceYearFilter.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == currentYear.ToString());
+    }
+
+    private void RefreshCompanyBalances()
+    {
+        if (_mode != DataBrowserMode.Persons) return;
+        var selected = (CompanyBalanceYearFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        int? year = int.TryParse(selected, out var parsed) ? parsed : null;
+        foreach (var company in _records.OfType<PersonListRow>())
+        {
+            if (year.HasValue)
+            {
+                company.OpeningBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, year.Value - 1);
+                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateBalanceForYear(company.Invoices, year.Value);
+            }
+            else
+            {
+                company.OpeningBalance = 0;
+                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, null);
+            }
+            company.CreditBalance = company.OpeningBalance + company.CurrentYearBalance;
+        }
+    }
+
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
-    private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e) => _view?.Refresh();
+    private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RefreshCompanyBalances();
+        _view?.Refresh();
+    }
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadRecordsAsync();
 
     private void RecordsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         DetailsText.Text = RecordsGrid.SelectedItem switch
         {
-            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده حساب نسیه: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
-            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    دوره مالیاتی: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
+            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده انتقالی از سال‌های قبل: {person.OpeningBalanceLabel} ریال\nمانده صورتحساب‌های سال انتخابی: {person.CurrentYearBalanceLabel} ریال\nمانده کل تا سال انتخابی: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
+            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    سال مالی: {invoice.JalaliYearLabel}    فصل: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
             _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
         };
     }
@@ -316,8 +367,13 @@ public partial class DataBrowserWindow : Window
         public bool IsCustomer { get; init; }
         public bool IsSupplier { get; init; }
         public int InvoiceCount { get; init; }
-        public long CreditBalance { get; init; }
+        public List<Invoice> Invoices { get; init; } = [];
+        public long OpeningBalance { get; set; }
+        public long CurrentYearBalance { get; set; }
+        public long CreditBalance { get; set; }
         public bool HasBalance => CreditBalance != 0;
+        public string OpeningBalanceLabel => OpeningBalance.ToString("N0");
+        public string CurrentYearBalanceLabel => CurrentYearBalance.ToString("N0");
         public string CreditBalanceLabel => CreditBalance.ToString("N0");
         public string UpdatedAt { get; init; } = string.Empty;
         public string SearchText { get; init; } = string.Empty;
@@ -327,6 +383,8 @@ public partial class DataBrowserWindow : Window
     {
         public string TaxInvoiceNumber { get; init; } = string.Empty;
         public string DirectionLabel { get; init; } = string.Empty;
+        public int? JalaliYear { get; init; }
+        public string JalaliYearLabel { get; init; } = string.Empty;
         public int? FiscalQuarter { get; init; }
         public string FiscalQuarterLabel { get; init; } = string.Empty;
         public string PersonName { get; init; } = string.Empty;
