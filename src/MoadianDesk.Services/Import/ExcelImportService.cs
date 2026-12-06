@@ -221,6 +221,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 preview.Outcome = ImportRowOutcome.Invalid;
                 preview.Message = "تاریخ صدور معتبر یا قابل تشخیص نیست؛ تعیین سال مالی بدون تاریخ صدور ممکن نیست.";
                 result.InvalidRows++;
+                result.RequiresDecision = true;
                 result.Warnings.Add($"ردیف {rowNumber}: تاریخ صدور معتبر نیست و برای جلوگیری از اختلاط سال‌ها وارد نمی‌شود.");
                 result.Rows.Add(preview);
                 continue;
@@ -235,6 +236,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 preview.Outcome = ImportRowOutcome.Invalid;
                 preview.Message = $"تاریخ صدور متعلق به سال {issuePeriod.Year}، فصل {issuePeriod.Quarter} است و با دوره انتخاب‌شده فایل تطبیق ندارد.";
                 result.InvalidRows++;
+                result.RequiresDecision = true;
                 result.Warnings.Add($"ردیف {rowNumber}: سال/فصل تاریخ صدور با سال/فصل انتخابی فایل مغایرت دارد.");
                 result.Rows.Add(preview);
                 continue;
@@ -246,6 +248,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 preview.Outcome = ImportRowOutcome.Invalid;
                 preview.Message = "فایل شامل صورتحساب‌هایی از بیش از یک سال یا فصل است؛ هر فصل باید جداگانه وارد شود.";
                 result.InvalidRows++;
+                result.RequiresDecision = true;
                 result.Warnings.Add("فایل چند دوره مالیاتی را در بر می‌گیرد؛ برای جلوگیری از اختلاط، آن را به فایل‌های فصلی جدا تقسیم کنید.");
                 result.Rows.Add(preview);
                 continue;
@@ -351,8 +354,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
         var importableRows = preview.Rows.Where(row =>
             ExcelValueNormalizer.NormalizeHeader(row.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
             row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged).ToList();
-        if (preview.InvalidRows > 0)
-            throw new InvalidOperationException("پیش‌نمایش دارای ردیف نامعتبر است؛ ابتدا مغایرت تاریخ‌ها و اطلاعات را برطرف کنید.");
         if (importableRows.Any(row => row.FiscalYearJalaliYear != preview.JalaliYear ||
                                       row.FiscalQuarter != preview.FiscalQuarter))
             throw new InvalidOperationException("سال یا فصل صورتحساب با دوره انتخابی فایل مغایرت دارد.");
