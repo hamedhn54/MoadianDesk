@@ -599,6 +599,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
         if (columns.SettlementMethod is null) result.Warnings.Add("ستون روش تسویه شناسایی نشد.");
         if (columns.PersonName is null) result.Warnings.Add("ستون نام طرف معامله شناسایی نشد.");
         if (columns.TotalAmount is null) result.Warnings.Add("ستون مبلغ کل شناسایی نشد.");
+        if (columns.SystemBalance is null) result.Warnings.Add("ستون مانده تسویه صورت‌حساب شناسایی نشد.");
+        if (columns.SystemStatus is null) result.Warnings.Add("ستون وضعیت سامانه شناسایی نشد.");
     }
 
     private static List<PersonIdentifierPreview> ReadIdentifiers(IXLRow row, List<(int Column, string Header)> columns)
