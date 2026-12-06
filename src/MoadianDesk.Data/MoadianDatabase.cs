@@ -176,6 +176,67 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 3)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    DROP TRIGGER IF EXISTS "TR_PaymentAllocations_Validate";
+                    CREATE TRIGGER "TR_PaymentAllocations_Validate"
+                    BEFORE INSERT ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                              AND i."IsEligibleForDefinitiveBalance" = 1 AND i."IsRejected" = 0
+                              AND i."IsVoided" = 0 AND i."IsAwaitingResponse" = 0
+                        ) THEN RAISE(ABORT, 'Allocation party, direction, or invoice status mismatch') END;
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"), 0) + NEW."AmountRial"
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+                        SELECT CASE WHEN NEW."AmountRial" >
+                            (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId")
+                        THEN RAISE(ABORT, 'Allocation exceeds remaining invoice balance') END;
+                    END;
+
+                    CREATE TRIGGER "TR_PaymentAllocations_ValidateUpdate"
+                    BEFORE UPDATE ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                              AND i."IsEligibleForDefinitiveBalance" = 1 AND i."IsRejected" = 0
+                              AND i."IsVoided" = 0 AND i."IsAwaitingResponse" = 0
+                        ) THEN RAISE(ABORT, 'Allocation party, direction, or invoice status mismatch') END;
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId" AND "Id" <> NEW."Id"), 0) + NEW."AmountRial"
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+                        SELECT CASE WHEN NEW."AmountRial" >
+                            (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId")
+                        THEN RAISE(ABORT, 'Allocation exceeds remaining invoice balance') END;
+                    END;
+
+                    CREATE INDEX IF NOT EXISTS "IX_PaymentAllocations_InvoiceId"
+                        ON "PaymentAllocations" ("InvoiceId");
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (3, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 
     private static async Task<bool> HasColumnAsync(
