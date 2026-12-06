@@ -1,0 +1,42 @@
+name: Build Windows application
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Download source archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "source.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "source"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/zipball/$env:SOURCE_SHA"
+          Invoke-WebRequest -Uri $uri -Headers $headers -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $root = Get-ChildItem -Path $extract -Directory | Select-Object -First 1
+          Get-ChildItem -Path $root.FullName -Force | Move-Item -Destination $env:GITHUB_WORKSPACE
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore MoadianDesk.sln
+      - name: Build
+        run: dotnet build MoadianDesk.sln --configuration Release --no-restore
