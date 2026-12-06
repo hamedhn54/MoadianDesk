@@ -36,6 +36,7 @@ public partial class DataBrowserWindow : Window
         DirectionFilter.SelectedIndex = 0;
         QuarterFilter.SelectedIndex = 0;
         ApprovalFilter.SelectedIndex = 0;
+        CompanyRoleFilter.SelectedIndex = 0;
     }
 
     private void ConfigurePage()
