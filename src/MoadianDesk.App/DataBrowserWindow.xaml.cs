@@ -132,11 +132,7 @@ public partial class DataBrowserWindow : Window
                         IsSupplier = person.Roles.Any(role => role.Role == PersonRoleType.Supplier),
                         PrimaryIdentifier = SelectPrimaryIdentifier(person.Identifiers),
                         InvoiceCount = person.Invoices.Count,
-                        InvoiceBalances = person.Invoices
-                            .Where(invoice => invoice.IsEligibleForDefinitiveBalance &&
-                                !invoice.IsVoided && !invoice.IsRejected && !invoice.IsAwaitingResponse)
-                            .Select(invoice => (invoice.FiscalYearJalaliYear, invoice.InternalBalanceRial))
-                            .ToList(),
+                        Invoices = person.Invoices.ToList(),
                         UpdatedAt = PersianDateFormatter.Format(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             SelectPrimaryIdentifier(person.Identifiers))
@@ -281,9 +277,7 @@ public partial class DataBrowserWindow : Window
         var selected = (CompanyBalanceYearFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         int? year = int.TryParse(selected, out var parsed) ? parsed : null;
         foreach (var company in _records.OfType<PersonListRow>())
-            company.CreditBalance = company.InvoiceBalances
-                .Where(item => !year.HasValue || !item.FiscalYear.HasValue || item.FiscalYear.Value <= year.Value)
-                .Sum(item => item.Balance);
+            company.CreditBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, year);
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
@@ -359,7 +353,7 @@ public partial class DataBrowserWindow : Window
         public bool IsCustomer { get; init; }
         public bool IsSupplier { get; init; }
         public int InvoiceCount { get; init; }
-        public List<(int? FiscalYear, long Balance)> InvoiceBalances { get; init; } = [];
+        public List<Invoice> Invoices { get; init; } = [];
         public long CreditBalance { get; set; }
         public bool HasBalance => CreditBalance != 0;
         public string CreditBalanceLabel => CreditBalance.ToString("N0");
