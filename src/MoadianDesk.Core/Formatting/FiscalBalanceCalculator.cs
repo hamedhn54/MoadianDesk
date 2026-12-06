@@ -10,12 +10,21 @@ public static class FiscalBalanceCalculator
 {
     public static long CalculateOutstandingBalance(IEnumerable<Invoice> invoices, int? throughJalaliYear)
     {
-        return invoices
-            .Where(invoice => invoice.IsEligibleForDefinitiveBalance &&
-                !invoice.IsVoided && !invoice.IsRejected && !invoice.IsAwaitingResponse)
+        return EligibleInvoices(invoices)
             .Where(invoice => !throughJalaliYear.HasValue ||
                 !invoice.FiscalYearJalaliYear.HasValue ||
                 invoice.FiscalYearJalaliYear.Value <= throughJalaliYear.Value)
             .Sum(invoice => invoice.InternalBalanceRial);
     }
+
+    public static long CalculateBalanceForYear(IEnumerable<Invoice> invoices, int jalaliYear)
+    {
+        return EligibleInvoices(invoices)
+            .Where(invoice => invoice.FiscalYearJalaliYear == jalaliYear)
+            .Sum(invoice => invoice.InternalBalanceRial);
+    }
+
+    private static IEnumerable<Invoice> EligibleInvoices(IEnumerable<Invoice> invoices) =>
+        invoices.Where(invoice => invoice.IsEligibleForDefinitiveBalance &&
+            !invoice.IsVoided && !invoice.IsRejected && !invoice.IsAwaitingResponse);
 }
