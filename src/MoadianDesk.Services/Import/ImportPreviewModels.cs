@@ -18,6 +18,7 @@ public sealed class ImportPreviewResult
     public int ExistingPersons { get; set; }
     public int UpdatedPersons { get; set; }
     public int InvalidPersonIdentifiers { get; set; }
+    public bool RequiresDecision { get; set; }
     public List<string> Warnings { get; } = [];
     public List<InvoiceImportPreviewRow> Rows { get; } = [];
 }
@@ -45,6 +46,7 @@ public sealed class InvoiceImportPreviewRow
     public string? ExistingPersonId { get; set; }
     public bool PersonIsNew { get; set; }
     public bool PersonNeedsUpdate { get; set; }
+    public bool RequiresDecision { get; set; }
     public bool IsAwaitingResponse { get; init; }
     public bool IsRejected { get; init; }
     public bool IsVoided { get; init; }
