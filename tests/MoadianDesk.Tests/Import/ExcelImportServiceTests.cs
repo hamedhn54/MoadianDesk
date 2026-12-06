@@ -74,6 +74,10 @@ public sealed class ExcelImportServiceTests
 
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
         Assert.Equal("FiscalYear=1405;FiscalQuarter=3", batch.Notes);
+        Assert.Equal(1405, batch.FiscalYearJalaliYear);
+        Assert.Equal(3, batch.FiscalQuarter);
+        Assert.Equal(1405, invoice.FiscalYearJalaliYear);
+        Assert.Equal(3, invoice.FiscalQuarter);
         Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
@@ -115,6 +119,26 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(900_000, invoice.SystemSettlementBalanceRial);
         Assert.Equal("نام به‌روزشده", invoice.Person.DisplayName);
         Assert.Equal(2, await database.Context.InvoiceChangeHistory.CountAsync());
+    }
+
+    [Fact]
+    public async Task Preview_BlocksInvoicesOutsideSelectedFiscalYearAndQuarter()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXWRONGPERIOD001", "شرکت آزمایشی", "12345678901"));
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales, 1404, 4);
+
+        Assert.True(preview.RequiresDecision);
+        Assert.Equal(1, preview.InvalidRows);
+        Assert.Contains(preview.Rows, row =>
+            row.Outcome == ImportRowOutcome.Invalid &&
+            row.Message.Contains("1405") &&
+            row.Message.Contains("3"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConfirmAsync(preview));
+        Assert.Empty(await database.Context.Invoices.ToListAsync());
     }
 
     [Fact]
