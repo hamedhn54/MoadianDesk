@@ -176,7 +176,6 @@ public static class MoadianDatabase
                 throw;
             }
         }
-    }
 
         if (current < 3)
         {
