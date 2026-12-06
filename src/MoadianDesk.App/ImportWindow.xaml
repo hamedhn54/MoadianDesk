@@ -47,6 +47,12 @@
                     <StackPanel><TextBlock Text="بدون تغییر" Style="{StaticResource MutedText}"/><TextBlock x:Name="UnchangedRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,5,0,0"/></StackPanel>
                     <StackPanel><TextBlock Text="نامعتبر" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvalidRowsText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Brush.Red}" Margin="0,5,0,0"/></StackPanel>
                 </UniformGrid>
+                <UniformGrid Columns="4" Margin="0,14,0,0">
+                    <StackPanel><TextBlock Text="اشخاص جدید" Style="{StaticResource MutedText}"/><TextBlock x:Name="NewPersonsText" Text="—" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brush.Green}" Margin="0,4,0,0"/></StackPanel>
+                    <StackPanel><TextBlock Text="اشخاص شناسایی‌شده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ExistingPersonsText" Text="—" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/></StackPanel>
+                    <StackPanel><TextBlock Text="اشخاص با اطلاعات به‌روزشده" Style="{StaticResource MutedText}"/><TextBlock x:Name="UpdatedPersonsText" Text="—" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brush.Orange}" Margin="0,4,0,0"/></StackPanel>
+                    <StackPanel><TextBlock Text="شناسه هویتی نامعتبر" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvalidPersonIdsText" Text="—" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brush.Red}" Margin="0,4,0,0"/></StackPanel>
+                </UniformGrid>
                 <TextBlock x:Name="WarningsText" Foreground="{StaticResource Brush.Orange}" TextWrapping="Wrap" Margin="0,12,0,0"/>
             </StackPanel>
         </Border>
@@ -60,7 +66,7 @@
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="ردیف" Binding="{Binding ExcelRowNumber}" Width="55"/>
-                    <DataGridTextColumn Header="نتیجه" Binding="{Binding Outcome}" Width="90"/>
+                    <DataGridTextColumn Header="نتیجه" Binding="{Binding OutcomeLabel}" Width="90"/>
                     <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="170"/>
                     <DataGridTextColumn Header="طرف معامله" Binding="{Binding PersonName}" Width="160"/>
                     <DataGridTextColumn Header="شناسه هویتی" Binding="{Binding PersonIdentifier}" Width="115"/>
