@@ -1,0 +1,260 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
+using MoadianDesk.Data;
+using MoadianDesk.Services.Finance;
+
+namespace MoadianDesk.App;
+
+public partial class FinancialTransactionsWindow : Window
+{
+    private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
+    private bool _ready;
+
+    public FinancialTransactionsWindow()
+    {
+        InitializeComponent();
+        AllocationsGrid.ItemsSource = _allocations;
+        DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        DirectionCombo.SelectedIndex = 0;
+        MethodCombo.SelectedIndex = 0;
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        _ready = true;
+        await LoadPeopleAsync();
+        await LoadRecentTransactionsAsync();
+    }
+
+    private async void DirectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        var isReceipt = SelectedDirection == FinancialTransactionDirection.Receipt;
+        LetterOfCreditItem.IsEnabled = !isReceipt;
+        if (isReceipt && MethodCombo.SelectedItem == LetterOfCreditItem)
+            MethodCombo.SelectedIndex = 0;
+        await LoadPeopleAsync();
+        await LoadInvoicesAsync();
+    }
+
+    private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready) await LoadInvoicesAsync();
+    }
+
+    private async Task LoadPeopleAsync()
+    {
+        await using var db = MoadianDatabase.CreateContext();
+        await MoadianDatabase.InitializeAsync(db);
+        var role = SelectedDirection == FinancialTransactionDirection.Payment
+            ? PersonRoleType.Supplier
+            : PersonRoleType.Customer;
+        var people = await db.Persons.AsNoTracking()
+            .Where(person => person.Roles.Any(personRole => personRole.Role == role))
+            .OrderBy(person => person.DisplayName)
+            .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
+            .ToListAsync();
+        PersonCombo.ItemsSource = people;
+        PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+        if (people.Count == 0)
+            StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
+                ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
+                : "هنوز خریداری ثبت نشده است؛ ابتدا فایل فروش نسیه را وارد کنید.";
+    }
+
+    private async Task LoadInvoicesAsync()
+    {
+        _allocations.Clear();
+        if (PersonCombo.SelectedValue is not Guid personId) return;
+        await using var db = MoadianDatabase.CreateContext();
+        await MoadianDatabase.InitializeAsync(db);
+        var invoiceDirection = SelectedDirection == FinancialTransactionDirection.Payment
+            ? InvoiceDirection.Purchase
+            : InvoiceDirection.Sales;
+        var invoices = await db.Invoices.AsNoTracking()
+            .Where(invoice => invoice.PersonId == personId &&
+                invoice.Direction == invoiceDirection &&
+                invoice.InternalBalanceRial > 0 &&
+                invoice.SystemSettlementBalanceRial > 0 &&
+                invoice.IsEligibleForDefinitiveBalance &&
+                !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse)
+            .OrderBy(invoice => invoice.IssueDate)
+            .ToListAsync();
+        foreach (var invoice in invoices)
+        {
+            _allocations.Add(new InvoiceAllocationRow
+            {
+                InvoiceId = invoice.Id,
+                TaxInvoiceNumber = invoice.TaxInvoiceNumber,
+                IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
+                RemainingBalanceRial = invoice.InternalBalanceRial,
+                RemainingBalanceLabel = invoice.InternalBalanceRial.ToString("N0")
+            });
+        }
+        StatusText.Text = invoices.Count == 0
+            ? "برای این شخص صورتحساب تأییدشده با مانده باز پیدا نشد."
+            : $"{invoices.Count:N0} صورتحساب باز برای تخصیص در دسترس است.";
+    }
+
+    private async Task LoadRecentTransactionsAsync()
+    {
+        await using var db = MoadianDatabase.CreateContext();
+        await MoadianDatabase.InitializeAsync(db);
+        var transactions = await db.FinancialTransactions.AsNoTracking()
+            .Include(transaction => transaction.Person)
+            .Include(transaction => transaction.Allocations)
+            .OrderByDescending(transaction => transaction.TransactionDate)
+            .ThenByDescending(transaction => transaction.CreatedAtUtc)
+            .Take(50)
+            .ToListAsync();
+        RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
+        {
+            DateLabel = FormatJalali(transaction.TransactionDate),
+            DirectionLabel = transaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+            PersonName = transaction.Person.DisplayName,
+            MethodLabel = MethodLabel(transaction.Method),
+            AmountLabel = transaction.AmountRial.ToString("N0"),
+            AllocatedLabel = transaction.Allocations.Sum(allocation => allocation.AmountRial).ToString("N0")
+        }).ToList();
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AllocationsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AllocationsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            if (PersonCombo.SelectedValue is not Guid personId)
+                throw new InvalidOperationException("ابتدا شخص یا شرکت را انتخاب کنید.");
+            if (!TryParseRial(AmountText.Text, out var amount) || amount <= 0)
+                throw new InvalidOperationException("مبلغ کل باید عدد صحیح و بیشتر از صفر باشد.");
+            if (!TryParseJalaliDate(DateText.Text, out var transactionDate))
+                throw new InvalidOperationException("تاریخ شمسی را به شکل ۱۴۰۵/۰۷/۱۴ وارد کنید.");
+            if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
+                !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
+                throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
+
+            var allocationInputs = new List<FinancialAllocationInput>();
+            foreach (var row in _allocations)
+            {
+                if (!TryParseRial(row.AllocationAmountText, out var allocationAmount))
+                    throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {row.TaxInvoiceNumber} معتبر نیست.");
+                if (allocationAmount < 0)
+                    throw new InvalidOperationException("مبلغ تخصیص نمی‌تواند منفی باشد.");
+                if (allocationAmount > 0)
+                    allocationInputs.Add(new FinancialAllocationInput(row.InvoiceId, allocationAmount));
+            }
+
+            var input = new CreateFinancialTransactionInput(
+                personId, SelectedDirection, method, amount, transactionDate,
+                DescriptionText.Text, allocationInputs);
+            await using var db = MoadianDatabase.CreateContext();
+            var service = new FinancialTransactionService(db);
+            await service.CreateAsync(input);
+
+            MessageBox.Show(this, "عملیات مالی ثبت شد و تخصیص‌ها در مانده صورتحساب‌ها اعمال شدند.",
+                "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            AmountText.Text = "0";
+            DescriptionText.Clear();
+            await LoadInvoicesAsync();
+            await LoadRecentTransactionsAsync();
+            StatusText.Text = "پرداخت یا دریافت با موفقیت ثبت شد.";
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, "ثبت عملیات ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private FinancialTransactionDirection SelectedDirection =>
+        DirectionCombo.SelectedItem is ComboBoxItem item &&
+        string.Equals(item.Tag?.ToString(), "Receipt", StringComparison.Ordinal)
+            ? FinancialTransactionDirection.Receipt
+            : FinancialTransactionDirection.Payment;
+
+    private static bool TryParseRial(string? value, out long amount)
+    {
+        amount = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var normalized = value.Trim()
+            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3")
+            .Replace("۴", "4").Replace("۵", "5").Replace("۶", "6").Replace("۷", "7")
+            .Replace("۸", "8").Replace("۹", "9")
+            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3")
+            .Replace("٤", "4").Replace("٥", "5").Replace("٦", "6").Replace("٧", "7")
+            .Replace("٨", "8").Replace("٩", "9")
+            .Replace(",", string.Empty).Replace("٬", string.Empty).Replace("ریال", string.Empty).Trim();
+        return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out amount);
+    }
+
+    private static bool TryParseJalaliDate(string? value, out DateOnly date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var normalized = value.Trim()
+            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3")
+            .Replace("۴", "4").Replace("۵", "5").Replace("۶", "6").Replace("۷", "7")
+            .Replace("۸", "8").Replace("۹", "9");
+        var parts = normalized.Split('/', '-', '.');
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], out var year) ||
+            !int.TryParse(parts[1], out var month) ||
+            !int.TryParse(parts[2], out var day)) return false;
+        try
+        {
+            var calendar = new PersianCalendar();
+            date = DateOnly.FromDateTime(calendar.ToDateTime(year, month, day, 0, 0, 0, 0));
+            return true;
+        }
+        catch (ArgumentOutOfRangeException) { return false; }
+    }
+
+    private static string FormatJalali(DateOnly date)
+    {
+        var calendar = new PersianCalendar();
+        return $"{calendar.GetYear(date.ToDateTime(TimeOnly.MinValue)):0000}/{calendar.GetMonth(date.ToDateTime(TimeOnly.MinValue)):00}/{calendar.GetDayOfMonth(date.ToDateTime(TimeOnly.MinValue)):00}";
+    }
+
+    private static string MethodLabel(FinancialTransactionMethod method) => method switch
+    {
+        FinancialTransactionMethod.BankTransfer => "حواله / انتقال بانکی",
+        FinancialTransactionMethod.Setoff => "تهاتر",
+        FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+        FinancialTransactionMethod.Check => "چک",
+        _ => "نامشخص"
+    };
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private sealed class PersonChoice
+    {
+        public Guid Id { get; init; }
+        public string DisplayName { get; init; } = string.Empty;
+    }
+
+    private sealed class InvoiceAllocationRow
+    {
+        public Guid InvoiceId { get; init; }
+        public string TaxInvoiceNumber { get; init; } = string.Empty;
+        public string IssueDateLabel { get; init; } = string.Empty;
+        public long RemainingBalanceRial { get; init; }
+        public string RemainingBalanceLabel { get; init; } = string.Empty;
+        public string AllocationAmountText { get; set; } = "0";
+    }
+
+    private sealed class RecentTransactionRow
+    {
+        public string DateLabel { get; init; } = string.Empty;
+        public string DirectionLabel { get; init; } = string.Empty;
+        public string PersonName { get; init; } = string.Empty;
+        public string MethodLabel { get; init; } = string.Empty;
+        public string AmountLabel { get; init; } = string.Empty;
+        public string AllocatedLabel { get; init; } = string.Empty;
+    }
+}
