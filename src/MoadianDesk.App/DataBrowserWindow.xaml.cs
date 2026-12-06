@@ -47,7 +47,7 @@ public partial class DataBrowserWindow : Window
         if (_mode == DataBrowserMode.Persons)
         {
             Title = PageTitle.Text = "شرکت‌ها | MoadianDesk";
-            PageSubtitle.Text = "پرونده یکپارچه شرکت‌ها، شناسه منتخب و مانده حساب صورتحساب‌های نسیه";
+            PageSubtitle.Text = "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
             AddTextColumn("نام شرکت", "DisplayName", 210);
             AddTextColumn("نقش", "RolesLabel", 135);
             AddTextColumn("شناسه ملی/کد اقتصادی", "PrimaryIdentifier", 175);
