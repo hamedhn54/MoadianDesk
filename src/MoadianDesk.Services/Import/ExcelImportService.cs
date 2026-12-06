@@ -69,7 +69,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             result.TotalRowsReviewed++;
 
             var raw = headers.ToDictionary(
-                pair => pair.Value,
+                $"{pair.Key}:{pair.Value}",
                 pair => (string?)row.Cell(pair.Key).GetFormattedString().Trim());
 
             var settlement = Read(row, columns.SettlementMethod);
@@ -155,7 +155,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             };
 
             if (string.IsNullOrWhiteSpace(taxNumber) || string.IsNullOrWhiteSpace(personName) ||
-                !ExcelValueNormalizer.TryParseRial(totalText, out _) || !balanceIsValid || identifiers.Count == 0)
+                !ExcelValueNormalizer.TryParseRial(totalText, out _) || !balanceIsValid ||
+                string.IsNullOrWhiteSpace(status) || identifiers.Count == 0)
             {
                 preview.Outcome = ImportRowOutcome.Invalid;
                 preview.Message = "شماره مالیاتی، نام طرف معامله، مبلغ کل یا شناسه هویتی معتبر ناقص است.";
@@ -258,7 +259,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             SourceFileName = preview.SourceFileName,
             TotalRowsReviewed = preview.TotalRowsReviewed,
             CreditRowsImported = preview.Rows.Count(row =>
-                row.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
+                ExcelValueNormalizer.NormalizeHeader(row.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
                 row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged),
             CashRowsIgnored = preview.CashRowsIgnored,
             RowsWithoutSettlementMethod = preview.RowsWithoutSettlementMethod,
@@ -518,6 +519,20 @@ public sealed class ExcelImportService(MoadianDbContext db)
             return null;
         }
 
+        int? FindTaxNumberColumn()
+        {
+            foreach (var header in headers)
+            {
+                var normalized = ExcelValueNormalizer.NormalizeHeader(header.Value);
+                if (normalized.Contains("شمارهمالیاتی", StringComparison.Ordinal) &&
+                    !normalized.Contains("مرجع", StringComparison.Ordinal) &&
+                    !normalized.Contains("ارجاع", StringComparison.Ordinal) &&
+                    !normalized.Contains("ابطال", StringComparison.Ordinal))
+                    return header.Key;
+            }
+            return null;
+        }
+
         int? FindStatusColumn()
         {
             foreach (var header in headers)
@@ -562,11 +577,11 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     normalized.Contains(ExcelValueNormalizer.NormalizeHeader(partyToken), StringComparison.Ordinal))
                     return header.Key;
             }
-            return Find("نام شخص", "نام طرف معامله", partyToken);
+            return Find("نام شخص", "نام طرف معامله");
         }
 
         return new ImportDirectionColumns(
-            Find("شماره مالیاتی", "شماره منحصر به فرد مالیاتی", "شماره مالیاتی صورتحساب", "شماره منحصر بفرد مالیاتی"),
+            FindTaxNumberColumn(),
             Find("روش تسویه", "روش تسویه صورتحساب"),
             FindPartyName(),
             Find("مبلغ کل", "مجموع مبلغ صورتحساب", "مبلغ صورتحساب", "جمع کل"),
