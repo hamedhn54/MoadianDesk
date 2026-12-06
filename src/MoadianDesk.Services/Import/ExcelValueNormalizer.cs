@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.Services.Import;
 
