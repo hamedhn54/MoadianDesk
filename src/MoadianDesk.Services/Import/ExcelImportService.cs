@@ -410,6 +410,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             {
                 invoice = new Invoice { Person = person, Direction = direction };
                 ApplyRow(invoice, row, batch.Id);
+                invoice.InternalBalanceRial = row.TotalAmountRial;
                 _db.Invoices.Add(invoice);
                 invoiceCache[row.TaxInvoiceNumber] = invoice;
                 _db.InvoiceChangeHistory.Add(new InvoiceChangeHistory
@@ -474,7 +475,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
         invoice.SubjectType = row.SubjectType;
         invoice.IssueDate = row.IssueDate;
         invoice.TotalAmountRial = row.TotalAmountRial;
-        invoice.InternalBalanceRial = row.TotalAmountRial;
         invoice.SystemSettlementBalanceRial = row.SystemSettlementBalanceRial;
         invoice.IsAwaitingResponse = row.IsAwaitingResponse;
         invoice.IsRejected = row.IsRejected;
