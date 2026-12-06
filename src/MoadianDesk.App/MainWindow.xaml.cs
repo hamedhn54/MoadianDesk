@@ -21,4 +21,7 @@ public partial class MainWindow : Window
 
     private void Invoices_Click(object sender, RoutedEventArgs e) =>
         new DataBrowserWindow(DataBrowserMode.Invoices) { Owner = this }.ShowDialog();
+
+    private void FinancialTransactions_Click(object sender, RoutedEventArgs e) =>
+        new FinancialTransactionsWindow { Owner = this }.ShowDialog();
 }
