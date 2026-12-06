@@ -73,7 +73,7 @@ public sealed class ExcelImportServiceTests
             .SingleAsync();
 
         Assert.Equal(ImportBatchStatus.Confirmed, batch.Status);
-        Assert.Equal("FiscalQuarter=3", batch.Notes);
+        Assert.Equal("FiscalYear=1405;FiscalQuarter=3", batch.Notes);
         Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
