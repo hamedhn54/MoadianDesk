@@ -17,7 +17,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(filePath)) throw new FileNotFoundException("فایل انتخاب‌شده پیدا نشد.", filePath);
-        await _db.Database.EnsureCreatedAsync(cancellationToken);
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
 
         using var workbook = new XLWorkbook(filePath);
         var worksheet = workbook.Worksheets.FirstOrDefault(
