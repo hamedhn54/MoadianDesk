@@ -61,7 +61,8 @@ public partial class DataBrowserWindow : Window
             PageSubtitle.Text = "فیلتر بر اساس نوع، دوره مالیاتی و وضعیت تأیید؛ مانده سامانه با ۱۰٪ ارزش افزوده نمایش داده می‌شود";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
-            AddTextColumn("دوره مالیاتی", "FiscalQuarterLabel", 125);
+            AddTextColumn("سال مالی", "JalaliYearLabel", 85);
+            AddTextColumn("فصل مالی", "FiscalQuarterLabel", 125);
             AddTextColumn("طرف مقابل", "PersonName", 165);
             AddTextColumn("تاریخ صدور", "IssueDateLabel", 115);
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
@@ -190,6 +191,7 @@ public partial class DataBrowserWindow : Window
                 }
             }
 
+            RefreshCompanyBalances();
             CountText.Text = _records.Count.ToString("N0");
             _view?.Refresh();
             DetailsText.Text = _records.Count == 0
@@ -296,8 +298,8 @@ public partial class DataBrowserWindow : Window
     {
         DetailsText.Text = RecordsGrid.SelectedItem switch
         {
-            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده حساب نسیه: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
-            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    دوره مالیاتی: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
+            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده انتقالی و جاری تا سال انتخابی: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
+            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    سال مالی: {invoice.JalaliYearLabel}    فصل: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
             _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
         };
     }
