@@ -216,8 +216,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
             var totalText = Read(row, columns.TotalAmount);
             var balanceText = Read(row, columns.SystemBalance);
+            long parsedSystemBalance = 0;
             var balanceIsValid = !string.IsNullOrWhiteSpace(balanceText) &&
-                ExcelValueNormalizer.TryParseRial(balanceText, out var parsedSystemBalance);
+                ExcelValueNormalizer.TryParseRial(balanceText, out parsedSystemBalance);
             if (balanceIsValid && parsedSystemBalance == 0)
             {
                 result.ZeroBalanceRowsIgnored++;
@@ -421,7 +422,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged),
             CashRowsIgnored = preview.CashRowsIgnored + preview.ZeroBalanceRowsIgnored + preview.RejectedRowsIgnored,
             RowsWithoutSettlementMethod = preview.RowsWithoutSettlementMethod,
-            Notes = $"FiscalYear={preview.JalaliYear};FiscalQuarter={preview.FiscalQuarter};ZeroBalanceIgnored={preview.ZeroBalanceRowsIgnored};RejectedIgnored={preview.RejectedRowsIgnored}"
+            Notes = $"FiscalYear={preview.JalaliYear};FiscalQuarter={preview.FiscalQuarter};ZeroBalanceIgnored={preview.ZeroBalanceRowsIgnored};RejectedIgnored={preview.RejectedRowsIgnored}",
             InvalidRows = preview.InvalidRows,
             NewInvoices = preview.NewInvoices,
             UpdatedInvoices = preview.UpdatedInvoices,
