@@ -6,6 +6,7 @@ namespace MoadianDesk.Services.Import;
 public sealed class ImportPreviewResult
 {
     public ImportDirection Direction { get; init; }
+    public int FiscalQuarter { get; set; }
     public string SourceFileName { get; init; } = string.Empty;
     public string? FileSha256 { get; set; }
     public int TotalRowsReviewed { get; set; }
