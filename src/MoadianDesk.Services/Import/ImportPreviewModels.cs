@@ -6,6 +6,7 @@ public sealed class ImportPreviewResult
 {
     public ImportDirection Direction { get; init; }
     public string SourceFileName { get; init; } = string.Empty;
+    public string? FileSha256 { get; set; }
     public int TotalRowsReviewed { get; set; }
     public int CreditRows { get; set; }
     public int CashRowsIgnored { get; set; }
