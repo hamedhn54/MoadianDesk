@@ -367,37 +367,53 @@ public sealed class ExcelImportService(MoadianDbContext db)
                     Kind = row.PersonKind
                 };
                 _db.Persons.Add(person);
-                foreach (var identifier in row.Identifiers)
+                var primaryIdentifier = SelectPreferredIdentifier(row.Identifiers)
+                    ?? throw new InvalidOperationException($"شناسه ملی معتبر در ردیف {row.ExcelRowNumber} پیدا نشد.");
+                var entity = new PersonIdentifier
                 {
-                    var entity = new PersonIdentifier
-                    {
-                        Person = person,
-                        Type = identifier.Type,
-                        Value = identifier.Value,
-                        NormalizedValue = identifier.NormalizedValue,
-                        IsVerified = true
-                    };
-                    _db.PersonIdentifiers.Add(entity);
-                    newlyCreatedPeople[(identifier.Type, identifier.NormalizedValue)] = person;
-                }
+                    Person = person,
+                    Type = primaryIdentifier.Type,
+                    Value = primaryIdentifier.Value,
+                    NormalizedValue = primaryIdentifier.NormalizedValue,
+                    IsVerified = true
+                };
+                _db.PersonIdentifiers.Add(entity);
+                newlyCreatedPeople[(primaryIdentifier.Type, primaryIdentifier.NormalizedValue)] = person;
             }
 
             if (existingRoles.Add(person.Id))
                 _db.PersonRoles.Add(new PersonRole { Person = person, Role = role });
 
-            foreach (var identifier in row.Identifiers)
+            var selectedIdentifier = SelectPreferredIdentifier(row.Identifiers)
+                ?? throw new InvalidOperationException($"شناسه ملی معتبر در ردیف {row.ExcelRowNumber} پیدا نشد.");
+            var selectedKey = (selectedIdentifier.Type, selectedIdentifier.NormalizedValue);
+
+            // Remove legacy secondary identifiers from this company so exactly
+            // one preferred national identifier remains stored.
+            var secondaryIdentifiers = personCache
+                .Where(identifier => identifier.PersonId == person.Id &&
+                    (identifier.Type != selectedKey.Type ||
+                     identifier.NormalizedValue != selectedKey.NormalizedValue))
+                .ToList();
+            foreach (var secondary in secondaryIdentifiers)
             {
-                var key = (identifier.Type, identifier.NormalizedValue);
-                if (personByIdentifier.ContainsKey(key) || newlyCreatedPeople.ContainsKey(key)) continue;
+                _db.PersonIdentifiers.Remove(secondary);
+                personByIdentifier.Remove((secondary.Type, secondary.NormalizedValue));
+                personCache.Remove(secondary);
+            }
+
+            if (!personByIdentifier.ContainsKey(selectedKey) &&
+                !newlyCreatedPeople.ContainsKey(selectedKey))
+            {
                 _db.PersonIdentifiers.Add(new PersonIdentifier
                 {
                     Person = person,
-                    Type = identifier.Type,
-                    Value = identifier.Value,
-                    NormalizedValue = identifier.NormalizedValue,
+                    Type = selectedIdentifier.Type,
+                    Value = selectedIdentifier.Value,
+                    NormalizedValue = selectedIdentifier.NormalizedValue,
                     IsVerified = true
                 });
-                newlyCreatedPeople[key] = person;
+                newlyCreatedPeople[selectedKey] = person;
             }
 
             if (invoiceCache.TryGetValue(row.TaxInvoiceNumber, out var invoice))
@@ -654,25 +670,40 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
     private static List<PersonIdentifierPreview> ReadIdentifiers(IXLRow row, List<(int Column, string Header)> columns)
     {
-        var result = new List<PersonIdentifierPreview>();
-        foreach (var (column, header) in columns)
+        var candidates = new List<PersonIdentifierPreview>();
+        foreach (var (column, _) in columns)
         {
             var value = Read(row, column);
             if (string.IsNullOrWhiteSpace(value)) continue;
             var normalized = ExcelValueNormalizer.NormalizeIdentifier(value);
-            var headerName = ExcelValueNormalizer.NormalizeHeader(header);
-            var type = headerName.Contains("اقتصادی", StringComparison.Ordinal) || normalized.Length is 12 or 14
-                ? PersonIdentifierType.EconomicCode
-                : normalized.Length == 10
-                    ? PersonIdentifierType.NationalId
-                    : normalized.Length == 11
-                        ? PersonIdentifierType.LegalNationalId
-                        : PersonIdentifierType.Other;
-            if (ExcelValueNormalizer.IsValidIdentifier(type, normalized))
-                result.Add(new PersonIdentifierPreview(type, value.Trim(), normalized));
+            var type = normalized.Length switch
+            {
+                11 => PersonIdentifierType.LegalNationalId,
+                10 => PersonIdentifierType.NationalId,
+                _ => PersonIdentifierType.Other
+            };
+            if (type != PersonIdentifierType.Other &&
+                ExcelValueNormalizer.IsValidIdentifier(type, normalized))
+            {
+                candidates.Add(new PersonIdentifierPreview(type, value.Trim(), normalized));
+            }
         }
-        return result.DistinctBy(x => (x.Type, x.NormalizedValue)).ToList();
+
+        // Keep both valid candidates for legacy-person matching, but always put
+        // the preferred 11-digit legal national ID first. Confirmation persists
+        // only this single preferred identifier.
+        return candidates
+            .DistinctBy(x => (x.Type, x.NormalizedValue))
+            .OrderByDescending(x => x.Type == PersonIdentifierType.LegalNationalId)
+            .ToList();
     }
+
+    private static PersonIdentifierPreview? SelectPreferredIdentifier(
+        IEnumerable<PersonIdentifierPreview> identifiers) =>
+        identifiers.FirstOrDefault(x =>
+            x.Type == PersonIdentifierType.LegalNationalId && x.NormalizedValue.Length == 11)
+        ?? identifiers.FirstOrDefault(x =>
+            x.Type == PersonIdentifierType.NationalId && x.NormalizedValue.Length == 10);
 
     private static PersonKind InferPersonKind(List<PersonIdentifierPreview> identifiers) =>
         identifiers.Any(x => x.Type == PersonIdentifierType.LegalNationalId ||
