@@ -533,7 +533,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
             foreach (var header in headers)
             {
                 var normalized = ExcelValueNormalizer.NormalizeHeader(header.Value);
-                if (normalized.Contains("شمارهمالیاتی", StringComparison.Ordinal) &&
+                if (normalized.Contains("شماره", StringComparison.Ordinal) &&
+                    normalized.Contains("مالیاتی", StringComparison.Ordinal) &&
                     !normalized.Contains("مرجع", StringComparison.Ordinal) &&
                     !normalized.Contains("ارجاع", StringComparison.Ordinal) &&
                     !normalized.Contains("ابطال", StringComparison.Ordinal))
