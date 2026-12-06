@@ -61,7 +61,7 @@
                         <Button Content="⇧   ورود اطلاعات خرید" Click="PurchaseImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="⇩   ورود اطلاعات فروش" Click="SalesImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="▤   صورتحساب‌ها" Click="Invoices_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="♙   بانک اشخاص" Click="Persons_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="♙   شرکت‌ها" Click="Persons_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,12" />
                         <TextBlock Text="عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
                         <TextBlock Text="⇄   پرداخت‌ها و دریافت‌ها" Style="{StaticResource NavLabel}" Margin="13,11" />
