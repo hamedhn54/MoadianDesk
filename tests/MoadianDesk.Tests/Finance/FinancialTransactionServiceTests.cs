@@ -1,0 +1,135 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
+using MoadianDesk.Services.Finance;
+using Xunit;
+
+namespace MoadianDesk.Tests.Finance;
+
+public sealed class FinancialTransactionServiceTests
+{
+    [Fact]
+    public async Task CreatePayment_AllocatesPartiallyAndReducesProgramOutstandingBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            700, new DateOnly(2026, 10, 10), "پرداخت آزمایشی",
+            [new FinancialAllocationInput(invoice.Id, 400)]));
+
+        Assert.Equal(700, transaction.AmountRial);
+        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(400, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+        Assert.Equal(2, await database.Context.FinancialTransactionEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateReceipt_RejectsLetterOfCredit()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(
+            new CreateFinancialTransactionInput(person.Id, FinancialTransactionDirection.Receipt,
+                FinancialTransactionMethod.LetterOfCredit, 100, new DateOnly(2026, 10, 10), null, [])));
+    }
+
+    [Fact]
+    public async Task CreatePayment_RejectsAllocationAboveInvoiceBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(
+            new CreateFinancialTransactionInput(person.Id, FinancialTransactionDirection.Payment,
+                FinancialTransactionMethod.Setoff, 1_200, new DateOnly(2026, 10, 10), null,
+                [new FinancialAllocationInput(invoice.Id, 1_001)])));
+
+        Assert.Empty(await database.Context.FinancialTransactions.ToListAsync());
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+    }
+
+    [Fact]
+    public async Task CreatePayment_RejectsInvoiceBelongingToAnotherPerson()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var otherPerson = new Person { DisplayName = "شخص دیگر", Kind = PersonKind.LegalEntity };
+        database.Context.Persons.Add(otherPerson);
+        await database.Context.SaveChangesAsync();
+
+        var service = new FinancialTransactionService(database.Context);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(
+            new CreateFinancialTransactionInput(otherPerson.Id, FinancialTransactionDirection.Payment,
+                FinancialTransactionMethod.BankTransfer, 100, new DateOnly(2026, 10, 10), null,
+                [new FinancialAllocationInput(invoice.Id, 100)])));
+    }
+
+    [Fact]
+    public async Task CreateTransaction_RejectsCheckBeforeItIsCleared()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(
+            new CreateFinancialTransactionInput(person.Id, FinancialTransactionDirection.Payment,
+                FinancialTransactionMethod.Check, 100, new DateOnly(2026, 10, 10), null, [])));
+    }
+
+    private sealed class TestDatabase : IAsyncDisposable
+    {
+        private readonly SqliteConnection _connection;
+        public MoadianDbContext Context { get; }
+
+        private TestDatabase(SqliteConnection connection, MoadianDbContext context)
+        {
+            _connection = connection;
+            Context = context;
+        }
+
+        public static async Task<TestDatabase> CreateAsync()
+        {
+            var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder<MoadianDbContext>().UseSqlite(connection).Options;
+            var context = new MoadianDbContext(options);
+            await context.Database.EnsureCreatedAsync();
+            return new TestDatabase(connection, context);
+        }
+
+        public async Task<(Person Person, Invoice Invoice)> AddInvoiceAsync(InvoiceDirection direction, long balance)
+        {
+            var person = new Person { DisplayName = "شرکت آزمایشی", Kind = PersonKind.LegalEntity };
+            var invoice = new Invoice
+            {
+                Person = person,
+                Direction = direction,
+                TaxInvoiceNumber = Guid.NewGuid().ToString("N"),
+                IssueDate = new DateOnly(2026, 10, 6),
+                FiscalYearJalaliYear = 1405,
+                FiscalQuarter = 3,
+                TotalAmountRial = balance,
+                SystemSettlementBalanceRial = balance,
+                InternalBalanceRial = balance,
+                SystemStatus = "تأیید سیستمی",
+                IsEligibleForDefinitiveBalance = true
+            };
+            Context.Invoices.Add(invoice);
+            await Context.SaveChangesAsync();
+            return (person, invoice);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Context.DisposeAsync();
+            await _connection.DisposeAsync();
+        }
+    }
+}
