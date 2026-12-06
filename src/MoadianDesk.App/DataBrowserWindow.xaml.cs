@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -261,7 +262,9 @@ public partial class DataBrowserWindow : Window
         while (child is not null)
         {
             if (child is T parent) return parent;
-            child = VisualTreeHelper.GetParent(child);
+            child = child is Visual or Visual3D
+                ? VisualTreeHelper.GetParent(child)
+                : LogicalTreeHelper.GetParent(child);
         }
         return null;
     }
