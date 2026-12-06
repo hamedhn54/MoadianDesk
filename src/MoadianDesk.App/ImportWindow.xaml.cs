@@ -52,8 +52,7 @@ public partial class ImportWindow : Window
             var service = new ExcelImportService(db);
             _preview = await service.PreviewAsync(_selectedFilePath, _direction);
             ShowPreview(_preview);
-            ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.Rows.Any(row =>
-                row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged);
+            ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
             StatusText.Text = _preview.RequiresDecision
                 ? "ثبت نهایی متوقف است؛ تغییر روش تسویه یک صورتحساب قبلی نیازمند تصمیم است."
                 : _preview.Warnings.Count == 0
@@ -108,6 +107,8 @@ public partial class ImportWindow : Window
     {
         TotalRowsText.Text = preview.TotalRowsReviewed.ToString("N0");
         CreditRowsText.Text = preview.CreditRows.ToString("N0");
+        CashRowsText.Text = preview.CashRowsIgnored.ToString("N0");
+        MissingMethodRowsText.Text = preview.RowsWithoutSettlementMethod.ToString("N0");
         NewRowsText.Text = preview.NewInvoices.ToString("N0");
         UpdatedRowsText.Text = preview.UpdatedInvoices.ToString("N0");
         UnchangedRowsText.Text = preview.UnchangedInvoices.ToString("N0");
@@ -122,7 +123,7 @@ public partial class ImportWindow : Window
 
     private void ClearSummary()
     {
-        TotalRowsText.Text = CreditRowsText.Text = NewRowsText.Text =
+        TotalRowsText.Text = CreditRowsText.Text = CashRowsText.Text = MissingMethodRowsText.Text = NewRowsText.Text =
             UpdatedRowsText.Text = UnchangedRowsText.Text = InvalidRowsText.Text = "—";
         NewPersonsText.Text = ExistingPersonsText.Text = UpdatedPersonsText.Text = InvalidPersonIdsText.Text = "—";
         WarningsText.Text = string.Empty;
