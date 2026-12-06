@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace MoadianDesk.Core.Entities;
 
 public sealed class Invoice
@@ -13,6 +15,9 @@ public sealed class Invoice
     public DateOnly? IssueDate { get; set; }
     public long TotalAmountRial { get; set; }
     public long SystemSettlementBalanceRial { get; set; }
+    [NotMapped]
+    public long SystemSettlementBalanceWithVatRial =>
+        (long)decimal.Round(SystemSettlementBalanceRial * 1.10m, 0, MidpointRounding.AwayFromZero);
     public long InternalBalanceRial { get; set; }
     public bool IsVoided { get; set; }
     public bool IsRejected { get; set; }
