@@ -15,6 +15,6 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\src\MoadianDesk.Services\MoadianDesk.Services.csproj" />
+    <ProjectReference Include="..\..\src\MoadianDesk.Services\MoadianDesk.Services.csproj" />
   </ItemGroup>
 </Project>
