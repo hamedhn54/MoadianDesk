@@ -64,8 +64,8 @@
                     <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="170"/>
                     <DataGridTextColumn Header="طرف معامله" Binding="{Binding PersonName}" Width="160"/>
                     <DataGridTextColumn Header="شناسه هویتی" Binding="{Binding PersonIdentifier}" Width="115"/>
-                    <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountRial, StringFormat=N0}" Width="125"/>
-                    <DataGridTextColumn Header="مانده سامانه (ریال)" Binding="{Binding SystemSettlementBalanceRial, StringFormat=N0}" Width="135"/>
+                    <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountRial, StringFormat={}{0:N0}}" Width="125"/>
+                    <DataGridTextColumn Header="مانده سامانه (ریال)" Binding="{Binding SystemSettlementBalanceRial, StringFormat={}{0:N0}}" Width="135"/>
                     <DataGridTextColumn Header="وضعیت سامانه" Binding="{Binding SystemStatus}" Width="130"/>
                     <DataGridTextColumn Header="شرح بررسی" Binding="{Binding Message}" Width="*"/>
                 </DataGrid.Columns>
