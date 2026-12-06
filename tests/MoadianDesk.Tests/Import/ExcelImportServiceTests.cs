@@ -39,6 +39,24 @@ public sealed class ExcelImportServiceTests
     }
 
     [Fact]
+    public async Task Confirm_PrefersElevenDigitIdentifierAndStoresOnlyOneIdentifier()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.Create(
+            SyntheticRow.Credit("TAXPREFERRED001", "شرکت آزمایشی", "12345678901",
+                secondaryIdentifier: "1234567891"));
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales);
+        preview.FiscalQuarter = 3;
+        await service.ConfirmAsync(preview);
+
+        var identifier = await database.Context.PersonIdentifiers.SingleAsync();
+        Assert.Equal(PersonIdentifierType.LegalNationalId, identifier.Type);
+        Assert.Equal("12345678901", identifier.NormalizedValue);
+    }
+
+    [Fact]
     public async Task Confirm_CreatesInvoicePersonRoleAndCreationHistory()
     {
         await using var database = await TestDatabase.CreateAsync();
@@ -171,7 +189,8 @@ public sealed class ExcelImportServiceTests
             "تاریخ صدور صورت‌حساب",
             "موضوع صورتحساب",
             "شماره مالیاتی صورت‌حساب مرجع",
-            "شناسه هویتی خریدار"
+            "شناسه هویتی خریدار",
+            "شناسه ملی خریدار"
         ];
 
         public static string Create(params SyntheticRow[] rows)
@@ -188,7 +207,8 @@ public sealed class ExcelImportServiceTests
                 var values = new[]
                 {
                     row.TaxNumber, row.Settlement, row.PersonName, row.Total, row.Balance,
-                    row.Status, "1405/07/14 01:00:00", "اصلی", string.Empty, row.Identifier
+                    row.Status, "1405/07/14 01:00:00", "اصلی", string.Empty, row.Identifier,
+                    row.SecondaryIdentifier
                 };
                 for (var column = 0; column < values.Length; column++)
                     sheet.Cell(index + 2, column + 1).Value = values[column];
@@ -203,9 +223,14 @@ public sealed class ExcelImportServiceTests
         string TaxNumber, string Settlement, string PersonName, string Total,
         string Balance, string Status, string Identifier)
     {
+        public string SecondaryIdentifier { get; init; } = string.Empty;
         public static SyntheticRow Credit(string tax, string name, string identifier,
-            string total = "1,250,000", string balance = "1,000,000") =>
-            new(tax, "نسیه", name, total, balance, "تأیید شده", identifier);
+            string total = "1,250,000", string balance = "1,000,000",
+            string secondaryIdentifier = "") =>
+            new(tax, "نسیه", name, total, balance, "تأیید شده", identifier)
+            {
+                SecondaryIdentifier = secondaryIdentifier
+            };
 
         public static SyntheticRow Cash(string tax, string name, string identifier) =>
             new(tax, "نقدی", name, "500,000", "0", "تأیید شده", identifier);
