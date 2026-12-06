@@ -1,0 +1,570 @@
+using System.Text.Json;
+using ClosedXML.Excel;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
+
+namespace MoadianDesk.Services.Import;
+
+public sealed class ExcelImportService(MoadianDbContext db)
+{
+    private readonly MoadianDbContext _db = db;
+
+    public async Task<ImportPreviewResult> PreviewAsync(
+        string filePath,
+        ImportDirection direction,
+        CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(filePath)) throw new FileNotFoundException("فایل انتخاب‌شده پیدا نشد.", filePath);
+        await _db.Database.EnsureCreatedAsync(cancellationToken);
+
+        using var workbook = new XLWorkbook(filePath);
+        var worksheet = workbook.Worksheets.FirstOrDefault(
+            sheet => string.Equals(sheet.Name, "invoice", StringComparison.OrdinalIgnoreCase))
+            ?? workbook.Worksheets.FirstOrDefault()
+            ?? throw new InvalidDataException("فایل اکسل هیچ کاربرگی ندارد.");
+
+        var firstRow = worksheet.FirstRowUsed()?.RowNumber() ?? 1;
+        var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? firstRow;
+        var headers = worksheet.Row(firstRow).CellsUsed()
+            .ToDictionary(cell => cell.Address.ColumnNumber, cell => cell.GetFormattedString().Trim());
+        if (headers.Count == 0) throw new InvalidDataException("ردیف عنوان ستون‌ها خالی است.");
+
+        var columns = ResolveColumns(headers);
+        var result = new ImportPreviewResult
+        {
+            Direction = direction,
+            SourceFileName = Path.GetFileName(filePath)
+        };
+
+        AddMissingColumnWarnings(columns, result);
+        if (columns.TaxNumber is null || columns.SettlementMethod is null ||
+            columns.PersonName is null || columns.TotalAmount is null)
+        {
+            result.Warnings.Add("ستون‌های ضروری شناسایی نشدند؛ ورود این فایل تا اصلاح نگاشت ستون‌ها ممکن نیست.");
+            return result;
+        }
+
+        var existingInvoices = await _db.Invoices.AsNoTracking()
+            .Where(x => x.Direction == ToInvoiceDirection(direction))
+            .ToDictionaryAsync(x => x.TaxInvoiceNumber, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        var existingIdentifiers = await _db.PersonIdentifiers.AsNoTracking()
+            .Include(x => x.Person)
+            .ToListAsync(cancellationToken);
+        var identifierLookup = existingIdentifiers
+            .GroupBy(x => (x.Type, x.NormalizedValue))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var seenTaxNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPersons = new Dictionary<(PersonIdentifierType Type, string Value), string>();
+
+        for (var rowNumber = firstRow + 1; rowNumber <= lastRow; rowNumber++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var row = worksheet.Row(rowNumber);
+            if (row.IsEmpty()) continue;
+            result.TotalRowsReviewed++;
+
+            var raw = headers.ToDictionary(
+                pair => pair.Value,
+                pair => (string?)row.Cell(pair.Key).GetFormattedString().Trim());
+
+            var settlement = Read(row, columns.SettlementMethod);
+            if (string.IsNullOrWhiteSpace(settlement))
+            {
+                result.RowsWithoutSettlementMethod++;
+                result.Rows.Add(new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    Outcome = ImportRowOutcome.Ignored,
+                    Message = "روش تسویه خالی است؛ ردیف وارد بانک عملیاتی نمی‌شود.",
+                    SettlementMethod = string.Empty,
+                    RawValues = raw
+                });
+                continue;
+            }
+
+            if (!ExcelValueNormalizer.NormalizeHeader(settlement).Contains("نسیه", StringComparison.Ordinal))
+            {
+                result.CashRowsIgnored++;
+                result.Rows.Add(new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    Outcome = ImportRowOutcome.Ignored,
+                    Message = "صورتحساب غیرنسیه است و فقط در آمار بررسی ثبت می‌شود.",
+                    SettlementMethod = settlement,
+                    RawValues = raw
+                });
+                continue;
+            }
+
+            result.CreditRows++;
+            var taxNumber = Read(row, columns.TaxNumber);
+            var personName = Read(row, columns.PersonName);
+            var totalText = Read(row, columns.TotalAmount);
+            var balanceText = Read(row, columns.SystemBalance);
+            var status = Read(row, columns.SystemStatus);
+            var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
+
+            var preview = new InvoiceImportPreviewRow
+            {
+                ExcelRowNumber = rowNumber,
+                TaxInvoiceNumber = taxNumber,
+                PersonName = personName,
+                PersonIdentifier = identifiers.FirstOrDefault()?.Value ?? string.Empty,
+                SettlementMethod = settlement,
+                SystemStatus = status,
+                TotalAmountRial = ExcelValueNormalizer.TryParseRial(totalText, out var total) ? total : 0,
+                SystemSettlementBalanceRial = string.IsNullOrWhiteSpace(balanceText) ||
+                    ExcelValueNormalizer.TryParseRial(balanceText, out _) == false
+                    ? 0
+                    : ParseAmount(balanceText),
+                IssueDate = ExcelValueNormalizer.ParseDate(Read(row, columns.IssueDate)),
+                SubjectType = NullIfEmpty(Read(row, columns.SubjectType)),
+                ReferencedTaxInvoiceNumber = NullIfEmpty(Read(row, columns.ReferenceTaxNumber)),
+                Identifiers = identifiers,
+                RawValues = raw,
+                PersonKind = InferPersonKind(identifiers),
+                IsAwaitingResponse = ContainsAny(status, "در انتظار واکنش", "انتظار واکنش"),
+                IsRejected = ContainsAny(status, "رد شده", "ردشده", "مردود"),
+                IsVoided = ContainsAny(status, "باطل شده", "باطل‌شده", "ابطال شده", "ابطالی"),
+                IsEligibleForDefinitiveBalance = IsDefinitivelyEligible(status)
+            };
+
+            if (string.IsNullOrWhiteSpace(taxNumber) || string.IsNullOrWhiteSpace(personName) ||
+                !ExcelValueNormalizer.TryParseRial(totalText, out _) || identifiers.Count == 0)
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = "شماره مالیاتی، نام طرف معامله، مبلغ کل یا شناسه هویتی معتبر ناقص است.";
+                result.InvalidRows++;
+                if (identifiers.Count == 0) result.InvalidPersonIdentifiers++;
+                result.Rows.Add(preview);
+                continue;
+            }
+
+            if (!seenTaxNumbers.Add(taxNumber))
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = "شماره مالیاتی در همین فایل تکراری است؛ برای جلوگیری از ثبت مبهم رد شد.";
+                result.InvalidRows++;
+                result.Rows.Add(preview);
+                continue;
+            }
+
+            var matchedPeople = identifiers
+                .Where(id => identifierLookup.ContainsKey((id.Type, id.NormalizedValue)))
+                .Select(id => identifierLookup[(id.Type, id.NormalizedValue)].Person)
+                .DistinctBy(person => person.Id)
+                .ToList();
+
+            if (matchedPeople.Count > 1)
+            {
+                preview.Outcome = ImportRowOutcome.Invalid;
+                preview.Message = "شناسه‌های این ردیف به بیش از یک پرونده شخص متصل‌اند؛ نیازمند بررسی دستی است.";
+                result.InvalidRows++;
+                result.InvalidPersonIdentifiers++;
+                result.Rows.Add(preview);
+                continue;
+            }
+
+            if (matchedPeople.Count == 1)
+            {
+                var person = matchedPeople[0];
+                preview.ExistingPersonId = person.Id.ToString();
+                preview.PersonNeedsUpdate = !string.Equals(person.DisplayName.Trim(), personName.Trim(), StringComparison.Ordinal);
+                result.ExistingPersons++;
+            }
+            else
+            {
+                var alreadySeen = identifiers.Any(id => seenPersons.ContainsKey((id.Type, id.NormalizedValue)));
+                preview.PersonIsNew = !alreadySeen;
+                if (alreadySeen)
+                    preview.Message = "شخص جدید در همین فایل شناسایی شده و با همان پرونده ثبت خواهد شد.";
+                else
+                    result.NewPersons++;
+            }
+
+            if (existingInvoices.TryGetValue(taxNumber, out var existingInvoice))
+            {
+                preview.ExistingInvoiceId = existingInvoice.Id.ToString();
+                var changed = existingInvoice.PersonId.ToString() != preview.ExistingPersonId ||
+                    existingInvoice.TotalAmountRial != preview.TotalAmountRial ||
+                    existingInvoice.SystemSettlementBalanceRial != preview.SystemSettlementBalanceRial ||
+                    existingInvoice.SystemStatus != preview.SystemStatus ||
+                    existingInvoice.SettlementMethod != preview.SettlementMethod ||
+                    existingInvoice.IssueDate != preview.IssueDate ||
+                    existingInvoice.SubjectType != preview.SubjectType;
+                preview.Outcome = changed ? ImportRowOutcome.Updated : ImportRowOutcome.Unchanged;
+                preview.Message = changed ? "صورتحساب قبلی دارای تغییر است." : "صورتحساب با اطلاعات قبلی یکسان است.";
+                if (changed) result.UpdatedInvoices++; else result.UnchangedInvoices++;
+            }
+            else
+            {
+                preview.Outcome = ImportRowOutcome.New;
+                preview.Message = "صورتحساب نسیه جدید شناسایی شد.";
+                result.NewInvoices++;
+            }
+
+            foreach (var identifier in identifiers)
+                seenPersons[(identifier.Type, identifier.NormalizedValue)] = personName;
+
+            result.Rows.Add(preview);
+        }
+
+        if (columns.SystemBalance is null)
+            result.Warnings.Add("ستون مانده تسویه صورت‌حساب شناسایی نشد؛ مانده سامانه برای ردیف‌ها صفر در نظر گرفته شده است.");
+        if (columns.SystemStatus is null)
+            result.Warnings.Add("ستون وضعیت سامانه شناسایی نشد؛ وضعیت‌ها خالی خواهند بود و صلاحیت مانده قطعی تعیین نمی‌شود.");
+        if (columns.IdentifierColumns.Count == 0)
+            result.Warnings.Add("هیچ ستون شناسه هویتی شناسایی نشد؛ ردیف‌های نسیه بدون شناسه معتبر قابل ثبت نیستند.");
+
+        return result;
+    }
+
+    public async Task<ImportBatch> ConfirmAsync(
+        ImportPreviewResult preview,
+        CancellationToken cancellationToken = default)
+    {
+        await _db.Database.EnsureCreatedAsync(cancellationToken);
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+        var batch = new ImportBatch
+        {
+            Direction = preview.Direction,
+            Status = ImportBatchStatus.Processing,
+            SourceFileName = preview.SourceFileName,
+            TotalRowsReviewed = preview.TotalRowsReviewed,
+            CreditRowsImported = preview.CreditRows,
+            CashRowsIgnored = preview.CashRowsIgnored,
+            RowsWithoutSettlementMethod = preview.RowsWithoutSettlementMethod,
+            InvalidRows = preview.InvalidRows,
+            NewInvoices = preview.NewInvoices,
+            UpdatedInvoices = preview.UpdatedInvoices,
+            UnchangedInvoices = preview.UnchangedInvoices,
+            NewPersons = preview.NewPersons,
+            InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers
+        };
+        _db.ImportBatches.Add(batch);
+
+        var direction = ToInvoiceDirection(preview.Direction);
+        var role = preview.Direction == ImportDirection.Purchase ? PersonRoleType.Supplier : PersonRoleType.Customer;
+        var invoiceCache = await _db.Invoices
+            .Where(x => x.Direction == direction)
+            .ToDictionaryAsync(x => x.TaxInvoiceNumber, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        var personCache = await _db.PersonIdentifiers
+            .Include(x => x.Person)
+            .ToListAsync(cancellationToken);
+        var personByIdentifier = personCache.ToDictionary(
+            x => (x.Type, x.NormalizedValue), x => x.Person);
+
+        var newlyCreatedPeople = new Dictionary<(PersonIdentifierType Type, string Value), Person>();
+        var confirmedInvoices = new List<(Invoice Invoice, InvoiceImportPreviewRow Row)>();
+
+        foreach (var row in preview.Rows.Where(x => x.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
+                                                    x.Outcome != ImportRowOutcome.Invalid))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var matches = row.Identifiers
+                .Select(id => personByIdentifier.GetValueOrDefault((id.Type, id.NormalizedValue)) ??
+                              newlyCreatedPeople.GetValueOrDefault((id.Type, id.NormalizedValue)))
+                .Where(person => person is not null)
+                .DistinctBy(person => person!.Id)
+                .ToList();
+
+            if (matches.Count > 1)
+                throw new InvalidOperationException($"شناسه‌های شخص در ردیف {row.ExcelRowNumber} با یکدیگر تعارض دارند.");
+
+            Person person;
+            if (matches.Count == 1)
+            {
+                person = matches[0]!;
+                if (!string.IsNullOrWhiteSpace(row.PersonName) &&
+                    !string.Equals(person.DisplayName, row.PersonName, StringComparison.Ordinal))
+                {
+                    person.DisplayName = row.PersonName.Trim();
+                    person.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                }
+            }
+            else
+            {
+                person = new Person
+                {
+                    DisplayName = row.PersonName.Trim(),
+                    Kind = row.PersonKind
+                };
+                _db.Persons.Add(person);
+                foreach (var identifier in row.Identifiers)
+                {
+                    var entity = new PersonIdentifier
+                    {
+                        Person = person,
+                        Type = identifier.Type,
+                        Value = identifier.Value,
+                        NormalizedValue = identifier.NormalizedValue,
+                        IsVerified = true
+                    };
+                    _db.PersonIdentifiers.Add(entity);
+                    newlyCreatedPeople[(identifier.Type, identifier.NormalizedValue)] = person;
+                }
+            }
+
+            if (!person.Roles.Any(x => x.Role == role))
+                _db.PersonRoles.Add(new PersonRole { Person = person, Role = role });
+
+            if (invoiceCache.TryGetValue(row.TaxInvoiceNumber, out var invoice))
+            {
+                var previous = new
+                {
+                    invoice.PersonId,
+                    invoice.TotalAmountRial,
+                    invoice.SystemSettlementBalanceRial,
+                    invoice.SystemStatus,
+                    invoice.SettlementMethod,
+                    invoice.IssueDate,
+                    invoice.SubjectType
+                };
+                var changed = invoice.PersonId != person.Id ||
+                    invoice.TotalAmountRial != row.TotalAmountRial ||
+                    invoice.SystemSettlementBalanceRial != row.SystemSettlementBalanceRial ||
+                    invoice.SystemStatus != row.SystemStatus ||
+                    invoice.SettlementMethod != row.SettlementMethod ||
+                    invoice.IssueDate != row.IssueDate ||
+                    invoice.SubjectType != row.SubjectType;
+
+                if (changed)
+                {
+                    invoice.Person = person;
+                    ApplyRow(invoice, row, batch.Id);
+                    _db.InvoiceChangeHistory.Add(new InvoiceChangeHistory
+                    {
+                        Invoice = invoice,
+                        ImportBatch = batch,
+                        ChangeType = "Updated",
+                        PreviousValuesJson = JsonSerializer.Serialize(previous),
+                        NewValuesJson = JsonSerializer.Serialize(new
+                        {
+                            PersonId = person.Id,
+                            row.TotalAmountRial,
+                            row.SystemSettlementBalanceRial,
+                            row.SystemStatus,
+                            row.SettlementMethod,
+                            row.IssueDate,
+                            row.SubjectType
+                        }),
+                        ChangedFieldsJson = JsonSerializer.Serialize(GetChangedFields(previous, row, person.Id))
+                    });
+                }
+                else
+                {
+                    invoice.LastObservedAtUtc = DateTimeOffset.UtcNow;
+                    invoice.ImportBatch = batch;
+                }
+            }
+            else
+            {
+                invoice = new Invoice { Person = person, Direction = direction };
+                ApplyRow(invoice, row, batch.Id);
+                _db.Invoices.Add(invoice);
+                invoiceCache[row.TaxInvoiceNumber] = invoice;
+                _db.InvoiceChangeHistory.Add(new InvoiceChangeHistory
+                {
+                    Invoice = invoice,
+                    ImportBatch = batch,
+                    ChangeType = "Created",
+                    NewValuesJson = JsonSerializer.Serialize(new
+                    {
+                        PersonId = person.Id,
+                        row.TotalAmountRial,
+                        row.SystemSettlementBalanceRial,
+                        row.SystemStatus,
+                        row.SettlementMethod,
+                        row.IssueDate,
+                        row.SubjectType
+                    })
+                });
+            }
+
+            confirmedInvoices.Add((invoice, row));
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        foreach (var item in confirmedInvoices.Where(x => !string.IsNullOrWhiteSpace(x.Row.ReferencedTaxInvoiceNumber)))
+        {
+            var referenceNumber = item.Row.ReferencedTaxInvoiceNumber!;
+            var referenced = await _db.Invoices.FirstOrDefaultAsync(
+                x => x.Direction == direction && x.TaxInvoiceNumber == referenceNumber,
+                cancellationToken);
+            var exists = await _db.InvoiceReferences.AnyAsync(
+                x => x.InvoiceId == item.Invoice.Id &&
+                     x.ReferencedTaxInvoiceNumber == referenceNumber &&
+                     x.ReferencedDirection == direction,
+                cancellationToken);
+            if (!exists)
+            {
+                _db.InvoiceReferences.Add(new InvoiceReference
+                {
+                    InvoiceId = item.Invoice.Id,
+                    ReferencedInvoiceId = referenced?.Id,
+                    ReferencedTaxInvoiceNumber = referenceNumber,
+                    ReferencedDirection = direction,
+                    ReferenceType = item.Row.SubjectType
+                });
+            }
+        }
+
+        batch.Status = ImportBatchStatus.Confirmed;
+        batch.CompletedAtUtc = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return batch;
+    }
+
+    private static void ApplyRow(Invoice invoice, InvoiceImportPreviewRow row, Guid batchId)
+    {
+        invoice.TaxInvoiceNumber = row.TaxInvoiceNumber;
+        invoice.SettlementMethod = row.SettlementMethod;
+        invoice.SystemStatus = row.SystemStatus;
+        invoice.SubjectType = row.SubjectType;
+        invoice.IssueDate = row.IssueDate;
+        invoice.TotalAmountRial = row.TotalAmountRial;
+        invoice.SystemSettlementBalanceRial = row.SystemSettlementBalanceRial;
+        invoice.IsAwaitingResponse = row.IsAwaitingResponse;
+        invoice.IsRejected = row.IsRejected;
+        invoice.IsVoided = row.IsVoided;
+        invoice.IsEligibleForDefinitiveBalance = row.IsEligibleForDefinitiveBalance;
+        invoice.RawRowJson = JsonSerializer.Serialize(row.RawValues);
+        invoice.ImportBatchId = batchId;
+        invoice.LastObservedAtUtc = DateTimeOffset.UtcNow;
+    }
+
+    private static string[] GetChangedFields(object previous, InvoiceImportPreviewRow row, Guid personId)
+    {
+        var old = JsonSerializer.SerializeToElement(previous);
+        var newValues = new Dictionary<string, object?>
+        {
+            ["PersonId"] = personId,
+            ["TotalAmountRial"] = row.TotalAmountRial,
+            ["SystemSettlementBalanceRial"] = row.SystemSettlementBalanceRial,
+            ["SystemStatus"] = row.SystemStatus,
+            ["SettlementMethod"] = row.SettlementMethod,
+            ["IssueDate"] = row.IssueDate,
+            ["SubjectType"] = row.SubjectType
+        };
+        return newValues.Where(pair =>
+            !old.TryGetProperty(pair.Key, out var value) ||
+            value.ToString() != Convert.ToString(pair.Value, System.Globalization.CultureInfo.InvariantCulture))
+            .Select(pair => pair.Key).ToArray();
+    }
+
+    private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers)
+    {
+        int? Find(params string[] aliases)
+        {
+            var normalizedAliases = aliases.Select(ExcelValueNormalizer.NormalizeHeader).ToArray();
+            foreach (var header in headers)
+            {
+                var normalized = ExcelValueNormalizer.NormalizeHeader(header.Value);
+                if (normalizedAliases.Any(alias => normalized == alias || normalized.Contains(alias, StringComparison.Ordinal)))
+                    return header.Key;
+            }
+            return null;
+        }
+
+        var identifierColumns = headers
+            .Where(header =>
+            {
+                var name = ExcelValueNormalizer.NormalizeHeader(header.Value);
+                return name.Contains("شناسهملی", StringComparison.Ordinal) ||
+                       name.Contains("کدملی", StringComparison.Ordinal) ||
+                       name.Contains("شمارهاقتصادی", StringComparison.Ordinal) ||
+                       name.Contains("کداقتصادی", StringComparison.Ordinal);
+            })
+            .Select(header => (header.Key, header.Value))
+            .ToList();
+
+        return new ImportDirectionColumns(
+            Find("شماره مالیاتی", "شماره منحصر به فرد مالیاتی", "شماره مالیاتی صورتحساب", "شماره منحصر بفرد مالیاتی"),
+            Find("روش تسویه", "روش تسویه صورتحساب"),
+            Find("نام فروشنده", "فروشنده", "نام خریدار", "خریدار", "نام شخص"),
+            Find("مبلغ کل", "مجموع مبلغ صورتحساب", "مبلغ صورتحساب", "جمع کل"),
+            Find("مانده تسویه صورت حساب", "مانده تسویه صورتحساب", "مانده تسویه"),
+            Find("وضعیت صورتحساب", "وضعیت سامانه", "وضعیت"),
+            Find("تاریخ صدور صورتحساب", "تاریخ صدور", "تاریخ صورتحساب"),
+            Find("موضوع صورتحساب", "موضوع"),
+            Find("شماره مالیاتی صورتحساب مرجع", "شماره مالیاتی مرجع", "شماره صورتحساب مرجع", "شماره مالیاتی ارجاعی"),
+            identifierColumns);
+    }
+
+    private static void AddMissingColumnWarnings(ImportDirectionColumns columns, ImportPreviewResult result)
+    {
+        if (columns.TaxNumber is null) result.Warnings.Add("ستون شماره مالیاتی شناسایی نشد.");
+        if (columns.SettlementMethod is null) result.Warnings.Add("ستون روش تسویه شناسایی نشد.");
+        if (columns.PersonName is null) result.Warnings.Add("ستون نام طرف معامله شناسایی نشد.");
+        if (columns.TotalAmount is null) result.Warnings.Add("ستون مبلغ کل شناسایی نشد.");
+    }
+
+    private static List<PersonIdentifierPreview> ReadIdentifiers(IXLRow row, List<(int Column, string Header)> columns)
+    {
+        var result = new List<PersonIdentifierPreview>();
+        foreach (var (column, header) in columns)
+        {
+            var value = Read(row, column);
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            var normalized = ExcelValueNormalizer.NormalizeIdentifier(value);
+            var headerName = ExcelValueNormalizer.NormalizeHeader(header);
+            var type = headerName.Contains("اقتصادی", StringComparison.Ordinal) || normalized.Length is 12 or 14
+                ? PersonIdentifierType.EconomicCode
+                : normalized.Length == 10
+                    ? PersonIdentifierType.NationalId
+                    : normalized.Length == 11
+                        ? PersonIdentifierType.LegalNationalId
+                        : PersonIdentifierType.Other;
+            if (ExcelValueNormalizer.IsValidIdentifier(type, normalized))
+                result.Add(new PersonIdentifierPreview(type, value.Trim(), normalized));
+        }
+        return result.DistinctBy(x => (x.Type, x.NormalizedValue)).ToList();
+    }
+
+    private static PersonKind InferPersonKind(List<PersonIdentifierPreview> identifiers) =>
+        identifiers.Any(x => x.Type == PersonIdentifierType.LegalNationalId ||
+                             x.Type == PersonIdentifierType.EconomicCode)
+            ? PersonKind.LegalEntity
+            : identifiers.Any(x => x.Type == PersonIdentifierType.NationalId)
+                ? PersonKind.Individual
+                : PersonKind.Unknown;
+
+    private static bool IsDefinitivelyEligible(string status) =>
+        ContainsAny(status, "تأیید شده", "تایید شده", "تأییدشده", "تاییدشده") &&
+        !ContainsAny(status, "رد", "باطل", "انتظار");
+
+    private static bool ContainsAny(string value, params string[] terms) =>
+        terms.Any(term => value.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    private static string Read(IXLRow row, int? column) =>
+        column is null ? string.Empty : row.Cell(column.Value).GetFormattedString().Trim();
+
+    private static long ParseAmount(string value) =>
+        ExcelValueNormalizer.TryParseRial(value, out var amount) ? amount : 0;
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static InvoiceDirection ToInvoiceDirection(ImportDirection direction) =>
+        direction == ImportDirection.Purchase ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
+
+    private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers, bool unused = false) =>
+        ResolveColumns(headers);
+
+    private sealed record ImportDirectionColumns(
+        int? TaxNumber,
+        int? SettlementMethod,
+        int? PersonName,
+        int? TotalAmount,
+        int? SystemBalance,
+        int? SystemStatus,
+        int? IssueDate,
+        int? SubjectType,
+        int? ReferenceTaxNumber,
+        List<(int Column, string Header)> IdentifierColumns);
+}
