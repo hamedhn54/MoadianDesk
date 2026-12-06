@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
 using MoadianDesk.Services.Import;
 using Xunit;
@@ -55,6 +56,8 @@ public sealed class ExcelImportServiceTests
         Assert.Equal("TAXCREDIT002", invoice.TaxInvoiceNumber);
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
+        Assert.Equal(1_100_000, TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial));
+        Assert.Equal("۱۴۰۵/۰۷/۱۴", PersianDateFormatter.Format(invoice.IssueDate));
         Assert.Equal(1_250_000, invoice.InternalBalanceRial);
         Assert.Equal("مشتری آزمایشی", invoice.Person.DisplayName);
         Assert.Single(await database.Context.PersonIdentifiers.ToListAsync());
@@ -89,6 +92,14 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(900_000, invoice.SystemSettlementBalanceRial);
         Assert.Equal("نام به‌روزشده", invoice.Person.DisplayName);
         Assert.Equal(2, await database.Context.InvoiceChangeHistory.CountAsync());
+    }
+
+    [Fact]
+    public void Formatting_UsesJalaliCalendarAndAddsExactlyTenPercentVat()
+    {
+        Assert.Equal("۱۴۰۵/۰۷/۱۴", PersianDateFormatter.Format(new DateOnly(2026, 10, 6)));
+        Assert.Equal(1_100_000, TaxAmountCalculator.AddTenPercentVat(1_000_000));
+        Assert.Equal(0, TaxAmountCalculator.AddTenPercentVat(0));
     }
 
     [Fact]
