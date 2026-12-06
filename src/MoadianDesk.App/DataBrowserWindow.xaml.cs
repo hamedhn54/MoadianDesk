@@ -51,8 +51,10 @@ public partial class DataBrowserWindow : Window
             AddTextColumn("نام شرکت", "DisplayName", 210);
             AddTextColumn("نقش", "RolesLabel", 135);
             AddTextColumn("شناسه ملی/کد اقتصادی", "PrimaryIdentifier", 175);
-            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 115);
-            AddTextColumn("مانده حساب نسیه (ریال)", "CreditBalanceLabel", 190);
+            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 105);
+            AddTextColumn("مانده انتقالی از سال‌های قبل (ریال)", "OpeningBalanceLabel", 190);
+            AddTextColumn("مانده صورتحساب‌های سال انتخابی (ریال)", "CurrentYearBalanceLabel", 190);
+            AddTextColumn("مانده کل تا سال انتخابی (ریال)", "CreditBalanceLabel", 185);
             AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
         else
@@ -277,7 +279,19 @@ public partial class DataBrowserWindow : Window
         var selected = (CompanyBalanceYearFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         int? year = int.TryParse(selected, out var parsed) ? parsed : null;
         foreach (var company in _records.OfType<PersonListRow>())
-            company.CreditBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, year);
+        {
+            if (year.HasValue)
+            {
+                company.OpeningBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, year.Value - 1);
+                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateBalanceForYear(company.Invoices, year.Value);
+            }
+            else
+            {
+                company.OpeningBalance = 0;
+                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, null);
+            }
+            company.CreditBalance = company.OpeningBalance + company.CurrentYearBalance;
+        }
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
@@ -292,7 +306,7 @@ public partial class DataBrowserWindow : Window
     {
         DetailsText.Text = RecordsGrid.SelectedItem switch
         {
-            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده انتقالی و جاری تا سال انتخابی: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
+            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده انتقالی از سال‌های قبل: {person.OpeningBalanceLabel} ریال\nمانده صورتحساب‌های سال انتخابی: {person.CurrentYearBalanceLabel} ریال\nمانده کل تا سال انتخابی: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
             InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    سال مالی: {invoice.JalaliYearLabel}    فصل: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
             _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
         };
@@ -354,8 +368,12 @@ public partial class DataBrowserWindow : Window
         public bool IsSupplier { get; init; }
         public int InvoiceCount { get; init; }
         public List<Invoice> Invoices { get; init; } = [];
+        public long OpeningBalance { get; set; }
+        public long CurrentYearBalance { get; set; }
         public long CreditBalance { get; set; }
         public bool HasBalance => CreditBalance != 0;
+        public string OpeningBalanceLabel => OpeningBalance.ToString("N0");
+        public string CurrentYearBalanceLabel => CurrentYearBalance.ToString("N0");
         public string CreditBalanceLabel => CreditBalance.ToString("N0");
         public string UpdatedAt { get; init; } = string.Empty;
         public string SearchText { get; init; } = string.Empty;
