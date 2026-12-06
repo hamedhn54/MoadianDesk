@@ -28,6 +28,15 @@ public sealed class InvoiceImportPreviewRow
     public int ExcelRowNumber { get; init; }
     public ImportRowOutcome Outcome { get; set; }
     public string Message { get; set; } = string.Empty;
+    public string OutcomeLabel => Outcome switch
+    {
+        ImportRowOutcome.New => "جدید",
+        ImportRowOutcome.Updated => "تغییرکرده",
+        ImportRowOutcome.Unchanged => "بدون تغییر",
+        ImportRowOutcome.Ignored => "نادیده‌گرفته‌شده",
+        ImportRowOutcome.Invalid => "نامعتبر",
+        _ => "نامشخص"
+    };
     public string TaxInvoiceNumber { get; init; } = string.Empty;
     public string PersonName { get; init; } = string.Empty;
     public string PersonIdentifier { get; init; } = string.Empty;
