@@ -189,10 +189,56 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 continue;
             }
 
-            result.CreditRows++;
+            var rejectedStatus = ContainsAny(status, "رد شده", "ردشده", "مردود");
+            var voidedStatus = ContainsAny(status, "باطل شده", "باطل‌شده", "ابطال شده", "ابطالی");
+            var hasExistingInvoiceForExclusion = existingInvoices.TryGetValue(taxNumber, out var existingForExclusion);
+            if (rejectedStatus || voidedStatus)
+            {
+                result.RejectedRowsIgnored++;
+                result.Rows.Add(new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    TaxInvoiceNumber = taxNumber,
+                    SettlementMethod = settlement,
+                    SystemStatus = status,
+                    Outcome = ImportRowOutcome.Ignored,
+                    Message = rejectedStatus
+                        ? "وضعیت صورتحساب در سامانه ردشده است؛ وارد عملیات برنامه نمی‌شود."
+                        : "صورتحساب در سامانه باطل شده است؛ وارد عملیات برنامه نمی‌شود.",
+                    ExistingInvoiceId = hasExistingInvoiceForExclusion ? existingForExclusion!.Id.ToString() : null,
+                    IsRejected = rejectedStatus,
+                    IsVoided = voidedStatus,
+                    IsEligibleForDefinitiveBalance = false,
+                    RawValues = raw
+                });
+                continue;
+            }
+
             var totalText = Read(row, columns.TotalAmount);
             var balanceText = Read(row, columns.SystemBalance);
-            var balanceIsValid = string.IsNullOrWhiteSpace(balanceText) || ExcelValueNormalizer.TryParseRial(balanceText, out _);
+            var balanceIsValid = !string.IsNullOrWhiteSpace(balanceText) &&
+                ExcelValueNormalizer.TryParseRial(balanceText, out var parsedSystemBalance);
+            if (balanceIsValid && parsedSystemBalance == 0)
+            {
+                result.ZeroBalanceRowsIgnored++;
+                result.Rows.Add(new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    TaxInvoiceNumber = taxNumber,
+                    SettlementMethod = settlement,
+                    SystemStatus = status,
+                    SystemSettlementBalanceRial = 0,
+                    TotalAmountRial = ExcelValueNormalizer.TryParseRial(totalText, out var excludedTotal) ? excludedTotal : 0,
+                    Outcome = ImportRowOutcome.Ignored,
+                    Message = "مانده نسیه در فایل اکسل صفر است؛ این صورتحساب وارد عملیات برنامه نمی‌شود.",
+                    ExistingInvoiceId = hasExistingInvoiceForExclusion ? existingForExclusion!.Id.ToString() : null,
+                    IsEligibleForDefinitiveBalance = false,
+                    RawValues = raw
+                });
+                continue;
+            }
+
+            result.CreditRows++;
 
             var preview = new InvoiceImportPreviewRow
             {
@@ -373,8 +419,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
             CreditRowsImported = preview.Rows.Count(row =>
                 ExcelValueNormalizer.NormalizeHeader(row.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
                 row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged),
-            CashRowsIgnored = preview.CashRowsIgnored,
+            CashRowsIgnored = preview.CashRowsIgnored + preview.ZeroBalanceRowsIgnored + preview.RejectedRowsIgnored,
             RowsWithoutSettlementMethod = preview.RowsWithoutSettlementMethod,
+            Notes = $"FiscalYear={preview.JalaliYear};FiscalQuarter={preview.FiscalQuarter};ZeroBalanceIgnored={preview.ZeroBalanceRowsIgnored};RejectedIgnored={preview.RejectedRowsIgnored}"
             InvalidRows = preview.InvalidRows,
             NewInvoices = preview.NewInvoices,
             UpdatedInvoices = preview.UpdatedInvoices,
@@ -382,7 +429,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
             NewPersons = preview.NewPersons,
             InvalidPersonIdentifiers = preview.InvalidPersonIdentifiers,
             UpdatedPersons = preview.UpdatedPersons,
-            Notes = $"FiscalYear={preview.JalaliYear};FiscalQuarter={preview.FiscalQuarter}"
         };
         if (!await _db.FiscalYears.AnyAsync(x => x.JalaliYear == preview.JalaliYear, cancellationToken))
         {
@@ -396,6 +442,51 @@ public sealed class ExcelImportService(MoadianDbContext db)
             });
         }
         _db.ImportBatches.Add(batch);
+
+        foreach (var excludedRow in preview.Rows.Where(row =>
+            row.Outcome == ImportRowOutcome.Ignored &&
+            !string.IsNullOrWhiteSpace(row.ExistingInvoiceId) &&
+            (row.IsRejected || row.IsVoided || row.SystemSettlementBalanceRial == 0)))
+        {
+            if (!Guid.TryParse(excludedRow.ExistingInvoiceId, out var excludedInvoiceId)) continue;
+            var excludedInvoice = await _db.Invoices.FirstOrDefaultAsync(
+                invoice => invoice.Id == excludedInvoiceId, cancellationToken);
+            if (excludedInvoice is null) continue;
+            var previousValues = JsonSerializer.Serialize(new
+            {
+                excludedInvoice.SystemStatus,
+                excludedInvoice.SystemSettlementBalanceRial,
+                excludedInvoice.IsRejected,
+                excludedInvoice.IsVoided,
+                excludedInvoice.IsEligibleForDefinitiveBalance
+            });
+            excludedInvoice.SystemStatus = excludedRow.SystemStatus;
+            excludedInvoice.IsRejected = excludedRow.IsRejected;
+            excludedInvoice.IsVoided = excludedRow.IsVoided;
+            excludedInvoice.IsEligibleForDefinitiveBalance = false;
+            if (excludedRow.IsRejected || excludedRow.IsVoided)
+                excludedInvoice.SystemSettlementBalanceRial = excludedRow.SystemSettlementBalanceRial;
+            else
+                excludedInvoice.SystemSettlementBalanceRial = 0;
+            excludedInvoice.LastObservedAtUtc = DateTimeOffset.UtcNow;
+            excludedInvoice.RawRowJson = JsonSerializer.Serialize(excludedRow.RawValues);
+            excludedInvoice.ImportBatch = batch;
+            _db.InvoiceChangeHistory.Add(new InvoiceChangeHistory
+            {
+                Invoice = excludedInvoice,
+                ImportBatch = batch,
+                ChangeType = "ExcludedFromOperations",
+                PreviousValuesJson = previousValues,
+                NewValuesJson = JsonSerializer.Serialize(new
+                {
+                    excludedInvoice.SystemStatus,
+                    excludedInvoice.SystemSettlementBalanceRial,
+                    excludedInvoice.IsRejected,
+                    excludedInvoice.IsVoided,
+                    excludedInvoice.IsEligibleForDefinitiveBalance
+                })
+            });
+        }
 
         var direction = ToInvoiceDirection(preview.Direction);
         var role = preview.Direction == ImportDirection.Purchase ? PersonRoleType.Supplier : PersonRoleType.Customer;
@@ -804,7 +895,8 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 : PersonKind.Unknown;
 
     private static bool IsDefinitivelyEligible(string status) =>
-        ContainsAny(status, "تأیید شده", "تایید شده", "تأییدشده", "تاییدشده") &&
+        ContainsAny(status, "تأیید شده", "تایید شده", "تأییدشده", "تاییدشده",
+            "تأیید سیستمی", "تایید سیستمی", "تأییدسیستمی", "تاییدسیستمی") &&
         !ContainsAny(status, "رد", "باطل", "انتظار");
 
     private static bool ContainsAny(string value, params string[] terms) =>
