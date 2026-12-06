@@ -72,7 +72,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
             result.TotalRowsReviewed++;
 
             var raw = headers.ToDictionary(
-                $"{pair.Key}:{pair.Value}",
+                pair => $"{pair.Key}:{pair.Value}",
                 pair => (string?)row.Cell(pair.Key).GetFormattedString().Trim());
 
             var settlement = Read(row, columns.SettlementMethod);
