@@ -13,6 +13,8 @@ public sealed class ImportPreviewResult
     public int TotalRowsReviewed { get; set; }
     public int CreditRows { get; set; }
     public int CashRowsIgnored { get; set; }
+    public int ZeroBalanceRowsIgnored { get; set; }
+    public int RejectedRowsIgnored { get; set; }
     public int RowsWithoutSettlementMethod { get; set; }
     public int InvalidRows { get; set; }
     public int NewInvoices { get; set; }
