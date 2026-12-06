@@ -31,6 +31,10 @@ public sealed class FiscalYearTests
         Assert.Equal(1_100, openingAndCurrentBalance);
         Assert.Equal(800, FiscalBalanceCalculator.CalculateOutstandingBalance(
             [priorYearInvoice, currentYearInvoice, futureInvoice], 1404));
+        Assert.Equal(800, FiscalBalanceCalculator.CalculateOutstandingBalance(
+            [priorYearInvoice, currentYearInvoice, futureInvoice], 1404));
+        Assert.Equal(300, FiscalBalanceCalculator.CalculateBalanceForYear(
+            [priorYearInvoice, currentYearInvoice, futureInvoice], 1405));
         Assert.Equal(3, new[] { priorYearInvoice, currentYearInvoice, futureInvoice }.Length);
     }
 
