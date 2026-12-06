@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
@@ -56,7 +56,8 @@ public partial class DataBrowserWindow : Window
             AddTextColumn("طرف معامله", "PersonName", 175);
             AddTextColumn("تاریخ صدور", "IssueDateLabel", 95);
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
-            AddTextColumn("مانده سامانه (ریال)", "SystemBalanceLabel", 135);
+            AddTextColumn("مانده خام سامانه (ریال)", "RawSystemBalanceLabel", 135);
+            AddTextColumn("مانده با ۱۰٪ ارزش افزوده (ریال)", "SystemBalanceLabel", 165);
             AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 135);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
             AddTextColumn("وضعیت بررسی", "StateLabel", 110);
@@ -112,7 +113,7 @@ public partial class DataBrowserWindow : Window
                         IdentifiersLabel = string.Join("، ", person.Identifiers
                             .Select(identifier => identifier.Value).Distinct()),
                         InvoiceCount = person.Invoices.Count,
-                        UpdatedAt = person.UpdatedAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm"),
+                        UpdatedAt = PersianDateFormatter.Format(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             string.Join(" ", person.Identifiers.Select(identifier => identifier.Value)))
                     });
@@ -133,9 +134,10 @@ public partial class DataBrowserWindow : Window
                         TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                         DirectionLabel = invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                         PersonName = invoice.Person.DisplayName,
-                        IssueDateLabel = invoice.IssueDate?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "—",
+                        IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
-                        SystemBalanceLabel = invoice.SystemSettlementBalanceRial.ToString("N0"),
+                        RawSystemBalanceLabel = invoice.SystemSettlementBalanceRial.ToString("N0"),
+                        SystemBalanceLabel = TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial).ToString("N0"),
                         InternalBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
                         SystemStatus = invoice.SystemStatus,
                         StateLabel = invoice.IsVoided ? "باطل‌شده" :
@@ -190,7 +192,7 @@ public partial class DataBrowserWindow : Window
         DetailsText.Text = RecordsGrid.SelectedItem switch
         {
             PersonListRow person => $"نام: {person.DisplayName}\nنوع: {person.KindLabel}    نقش: {person.RolesLabel}\nشناسه‌ها: {person.IdentifiersLabel}\nتعداد صورتحساب‌های مرتبط: {person.InvoiceCount}\nآخرین بروزرسانی: {person.UpdatedAt}",
-            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nجهت: {invoice.DirectionLabel}    طرف معامله: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال    مانده اعلامی سامانه: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
+            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nجهت: {invoice.DirectionLabel}    طرف معامله: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال    مانده خام سامانه: {invoice.RawSystemBalanceLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
             _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
         };
     }
@@ -213,6 +215,7 @@ public partial class DataBrowserWindow : Window
         public string PersonName { get; init; } = string.Empty;
         public string IssueDateLabel { get; init; } = string.Empty;
         public string TotalAmountLabel { get; init; } = string.Empty;
+        public string RawSystemBalanceLabel { get; init; } = string.Empty;
         public string SystemBalanceLabel { get; init; } = string.Empty;
         public string InternalBalanceLabel { get; init; } = string.Empty;
         public string SystemStatus { get; init; } = string.Empty;
