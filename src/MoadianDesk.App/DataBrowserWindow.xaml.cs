@@ -106,7 +106,7 @@ public partial class DataBrowserWindow : Window
 
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            await PopulateFiscalYearFiltersAsync(db);
+            PopulateFiscalYearFilters();
 
             if (_mode == DataBrowserMode.Persons)
             {
@@ -255,9 +255,8 @@ public partial class DataBrowserWindow : Window
         return true;
     }
 
-    private async Task PopulateFiscalYearFiltersAsync(MoadianDbContext db)
+    private void PopulateFiscalYearFilters()
     {
-        var years = await db.FiscalYears.AsNoTracking().Select(x => x.JalaliYear).ToListAsync();
         var currentYear = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
         var options = Enumerable.Range(1402, 9).ToList();
         FiscalYearFilter.Items.Clear();
