@@ -26,9 +26,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         CheckActionDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
-        Title = direction == FinancialTransactionDirection.Payment
-            ? "پرداخت‌ها | MoadianDesk"
-            : "دریافت‌ها | MoadianDesk";
         PageHeading.Text = direction == FinancialTransactionDirection.Payment
             ? "ثبت پرداختی به تأمین‌کنندگان"
             : "ثبت دریافتی از مشتریان";
@@ -174,7 +171,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             await service.ChangeCheckStatusAsync(selected.Id, status, actionDate);
             await LoadChecksAsync();
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(this, "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
+            MessageBox.Show(Window.GetWindow(this), "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
                 "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
