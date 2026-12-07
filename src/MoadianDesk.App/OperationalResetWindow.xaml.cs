@@ -44,7 +44,7 @@ public partial class OperationalResetWindow : WorkspacePage
         catch (Exception exception)
         {
             StatusText.Text = "عملیات ریست انجام نشد. نسخه پشتیبان را بررسی کنید.";
-            MessageBox.Show(this, $"ریست انجام نشد و خطا رخ داد:\n{exception.Message}",
+            MessageBox.Show(Window.GetWindow(this), $"ریست انجام نشد و خطا رخ داد:\n{exception.Message}",
                 "خطا در ریست", MessageBoxButton.OK, MessageBoxImage.Error);
             _isRunning = false;
             ConfirmationText.IsEnabled = true;
