@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.App;
@@ -8,32 +10,77 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WorkspaceTabs.SelectedIndex = 0;
     }
 
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) =>
-        new ImportWindow(ImportDirection.Purchase) { Owner = this }.ShowDialog();
+        OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
 
     private void SalesImport_Click(object sender, RoutedEventArgs e) =>
-        new ImportWindow(ImportDirection.Sales) { Owner = this }.ShowDialog();
+        OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
 
     private void Suppliers_Click(object sender, RoutedEventArgs e) =>
-        new DataBrowserWindow(DataBrowserMode.Suppliers) { Owner = this }.ShowDialog();
+        OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
 
     private void Customers_Click(object sender, RoutedEventArgs e) =>
-        new DataBrowserWindow(DataBrowserMode.Customers) { Owner = this }.ShowDialog();
+        OpenTab("مشتریان", "customers", new DataBrowserWindow(DataBrowserMode.Customers));
 
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e) =>
-        new DataBrowserWindow(DataBrowserMode.PurchaseInvoices) { Owner = this }.ShowDialog();
+        OpenTab("صورتحساب‌های خرید", "purchase-invoices", new DataBrowserWindow(DataBrowserMode.PurchaseInvoices));
 
     private void SalesInvoices_Click(object sender, RoutedEventArgs e) =>
-        new DataBrowserWindow(DataBrowserMode.SalesInvoices) { Owner = this }.ShowDialog();
+        OpenTab("صورتحساب‌های فروش", "sales-invoices", new DataBrowserWindow(DataBrowserMode.SalesInvoices));
 
     private void Payments_Click(object sender, RoutedEventArgs e) =>
-        new FinancialTransactionsWindow(FinancialTransactionDirection.Payment) { Owner = this }.ShowDialog();
+        OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
 
     private void Receipts_Click(object sender, RoutedEventArgs e) =>
-        new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt) { Owner = this }.ShowDialog();
+        OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
 
     private void OperationalReset_Click(object sender, RoutedEventArgs e) =>
-        new OperationalResetWindow { Owner = this }.ShowDialog();
+        OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
+
+    private void OpenTab(string title, string key, WorkspacePage page)
+    {
+        var existing = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => Equals(tab.Tag, key));
+        if (existing is not null)
+        {
+            WorkspaceTabs.SelectedItem = existing;
+            return;
+        }
+
+        var tab = new TabItem { Tag = key, Content = page };
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var close = new Button
+        {
+            Content = "×", Tag = tab, Padding = new Thickness(5, 0, 5, 1),
+            FontSize = 14, Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0), Foreground = System.Windows.Media.Brushes.Gray,
+            Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "بستن تب"
+        };
+        close.Click += (_, _) => CloseTab(tab);
+        header.Children.Add(close);
+        tab.Header = header;
+        page.CloseRequested += (_, _) => CloseTab(tab);
+        WorkspaceTabs.Items.Add(tab);
+        WorkspaceTabs.SelectedItem = tab;
+    }
+
+    private void CloseTab(TabItem tab)
+    {
+        if (WorkspaceTabs.Items.Contains(tab))
+            WorkspaceTabs.Items.Remove(tab);
+        if (WorkspaceTabs.Items.Count > 0 && WorkspaceTabs.SelectedIndex < 0)
+            WorkspaceTabs.SelectedIndex = 0;
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || WorkspaceTabs.SelectedItem is not TabItem tab ||
+            WorkspaceTabs.SelectedIndex == 0) return;
+        CloseTab(tab);
+        e.Handled = true;
+    }
 }
