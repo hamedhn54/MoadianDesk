@@ -23,6 +23,7 @@ public partial class FinancialTransactionsWindow : Window
         InitializeComponent();
         AllocationsGrid.ItemsSource = _allocations;
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        CheckActionDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         Title = direction == FinancialTransactionDirection.Payment
@@ -46,6 +47,7 @@ public partial class FinancialTransactionsWindow : Window
             await LoadPeopleAsync();
             await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
+            await LoadChecksAsync();
         }
         catch (Exception exception)
         {
@@ -129,6 +131,55 @@ public partial class FinancialTransactionsWindow : Window
         StatusText.Text = invoices.Count == 0
             ? "برای این شخص صورتحساب تأییدشده با مانده باز پیدا نشد."
             : $"{invoices.Count:N0} صورتحساب باز برای تخصیص در دسترس است.";
+    }
+
+
+    private async Task LoadChecksAsync()
+    {
+        await using var db = MoadianDatabase.CreateContext();
+        await MoadianDatabase.InitializeAsync(db);
+        var checkDirection = _fixedDirection == FinancialTransactionDirection.Payment
+            ? CheckDirection.Issued : CheckDirection.Received;
+        var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
+            .Where(x => x.Direction == checkDirection)
+            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+        ChecksGrid.ItemsSource = checks.Select(x => new CheckRow
+        {
+            Id = x.Id, CheckNumber = x.CheckNumber, PersonName = x.Person.DisplayName,
+            AmountLabel = x.AmountRial.ToString("N0"), DueDateLabel = FormatJalali(x.DueDate),
+            StatusLabel = x.Status switch {
+                CheckStatus.Pending => "در انتظار سررسید",
+                CheckStatus.Cleared => "وصول‌شده",
+                CheckStatus.Bounced => "برگشتی",
+                CheckStatus.Cancelled => "باطل‌شده",
+                _ => "نامشخص"
+            }
+        }).ToList();
+    }
+
+    private async void CheckStatus_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (ChecksGrid.SelectedItem is not CheckRow selected)
+                throw new InvalidOperationException("ابتدا چک موردنظر را از فهرست انتخاب کنید.");
+            if (sender is not Button button || !Enum.TryParse<CheckStatus>(button.Tag?.ToString(), out var status))
+                throw new InvalidOperationException("عملیات وضعیت چک معتبر نیست.");
+            if (!TryParseJalaliDate(CheckActionDateText.Text, out var actionDate))
+                throw new InvalidOperationException("تاریخ اقدام را به شکل شمسی معتبر وارد کنید.");
+            await using var db = MoadianDatabase.CreateContext();
+            var service = new FinancialTransactionService(db);
+            await service.ChangeCheckStatusAsync(selected.Id, status, actionDate);
+            await LoadChecksAsync();
+            await LoadRecentTransactionsAsync();
+            MessageBox.Show(this, "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
+                "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "تغییر وضعیت چک ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async Task LoadRecentTransactionsAsync()
@@ -307,6 +358,16 @@ public partial class FinancialTransactionsWindow : Window
         public long RemainingBalanceRial { get; init; }
         public string RemainingBalanceLabel { get; init; } = string.Empty;
         public string AllocationAmountText { get; set; } = "0";
+    }
+
+    private sealed class CheckRow
+    {
+        public Guid Id { get; init; }
+        public string CheckNumber { get; init; } = string.Empty;
+        public string PersonName { get; init; } = string.Empty;
+        public string AmountLabel { get; init; } = string.Empty;
+        public string DueDateLabel { get; init; } = string.Empty;
+        public string StatusLabel { get; init; } = string.Empty;
     }
 
     private sealed class RecentTransactionRow
