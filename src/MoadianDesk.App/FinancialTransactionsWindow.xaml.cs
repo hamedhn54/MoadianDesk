@@ -176,7 +176,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "تغییر وضعیت چک ناموفق بود",
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "تغییر وضعیت چک ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
