@@ -23,7 +23,7 @@ public enum DataBrowserMode
     SalesInvoices
 }
 
-public partial class DataBrowserWindow : Window
+public partial class DataBrowserWindow : WorkspacePage
 {
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
@@ -67,7 +67,7 @@ public partial class DataBrowserWindow : Window
         CompanyRoleFilter.Visibility = FixedPersonRole.HasValue ? Visibility.Collapsed : Visibility.Visible;
         if (IsPersonMode)
         {
-            Title = PageTitle.Text = _mode switch
+            PageTitle.Text = _mode switch
             {
                 DataBrowserMode.Suppliers => "تأمین‌کنندگان | MoadianDesk",
                 DataBrowserMode.Customers => "مشتریان | MoadianDesk",
@@ -89,7 +89,7 @@ public partial class DataBrowserWindow : Window
         }
         else
         {
-            Title = PageTitle.Text = FixedInvoiceDirection == InvoiceDirection.Purchase
+            PageTitle.Text = FixedInvoiceDirection == InvoiceDirection.Purchase
                 ? "صورتحساب‌های خرید | MoadianDesk"
                 : FixedInvoiceDirection == InvoiceDirection.Sales
                     ? "صورتحساب‌های فروش | MoadianDesk"
@@ -243,7 +243,7 @@ public partial class DataBrowserWindow : Window
         catch (Exception exception)
         {
             StatusText.Text = "خواندن اطلاعات با خطا مواجه شد.";
-            MessageBox.Show(this, exception.Message, "خطا در خواندن اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "خطا در خواندن اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

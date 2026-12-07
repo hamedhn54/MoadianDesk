@@ -10,7 +10,7 @@ using MoadianDesk.Services.Finance;
 
 namespace MoadianDesk.App;
 
-public partial class FinancialTransactionsWindow : Window
+public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
     private readonly FinancialTransactionDirection _fixedDirection;
@@ -26,9 +26,6 @@ public partial class FinancialTransactionsWindow : Window
         CheckActionDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
-        Title = direction == FinancialTransactionDirection.Payment
-            ? "پرداخت‌ها | MoadianDesk"
-            : "دریافت‌ها | MoadianDesk";
         PageHeading.Text = direction == FinancialTransactionDirection.Payment
             ? "ثبت پرداختی به تأمین‌کنندگان"
             : "ثبت دریافتی از مشتریان";
@@ -52,7 +49,7 @@ public partial class FinancialTransactionsWindow : Window
         catch (Exception exception)
         {
             StatusText.Text = "بارگذاری اطلاعات با خطا مواجه شد.";
-            MessageBox.Show(this,
+            MessageBox.Show(Window.GetWindow(this),
                 $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
                 "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -174,12 +171,12 @@ public partial class FinancialTransactionsWindow : Window
             await service.ChangeCheckStatusAsync(selected.Id, status, actionDate);
             await LoadChecksAsync();
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(this, "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
+            MessageBox.Show(Window.GetWindow(this), "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
                 "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "تغییر وضعیت چک ناموفق بود",
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "تغییر وضعیت چک ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -253,7 +250,7 @@ public partial class FinancialTransactionsWindow : Window
                     checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
                     BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
                 await LoadChecksAsync();
-                MessageBox.Show(this, "اطلاعات چک با موفقیت ذخیره شد.",
+                MessageBox.Show(Window.GetWindow(this), "اطلاعات چک با موفقیت ذخیره شد.",
                     "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
                 CheckNumberText.Clear();
                 CheckAmountText.Text = "0";
@@ -285,13 +282,13 @@ public partial class FinancialTransactionsWindow : Window
             DescriptionText.Clear();
             await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(this, "عملیات با موفقیت ذخیره شد.",
+            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
                 "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "ثبت عملیات ناموفق بود",
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "ثبت عملیات ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -350,7 +347,7 @@ public partial class FinancialTransactionsWindow : Window
         _ => "نامشخص"
     };
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 
     private sealed class PersonChoice
     {

@@ -8,7 +8,7 @@ using MoadianDesk.Services.Import;
 
 namespace MoadianDesk.App;
 
-public partial class ImportWindow : Window
+public partial class ImportWindow : WorkspacePage
 {
     private readonly ImportDirection _direction;
     private string? _selectedFilePath;
@@ -38,7 +38,7 @@ public partial class ImportWindow : Window
             Multiselect = false
         };
 
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         _selectedFilePath = dialog.FileName;
         FileNameText.Text = System.IO.Path.GetFileName(_selectedFilePath);
         PreviewButton.IsEnabled = FiscalYearCombo.SelectedIndex >= 0 && QuarterCombo.SelectedIndex >= 0;
@@ -71,7 +71,7 @@ public partial class ImportWindow : Window
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "خطا در بررسی فایل", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "خطا در بررسی فایل", MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "بررسی فایل با خطا متوقف شد.";
         }
         finally
@@ -85,7 +85,7 @@ public partial class ImportWindow : Window
     {
         if (_preview is null) return;
         var answer = MessageBox.Show(
-            this,
+            Window.GetWindow(this),
             $"تعداد {_preview.Rows.Count(row => row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged)} ردیف نسیه معتبر ثبت یا به‌روزرسانی می‌شود. ردیف‌های نقدی و فاقد روش تسویه وارد بانک عملیاتی نمی‌شوند. ادامه می‌دهید؟",
             "تأیید نهایی ورود اطلاعات",
             MessageBoxButton.YesNo,
@@ -102,15 +102,14 @@ public partial class ImportWindow : Window
             var service = new ExcelImportService(db);
             var batch = await service.ConfirmAsync(_preview);
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
-            MessageBox.Show(this, "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            Close();
+            MessageBox.Show(Window.GetWindow(this), "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception exception)
         {
             ConfirmButton.IsEnabled = true;
             PreviewButton.IsEnabled = true;
             StatusText.Text = "ثبت اطلاعات انجام نشد؛ هیچ تغییر ناقصی تأیید نشده است.";
-            MessageBox.Show(this, exception.Message, "خطا در ثبت اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "خطا در ثبت اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -155,5 +154,5 @@ public partial class ImportWindow : Window
         _preview = null;
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 }

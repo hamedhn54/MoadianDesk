@@ -1,9 +1,8 @@
-<Window x:Class="MoadianDesk.App.OperationalResetWindow"
+<local:WorkspacePage x:Class="MoadianDesk.App.OperationalResetWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ریست اطلاعات عملیاتی" Width="650" Height="560"
-        MinWidth="580" MinHeight="500" WindowStartupLocation="CenterOwner"
-        FlowDirection="RightToLeft" ResizeMode="CanResize"
+        xmlns:local="clr-namespace:MoadianDesk.App"
+        FlowDirection="RightToLeft"
         Background="#F4F6FA" FontFamily="Segoe UI" FontSize="13">
     <Grid Margin="28">
         <Grid.RowDefinitions>
@@ -52,4 +51,4 @@
                     Background="#B42318" BorderThickness="0" Foreground="White" FontWeight="SemiBold"/>
         </Grid>
     </Grid>
-</Window>
+</local:WorkspacePage>

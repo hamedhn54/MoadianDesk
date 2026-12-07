@@ -5,7 +5,7 @@
         Width="1440" Height="900" MinWidth="1120" MinHeight="720"
         WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
         Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
-        UseLayoutRounding="True" SnapsToDevicePixels="True">
+        UseLayoutRounding="True" SnapsToDevicePixels="True" PreviewKeyDown="MainWindow_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="76" />
@@ -85,7 +85,9 @@
                     </Border>
                 </Grid>
             </Border>
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <TabControl x:Name="WorkspaceTabs" Grid.Column="1" Background="{StaticResource Brush.Canvas}" BorderThickness="0">
+                <TabItem Header="داشبورد">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="34,30,34,36">
                     <Grid Margin="0,0,0,24">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -151,7 +153,9 @@
                     </Grid>
                     <TextBlock Text="MoadianDesk  •  محیط مدیریت آفلاین اطلاعات مالیاتی  •  توسعه‌دهنده: Hamed.HN" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,25,0,0" />
                 </StackPanel>
-            </ScrollViewer>
+                  </ScrollViewer>
+                </TabItem>
+            </TabControl>
         </Grid>
     </Grid>
 </Window>
