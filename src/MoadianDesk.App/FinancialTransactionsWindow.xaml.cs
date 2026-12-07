@@ -28,9 +28,19 @@ public partial class FinancialTransactionsWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         _ready = true;
-        await LoadPeopleAsync();
-        await LoadInvoicesAsync();
-        await LoadRecentTransactionsAsync();
+        try
+        {
+            await LoadPeopleAsync();
+            await LoadInvoicesAsync();
+            await LoadRecentTransactionsAsync();
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "بارگذاری اطلاعات با خطا مواجه شد.";
+            MessageBox.Show(this,
+                $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
+                "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async void DirectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -119,9 +129,14 @@ public partial class FinancialTransactionsWindow : Window
             .Include(transaction => transaction.Person)
             .Include(transaction => transaction.Allocations)
             .OrderByDescending(transaction => transaction.TransactionDate)
+            .ToListAsync();
+        // SQLite cannot translate DateTimeOffset ordering. Apply the UTC timestamp
+        // tie-breaker after materializing the records, then keep the newest 50.
+        transactions = transactions
+            .OrderByDescending(transaction => transaction.TransactionDate)
             .ThenByDescending(transaction => transaction.CreatedAtUtc)
             .Take(50)
-            .ToListAsync();
+            .ToList();
         RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
         {
             DateLabel = FormatJalali(transaction.TransactionDate),
