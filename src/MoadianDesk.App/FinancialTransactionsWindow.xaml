@@ -84,7 +84,6 @@
                           FlowDirection="RightToLeft" RowHeight="32" FontSize="11">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="تاریخ شمسی" Binding="{Binding DateLabel}" Width="120"/>
-                        <DataGridTextColumn Header="نوع" Binding="{Binding DirectionLabel}" Width="115"/>
                         <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
                         <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="150"/>
                         <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
