@@ -97,6 +97,41 @@ public sealed class FinancialTransactionServiceTests
                 FinancialTransactionMethod.Check, 100, new DateOnly(2026, 10, 10), null, [])));
     }
 
+
+    [Fact]
+    public async Task CreateCheck_StoresRequiredDetailsWithoutCreatingFinancialTransaction()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "123456", 250, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1),
+            "123456789012", "بانک نمونه", "شعبه مرکزی", "شرکت نمونه");
+
+        Assert.Equal(CheckDirection.Issued, check.Direction);
+        Assert.Equal(CheckStatus.Pending, check.Status);
+        Assert.Equal(0, await database.Context.FinancialTransactions.CountAsync());
+        Assert.Equal(1, await database.Context.CheckInstruments.CountAsync());
+    }
+
+    [Fact]
+    public async Task ClearCheck_CreatesFinancialTransaction_AndBounceKeepsAuditTrail()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Receipt,
+            "987654", 300, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10));
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 10, 10));
+        Assert.Equal(1, await database.Context.FinancialTransactions.CountAsync());
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 12));
+        Assert.Equal(CheckStatus.Bounced, (await database.Context.CheckInstruments.SingleAsync()).Status);
+        Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.Reversed);
+    }
+
     private sealed class TestDatabase : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
