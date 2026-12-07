@@ -103,14 +103,13 @@ public partial class ImportWindow : WorkspacePage
             var batch = await service.ConfirmAsync(_preview);
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
             MessageBox.Show(Window.GetWindow(this), "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            RequestClose();
         }
         catch (Exception exception)
         {
             ConfirmButton.IsEnabled = true;
             PreviewButton.IsEnabled = true;
             StatusText.Text = "ثبت اطلاعات انجام نشد؛ هیچ تغییر ناقصی تأیید نشده است.";
-            MessageBox.Show(this, exception.Message, "خطا در ثبت اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "خطا در ثبت اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
