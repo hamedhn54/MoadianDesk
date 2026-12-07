@@ -186,10 +186,15 @@ public partial class FinancialTransactionsWindow : Window
     {
         await using var db = MoadianDatabase.CreateContext();
         await MoadianDatabase.InitializeAsync(db);
+        var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+            .Where(check => check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue)
+            .Select(check => check.FinancialTransactionId!.Value)
+            .ToListAsync();
         var transactions = await db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person)
             .Include(transaction => transaction.Allocations)
-            .Where(transaction => transaction.Direction == _fixedDirection)
+            .Where(transaction => transaction.Direction == _fixedDirection &&
+                !reversedCheckTransactionIds.Contains(transaction.Id))
             .OrderByDescending(transaction => transaction.TransactionDate)
             .ToListAsync();
         // SQLite cannot translate DateTimeOffset ordering. Apply the UTC timestamp
