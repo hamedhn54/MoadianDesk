@@ -208,8 +208,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             var existing = transaction.Allocations.SingleOrDefault(x => x.InvoiceId == invoice.Id);
             if (existing is not null)
             {
-                invoice.InternalBalanceRial += existing.AmountRial;
-                await _db.SaveChangesAsync(cancellationToken);
+                // Keep the already-consumed invoice balance intact; only apply the new delta.
                 existing.AmountRial += item.AmountRial;
             }
             else
