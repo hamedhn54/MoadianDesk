@@ -142,7 +142,9 @@ public partial class FinancialTransactionsWindow : Window
             ? CheckDirection.Issued : CheckDirection.Received;
         var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
             .Where(x => x.Direction == checkDirection)
-            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+            .ToListAsync();
+        // SQLite cannot translate DateTimeOffset ordering; sort after materializing.
+        checks = checks.OrderByDescending(x => x.CreatedAtUtc).ToList();
         ChecksGrid.ItemsSource = checks.Select(x => new CheckRow
         {
             Id = x.Id, CheckNumber = x.CheckNumber, PersonName = x.Person.DisplayName,
