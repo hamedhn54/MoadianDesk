@@ -8,7 +8,7 @@ using MoadianDesk.Services.Import;
 
 namespace MoadianDesk.App;
 
-public partial class ImportWindow : Window
+public partial class ImportWindow : WorkspacePage
 {
     private readonly ImportDirection _direction;
     private string? _selectedFilePath;
@@ -38,7 +38,7 @@ public partial class ImportWindow : Window
             Multiselect = false
         };
 
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         _selectedFilePath = dialog.FileName;
         FileNameText.Text = System.IO.Path.GetFileName(_selectedFilePath);
         PreviewButton.IsEnabled = FiscalYearCombo.SelectedIndex >= 0 && QuarterCombo.SelectedIndex >= 0;
@@ -71,7 +71,7 @@ public partial class ImportWindow : Window
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "خطا در بررسی فایل", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "خطا در بررسی فایل", MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "بررسی فایل با خطا متوقف شد.";
         }
         finally
@@ -103,7 +103,7 @@ public partial class ImportWindow : Window
             var batch = await service.ConfirmAsync(_preview);
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
             MessageBox.Show(this, "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            Close();
+            RequestClose();
         }
         catch (Exception exception)
         {
