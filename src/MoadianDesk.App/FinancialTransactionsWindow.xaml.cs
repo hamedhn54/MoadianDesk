@@ -70,11 +70,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .OrderBy(person => person.DisplayName)
             .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
             .ToListAsync();
-        try
-        {
-            PersonCombo.ItemsSource = people;
-            PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
-        }
+        PersonCombo.ItemsSource = people;
+        PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
         if (people.Count == 0)
             StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
                 ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
