@@ -66,7 +66,7 @@ public static class DateTextBoxBehavior
         var current = NormalizeDigits(box.Text);
         var start = CountDigits(box.Text, box.SelectionStart);
         var selected = CountDigits(box.Text.Substring(box.SelectionStart,
-            Math.Max(0, box.SelectionLength)));
+            Math.Max(0, box.SelectionLength)), Math.Max(0, box.SelectionLength));
         if (box.SelectionLength == 0)
         {
             if (e.Key == Key.Back && start > 0) start--;
