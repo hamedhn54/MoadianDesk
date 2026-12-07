@@ -209,6 +209,50 @@ public sealed class ExcelImportServiceTests
     }
 
     [Fact]
+    public async Task Preview_RejectsPurchaseWorkbookWhenSalesImportWasSelected()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var file = SyntheticWorkbook.CreatePurchase(
+            SyntheticRow.Credit("TAXWRONGDIRECTION001", "فروشنده آزمایشی", "12345678901"));
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales, 1405, 3);
+
+        Assert.True(preview.RequiresDecision);
+        Assert.Equal(0, preview.TotalRowsReviewed);
+        Assert.Contains(preview.Warnings, warning => warning.Contains("خرید") && warning.Contains("فروش"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConfirmAsync(preview));
+        Assert.Empty(await database.Context.Invoices.ToListAsync());
+        Assert.Empty(await database.Context.Persons.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Preview_ValidatesFiscalPeriodForCashRowsBeforeIgnoringThem()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var cashRow = SyntheticRow.Cash("TAXCASHWRONGPERIOD001", "خریدار نقدی", "12345678902")
+            with { IssueDate = "1405/10/02 00:00:00" };
+        var file = SyntheticWorkbook.Create(cashRow);
+
+        var service = new ExcelImportService(database.Context);
+        var preview = await service.PreviewAsync(file, ImportDirection.Sales, 1405, 3);
+
+        Assert.True(preview.RequiresDecision);
+        Assert.Equal(1, preview.InvalidRows);
+        Assert.Contains(preview.Rows, row =>
+            row.ExcelRowNumber == 2 &&
+            row.TaxInvoiceNumber == "TAXCASHWRONGPERIOD001" &&
+            row.Message.Contains("1405") &&
+            row.Message.Contains("4"));
+        Assert.Contains(preview.Warnings, warning =>
+            warning.Contains("ردیف 2") &&
+            warning.Contains("TAXCASHWRONGPERIOD001") &&
+            warning.Contains("1405/10/02"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConfirmAsync(preview));
+        Assert.Empty(await database.Context.Invoices.ToListAsync());
+    }
+
+    [Fact]
     public void Formatting_UsesJalaliCalendarAndAddsExactlyTenPercentVat()
     {
         Assert.Equal("۱۴۰۵/۰۷/۱۴", PersianDateFormatter.Format(new DateOnly(2026, 10, 6)));
@@ -269,37 +313,47 @@ public sealed class ExcelImportServiceTests
 
     private static class SyntheticWorkbook
     {
-        private static readonly string[] Headers =
-        [
-            "شماره مالیاتی صورت‌حساب",
-            "روش تسویه",
-            "نام خریدار",
-            "مجموع صورت‌حساب",
-            "مانده تسویه صورت‌حساب",
-            "وضعیت صورت‌حساب",
-            "تاریخ صدور صورت‌حساب",
-            "موضوع صورتحساب",
-            "شماره مالیاتی صورت‌حساب مرجع",
-            "شناسه هویتی خریدار",
-            "شناسه ملی خریدار"
-        ];
+        public static string Create(params SyntheticRow[] rows) =>
+            CreateForDirection(ImportDirection.Sales, rows);
 
-        public static string Create(params SyntheticRow[] rows)
+        public static string CreatePurchase(params SyntheticRow[] rows) =>
+            CreateForDirection(ImportDirection.Purchase, rows);
+
+        private static string CreateForDirection(ImportDirection direction, params SyntheticRow[] rows)
         {
+            var party = direction == ImportDirection.Purchase ? "فروشنده" : "خریدار";
+            var role = direction == ImportDirection.Purchase ? "خریدار" : "فروشنده";
+            var headers = new[]
+            {
+                "شماره مالیاتی صورت‌حساب",
+                "روش تسویه",
+                $"نقش مودی (نقش {role})",
+                $"نام {party}",
+                $"نوع شخص {party}",
+                "مجموع صورت‌حساب",
+                "مانده تسویه صورت‌حساب",
+                "وضعیت صورت‌حساب",
+                "تاریخ صدور صورت‌حساب",
+                "موضوع صورتحساب",
+                "شماره مالیاتی صورت‌حساب مرجع",
+                $"شناسه هویتی {party}",
+                $"شناسه ملی {party}"
+            };
+
             var path = Path.Combine(Path.GetTempPath(), $"moadian-test-{Guid.NewGuid():N}.xlsx");
             using var workbook = new XLWorkbook();
             var sheet = workbook.AddWorksheet("invoice");
-            for (var column = 0; column < Headers.Length; column++)
-                sheet.Cell(1, column + 1).Value = Headers[column];
+            for (var column = 0; column < headers.Length; column++)
+                sheet.Cell(1, column + 1).Value = headers[column];
 
             for (var index = 0; index < rows.Length; index++)
             {
                 var row = rows[index];
                 var values = new[]
                 {
-                    row.TaxNumber, row.Settlement, row.PersonName, row.Total, row.Balance,
-                    row.Status, "1405/07/14 01:00:00", "اصلی", string.Empty, row.Identifier,
-                    row.SecondaryIdentifier
+                    row.TaxNumber, row.Settlement, "عادی", row.PersonName, "حقیقی",
+                    row.Total, row.Balance, row.Status, row.IssueDate, "اصلی", string.Empty,
+                    row.Identifier, row.SecondaryIdentifier
                 };
                 for (var column = 0; column < values.Length; column++)
                     sheet.Cell(index + 2, column + 1).Value = values[column];
@@ -315,6 +369,7 @@ public sealed class ExcelImportServiceTests
         string Balance, string Status, string Identifier)
     {
         public string SecondaryIdentifier { get; init; } = string.Empty;
+        public string IssueDate { get; init; } = "1405/07/14 01:00:00";
         public static SyntheticRow Credit(string tax, string name, string identifier,
             string total = "1,250,000", string balance = "1,000,000",
             string secondaryIdentifier = "", string status = "تأیید شده") =>

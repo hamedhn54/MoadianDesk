@@ -54,7 +54,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
             .ToDictionary(cell => cell.Address.ColumnNumber, cell => cell.GetFormattedString().Trim());
         if (headers.Count == 0) throw new InvalidDataException("ردیف عنوان ستون‌ها خالی است.");
 
-        var columns = ResolveColumns(headers, direction);
         var result = new ImportPreviewResult
         {
             Direction = direction,
@@ -65,6 +64,24 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
         if (selectedJalaliYear.HasValue) result.JalaliYear = selectedJalaliYear.Value;
         if (selectedFiscalQuarter.HasValue) result.FiscalQuarter = selectedFiscalQuarter.Value;
+
+        var detectedDirection = DetectFileDirection(headers);
+        if (detectedDirection is null)
+        {
+            result.RequiresDecision = true;
+            result.Warnings.Add("نوع فایل از روی ساختار ستون نقش مؤدی و مشخصات طرف معامله به‌صورت قطعی قابل تشخیص نیست؛ فایل رد شد و هیچ اطلاعاتی ثبت یا به‌روزرسانی نمی‌شود.");
+            return result;
+        }
+        if (detectedDirection.Value != direction)
+        {
+            result.RequiresDecision = true;
+            var detectedLabel = detectedDirection.Value == ImportDirection.Purchase ? "خرید" : "فروش";
+            var requestedLabel = direction == ImportDirection.Purchase ? "خرید" : "فروش";
+            result.Warnings.Add($"این فایل ساختار {detectedLabel} دارد، اما صفحه ورود {requestedLabel} انتخاب شده است؛ فایل رد شد و هیچ اطلاعاتی ثبت یا به‌روزرسانی نمی‌شود.");
+            return result;
+        }
+
+        var columns = ResolveColumns(headers, direction);
         AddMissingColumnWarnings(columns, result);
         if (columns.TaxNumber is null || columns.SettlementMethod is null ||
             columns.PersonName is null || columns.TotalAmount is null ||
@@ -99,6 +116,64 @@ public sealed class ExcelImportService(MoadianDbContext db)
             var raw = headers.ToDictionary(
                 pair => $"{pair.Key}:{pair.Value}",
                 pair => (string?)row.Cell(pair.Key).GetFormattedString().Trim());
+
+            var taxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
+            var personName = Read(row, columns.PersonName);
+            var status = Read(row, columns.SystemStatus);
+            var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
+            var issueDateText = Read(row, columns.IssueDate);
+            var issueDate = ExcelValueNormalizer.ParseDate(issueDateText);
+
+            if (issueDate is not DateOnly parsedIssueDate)
+            {
+                result.InvalidRows++;
+                result.RequiresDecision = true;
+                var invalidDateRow = new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    TaxInvoiceNumber = taxNumber,
+                    PersonName = personName,
+                    PersonIdentifier = identifiers.FirstOrDefault()?.Value ?? string.Empty,
+                    SettlementMethod = Read(row, columns.SettlementMethod),
+                    SystemStatus = status,
+                    IssueDate = null,
+                    Outcome = ImportRowOutcome.Invalid,
+                    Message = $"تاریخ صدور «{issueDateText}» معتبر یا قابل تشخیص نیست؛ این ردیف حتی اگر نقدی باشد باعث رد کامل فایل می‌شود.",
+                    Identifiers = identifiers,
+                    RawValues = raw
+                };
+                result.Rows.Add(invalidDateRow);
+                result.Warnings.Add($"ردیف {rowNumber}، صورتحساب {taxNumber}: تاریخ صدور «{issueDateText}» نامعتبر است؛ کل فایل برای جلوگیری از ثبت ناقص رد شد.");
+                continue;
+            }
+
+            var issuePeriod = JalaliFiscalCalendar.GetPeriod(parsedIssueDate);
+            if (result.JalaliYear == 0) result.JalaliYear = issuePeriod.Year;
+            if (result.FiscalQuarter == 0) result.FiscalQuarter = issuePeriod.Quarter;
+            if (issuePeriod.Year != result.JalaliYear || issuePeriod.Quarter != result.FiscalQuarter)
+            {
+                result.InvalidRows++;
+                result.RequiresDecision = true;
+                var periodMismatchRow = new InvoiceImportPreviewRow
+                {
+                    ExcelRowNumber = rowNumber,
+                    TaxInvoiceNumber = taxNumber,
+                    PersonName = personName,
+                    PersonIdentifier = identifiers.FirstOrDefault()?.Value ?? string.Empty,
+                    SettlementMethod = Read(row, columns.SettlementMethod),
+                    SystemStatus = status,
+                    IssueDate = parsedIssueDate,
+                    FiscalYearJalaliYear = issuePeriod.Year,
+                    FiscalQuarter = issuePeriod.Quarter,
+                    Outcome = ImportRowOutcome.Invalid,
+                    Message = $"تاریخ صدور {issueDateText} متعلق به سال {issuePeriod.Year}، فصل {issuePeriod.Quarter} است؛ دوره انتخابی سال {result.JalaliYear}، فصل {result.FiscalQuarter} است. کل فایل رد می‌شود.",
+                    Identifiers = identifiers,
+                    RawValues = raw
+                };
+                result.Rows.Add(periodMismatchRow);
+                result.Warnings.Add($"ردیف {rowNumber}، صورتحساب {taxNumber}، تاریخ {issueDateText}: متعلق به سال {issuePeriod.Year} فصل {issuePeriod.Quarter} است، نه سال {result.JalaliYear} فصل {result.FiscalQuarter} انتخاب‌شده؛ هیچ ردیفی ثبت یا به‌روزرسانی نمی‌شود.");
+                continue;
+            }
 
             var settlement = Read(row, columns.SettlementMethod);
             if (string.IsNullOrWhiteSpace(settlement))
@@ -150,11 +225,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 });
                 continue;
             }
-
-            var taxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(row, columns.TaxNumber));
-            var personName = Read(row, columns.PersonName);
-            var status = Read(row, columns.SystemStatus);
-            var identifiers = ReadIdentifiers(row, columns.IdentifierColumns);
 
             // In sales exports, a credit-labelled invoice with no buyer identity/name
             // and the system status "عدم نیاز به واکنش" is treated as an individual
@@ -251,7 +321,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 SystemStatus = status,
                 TotalAmountRial = ExcelValueNormalizer.TryParseRial(totalText, out var total) ? total : 0,
                 SystemSettlementBalanceRial = string.IsNullOrWhiteSpace(balanceText) ? 0 : ParseAmount(balanceText),
-                IssueDate = ExcelValueNormalizer.ParseDate(Read(row, columns.IssueDate)),
+                IssueDate = parsedIssueDate,
+                FiscalYearJalaliYear = issuePeriod.Year,
+                FiscalQuarter = issuePeriod.Quarter,
                 SubjectType = NullIfEmpty(Read(row, columns.SubjectType)),
                 ReferencedTaxInvoiceNumber = NullIfEmpty(Read(row, columns.ReferenceTaxNumber)),
                 Identifiers = identifiers,
@@ -262,44 +334,6 @@ public sealed class ExcelImportService(MoadianDbContext db)
                 IsVoided = ContainsAny(status, "باطل شده", "باطل‌شده", "ابطال شده", "ابطالی"),
                 IsEligibleForDefinitiveBalance = IsDefinitivelyEligible(status)
             };
-
-            if (preview.IssueDate is not DateOnly issueDate)
-            {
-                preview.Outcome = ImportRowOutcome.Invalid;
-                preview.Message = "تاریخ صدور معتبر یا قابل تشخیص نیست؛ تعیین سال مالی بدون تاریخ صدور ممکن نیست.";
-                result.InvalidRows++;
-                result.RequiresDecision = true;
-                result.Warnings.Add($"ردیف {rowNumber}: تاریخ صدور معتبر نیست و برای جلوگیری از اختلاط سال‌ها وارد نمی‌شود.");
-                result.Rows.Add(preview);
-                continue;
-            }
-
-            var issuePeriod = JalaliFiscalCalendar.GetPeriod(issueDate);
-            preview.FiscalYearJalaliYear = issuePeriod.Year;
-            preview.FiscalQuarter = issuePeriod.Quarter;
-            if ((selectedJalaliYear.HasValue && issuePeriod.Year != selectedJalaliYear.Value) ||
-                (selectedFiscalQuarter.HasValue && issuePeriod.Quarter != selectedFiscalQuarter.Value))
-            {
-                preview.Outcome = ImportRowOutcome.Invalid;
-                preview.Message = $"تاریخ صدور متعلق به سال {issuePeriod.Year}، فصل {issuePeriod.Quarter} است و با دوره انتخاب‌شده فایل تطبیق ندارد.";
-                result.InvalidRows++;
-                result.RequiresDecision = true;
-                result.Warnings.Add($"ردیف {rowNumber}: سال/فصل تاریخ صدور با سال/فصل انتخابی فایل مغایرت دارد.");
-                result.Rows.Add(preview);
-                continue;
-            }
-            if (result.JalaliYear == 0) result.JalaliYear = issuePeriod.Year;
-            if (result.FiscalQuarter == 0) result.FiscalQuarter = issuePeriod.Quarter;
-            if (result.JalaliYear != issuePeriod.Year || result.FiscalQuarter != issuePeriod.Quarter)
-            {
-                preview.Outcome = ImportRowOutcome.Invalid;
-                preview.Message = "فایل شامل صورتحساب‌هایی از بیش از یک سال یا فصل است؛ هر فصل باید جداگانه وارد شود.";
-                result.InvalidRows++;
-                result.RequiresDecision = true;
-                result.Warnings.Add("فایل چند دوره مالیاتی را در بر می‌گیرد؛ برای جلوگیری از اختلاط، آن را به فایل‌های فصلی جدا تقسیم کنید.");
-                result.Rows.Add(preview);
-                continue;
-            }
 
             if (string.IsNullOrWhiteSpace(taxNumber) || string.IsNullOrWhiteSpace(personName) ||
                 !ExcelValueNormalizer.TryParseRial(totalText, out _) || !balanceIsValid ||
@@ -748,6 +782,45 @@ public sealed class ExcelImportService(MoadianDbContext db)
             !old.TryGetProperty(pair.Key, out var value) ||
             value.ToString() != Convert.ToString(pair.Value, System.Globalization.CultureInfo.InvariantCulture))
             .Select(pair => pair.Key).ToArray();
+    }
+
+    private static ImportDirection? DetectFileDirection(Dictionary<int, string> headers)
+    {
+        var normalizedHeaders = headers.Values
+            .Select(ExcelValueNormalizer.NormalizeHeader)
+            .ToArray();
+        var roleHeaders = normalizedHeaders
+            .Where(header => header.Contains("نقشمودی", StringComparison.Ordinal))
+            .ToArray();
+
+        var hasSellerRole = roleHeaders.Any(header =>
+            header.Contains("نقشفروشنده", StringComparison.Ordinal));
+        var hasBuyerRole = roleHeaders.Any(header =>
+            header.Contains("نقشخریدار", StringComparison.Ordinal));
+
+        if (hasSellerRole == hasBuyerRole)
+            return null;
+
+        var direction = hasBuyerRole ? ImportDirection.Purchase : ImportDirection.Sales;
+        var counterparty = direction == ImportDirection.Purchase ? "فروشنده" : "خریدار";
+
+        var hasCounterpartyName = normalizedHeaders.Any(header =>
+            header.Contains("نام", StringComparison.Ordinal) &&
+            header.Contains(counterparty, StringComparison.Ordinal));
+        var hasCounterpartyIdentifier = normalizedHeaders.Any(header =>
+            (header.Contains("شناسههویتی", StringComparison.Ordinal) ||
+             header.Contains("شناسهملی", StringComparison.Ordinal) ||
+             header.Contains("کدملی", StringComparison.Ordinal) ||
+             header.Contains("شمارهاقتصادی", StringComparison.Ordinal) ||
+             header.Contains("کداقتصادی", StringComparison.Ordinal)) &&
+            header.Contains(counterparty, StringComparison.Ordinal));
+        var hasCounterpartyPersonType = normalizedHeaders.Any(header =>
+            header.Contains("نوعشخص", StringComparison.Ordinal) &&
+            header.Contains(counterparty, StringComparison.Ordinal));
+
+        return hasCounterpartyName && hasCounterpartyIdentifier && hasCounterpartyPersonType
+            ? direction
+            : null;
     }
 
     private static ImportDirectionColumns ResolveColumns(Dictionary<int, string> headers, ImportDirection direction)
