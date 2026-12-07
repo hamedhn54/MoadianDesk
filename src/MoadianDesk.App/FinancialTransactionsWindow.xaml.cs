@@ -166,13 +166,18 @@ public partial class FinancialTransactionsWindow : Window
             AllocationsGrid.CommitEdit(DataGridEditingUnit.Row, true);
             if (PersonCombo.SelectedValue is not Guid personId)
                 throw new InvalidOperationException("ابتدا شخص یا شرکت را انتخاب کنید.");
-            if (!TryParseRial(AmountText.Text, out var amount) || amount <= 0)
-                throw new InvalidOperationException("مبلغ کل باید عدد صحیح و بیشتر از صفر باشد.");
-            if (!TryParseJalaliDate(DateText.Text, out var transactionDate))
-                throw new InvalidOperationException("تاریخ شمسی را به شکل ۱۴۰۵/۰۷/۱۴ وارد کنید.");
             if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
                 !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
                 throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
+            var amount = 0L;
+            var transactionDate = default(DateOnly);
+            if (method != FinancialTransactionMethod.Check)
+            {
+                if (!TryParseRial(AmountText.Text, out amount) || amount <= 0)
+                    throw new InvalidOperationException("مبلغ کل باید عدد صحیح و بیشتر از صفر باشد.");
+                if (!TryParseJalaliDate(DateText.Text, out transactionDate))
+                    throw new InvalidOperationException("تاریخ شمسی را به شکل ۱۴۰۵/۰۷/۱۴ وارد کنید.");
+            }
 
             if (method == FinancialTransactionMethod.Check)
             {
