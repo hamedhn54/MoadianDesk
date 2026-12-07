@@ -32,6 +32,7 @@ public partial class FinancialTransactionsWindow : Window
         PageSubtitle.Text = direction == FinancialTransactionDirection.Payment
             ? "ثبت پرداخت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های خرید باز."
             : "ثبت دریافت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های فروش باز.";
+        LetterOfCreditItem.IsEnabled = direction != FinancialTransactionDirection.Receipt;
         MethodCombo.SelectedIndex = 0;
     }
 
