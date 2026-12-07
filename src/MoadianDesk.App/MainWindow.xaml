@@ -57,14 +57,19 @@
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Row="1" Margin="22,4,18,0">
-                        <TextBlock Text="مدیریت اطلاعات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,12" />
-                        <Button Content="⇧   ورود اطلاعات خرید" Click="PurchaseImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="⇩   ورود اطلاعات فروش" Click="SalesImport_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="▤   صورتحساب‌ها" Click="Invoices_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="♙   شرکت‌ها" Click="Persons_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <TextBlock Text="مدیریت خرید" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,0,0,7" />
+                        <Button Content="⇧   ورود اطلاعات خرید" Click="PurchaseImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="▤   صورتحساب‌های خرید" Click="PurchaseInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="♙   تأمین‌کنندگان" Click="Suppliers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Border Height="1" Background="#2A3A56" Margin="8,8" />
+                        <TextBlock Text="مدیریت فروش" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,7,0,7" />
+                        <Button Content="⇩   ورود اطلاعات فروش" Click="SalesImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="▤   صورتحساب‌های فروش" Click="SalesInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="♙   مشتریان" Click="Customers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,12" />
                         <TextBlock Text="عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
-                        <Button Content="⇄   پرداخت‌ها و دریافت‌ها" Click="FinancialTransactions_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="↗   پرداخت‌ها" Click="Payments_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="↙   دریافت‌ها" Click="Receipts_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <TextBlock Text="▣   مدیریت چک‌ها" Style="{StaticResource NavLabel}" Margin="13,11" />
                         <Border Height="1" Background="#2A3A56" Margin="8,12" />
                         <TextBlock Text="گزارش و پیکربندی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />

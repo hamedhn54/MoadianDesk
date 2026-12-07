@@ -16,7 +16,11 @@ namespace MoadianDesk.App;
 public enum DataBrowserMode
 {
     Persons,
-    Invoices
+    Invoices,
+    Suppliers,
+    Customers,
+    PurchaseInvoices,
+    SalesInvoices
 }
 
 public partial class DataBrowserWindow : Window
@@ -24,6 +28,21 @@ public partial class DataBrowserWindow : Window
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
     private ICollectionView? _view;
+
+    private bool IsPersonMode => _mode is DataBrowserMode.Persons or DataBrowserMode.Suppliers or DataBrowserMode.Customers;
+    private bool IsInvoiceMode => !IsPersonMode;
+    private InvoiceDirection? FixedInvoiceDirection => _mode switch
+    {
+        DataBrowserMode.PurchaseInvoices => InvoiceDirection.Purchase,
+        DataBrowserMode.SalesInvoices => InvoiceDirection.Sales,
+        _ => null
+    };
+    private PersonRoleType? FixedPersonRole => _mode switch
+    {
+        DataBrowserMode.Suppliers => PersonRoleType.Supplier,
+        DataBrowserMode.Customers => PersonRoleType.Customer,
+        _ => null
+    };
 
     public DataBrowserWindow(DataBrowserMode mode)
     {
@@ -42,12 +61,23 @@ public partial class DataBrowserWindow : Window
     private void ConfigurePage()
     {
         RecordsGrid.Columns.Clear();
-        InvoiceFilters.Visibility = _mode == DataBrowserMode.Invoices ? Visibility.Visible : Visibility.Collapsed;
-        CompanyFilters.Visibility = _mode == DataBrowserMode.Persons ? Visibility.Visible : Visibility.Collapsed;
-        if (_mode == DataBrowserMode.Persons)
+        InvoiceFilters.Visibility = IsInvoiceMode ? Visibility.Visible : Visibility.Collapsed;
+        CompanyFilters.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
+        DirectionFilter.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        CompanyRoleFilter.Visibility = FixedPersonRole.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        if (IsPersonMode)
         {
-            Title = PageTitle.Text = "شرکت‌ها | MoadianDesk";
-            PageSubtitle.Text = "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
+            Title = PageTitle.Text = _mode switch
+            {
+                DataBrowserMode.Suppliers => "تأمین‌کنندگان | MoadianDesk",
+                DataBrowserMode.Customers => "مشتریان | MoadianDesk",
+                _ => "اشخاص | MoadianDesk"
+            };
+            PageSubtitle.Text = FixedPersonRole == PersonRoleType.Supplier
+                ? "فهرست تأمین‌کنندگان و مانده صورتحساب‌های خرید"
+                : FixedPersonRole == PersonRoleType.Customer
+                    ? "فهرست مشتریان و مانده صورتحساب‌های فروش"
+                    : "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
             AddTextColumn("نام شرکت", "DisplayName", 210);
             AddTextColumn("نقش", "RolesLabel", 135);
             AddTextColumn("شناسه ملی/کد اقتصادی", "PrimaryIdentifier", 175);
@@ -59,7 +89,11 @@ public partial class DataBrowserWindow : Window
         }
         else
         {
-            Title = PageTitle.Text = "فهرست صورتحساب‌ها | MoadianDesk";
+            Title = PageTitle.Text = FixedInvoiceDirection == InvoiceDirection.Purchase
+                ? "صورتحساب‌های خرید | MoadianDesk"
+                : FixedInvoiceDirection == InvoiceDirection.Sales
+                    ? "صورتحساب‌های فروش | MoadianDesk"
+                    : "فهرست صورتحساب‌ها | MoadianDesk";
             PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت واقعی ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
@@ -108,7 +142,7 @@ public partial class DataBrowserWindow : Window
             await MoadianDatabase.InitializeAsync(db);
             PopulateFiscalYearFilters();
 
-            if (_mode == DataBrowserMode.Persons)
+            if (IsPersonMode)
             {
                 var people = await db.Persons.AsNoTracking()
                     .Include(x => x.Identifiers)
@@ -119,6 +153,8 @@ public partial class DataBrowserWindow : Window
 
                 foreach (var person in people)
                 {
+                    if (FixedPersonRole == PersonRoleType.Supplier && !person.Roles.Any(role => role.Role == PersonRoleType.Supplier)) continue;
+                    if (FixedPersonRole == PersonRoleType.Customer && !person.Roles.Any(role => role.Role == PersonRoleType.Customer)) continue;
                     _records.Add(new PersonListRow
                     {
                         DisplayName = person.DisplayName,
@@ -143,9 +179,13 @@ public partial class DataBrowserWindow : Window
             }
             else
             {
-                var invoices = await db.Invoices.AsNoTracking()
+                var invoiceQuery = db.Invoices.AsNoTracking()
                     .Include(x => x.Person)
                     .Include(x => x.ImportBatch)
+                    .AsQueryable();
+                if (FixedInvoiceDirection.HasValue)
+                    invoiceQuery = invoiceQuery.Where(invoice => invoice.Direction == FixedInvoiceDirection.Value);
+                var invoices = await invoiceQuery
                     .OrderByDescending(x => x.IssueDate)
                     .ThenBy(x => x.TaxInvoiceNumber)
                     .ToListAsync();
@@ -194,7 +234,7 @@ public partial class DataBrowserWindow : Window
             CountText.Text = _records.Count.ToString("N0");
             _view?.Refresh();
             DetailsText.Text = _records.Count == 0
-                ? (_mode == DataBrowserMode.Persons
+                ? (IsPersonMode
                     ? "هنوز شخصی در پایگاه داده ثبت نشده است. پس از ورود اکسل نسیه معتبر، اشخاص شناسایی‌شده در این بخش نمایش داده می‌شوند."
                     : "هنوز صورتحساب نسیه‌ای در پایگاه داده ثبت نشده است. صورتحساب‌های نقدی و ردیف‌های نادیده‌گرفته‌شده در این فهرست نمایش داده نمی‌شوند.")
                 : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
@@ -227,6 +267,8 @@ public partial class DataBrowserWindow : Window
 
         if (item is PersonListRow company)
         {
+            if (FixedPersonRole == PersonRoleType.Supplier && !company.IsSupplier) return false;
+            if (FixedPersonRole == PersonRoleType.Customer && !company.IsCustomer) return false;
             var companyRole = (CompanyRoleFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             if (companyRole == "Customer" && !company.IsCustomer) return false;
             if (companyRole == "Supplier" && !company.IsSupplier) return false;
@@ -238,6 +280,8 @@ public partial class DataBrowserWindow : Window
         }
 
         if (item is not InvoiceListRow row) return true;
+        if (FixedInvoiceDirection == InvoiceDirection.Purchase && row.DirectionLabel != "خرید") return false;
+        if (FixedInvoiceDirection == InvoiceDirection.Sales && row.DirectionLabel != "فروش") return false;
         var direction = (DirectionFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
         if (direction == "Purchase" && row.DirectionLabel != "خرید") return false;
         if (direction == "Sales" && row.DirectionLabel != "فروش") return false;
@@ -275,7 +319,7 @@ public partial class DataBrowserWindow : Window
 
     private void RefreshCompanyBalances()
     {
-        if (_mode != DataBrowserMode.Persons) return;
+        if (!IsPersonMode) return;
         var selected = (CompanyBalanceYearFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         int? year = int.TryParse(selected, out var parsed) ? parsed : null;
         foreach (var company in _records.OfType<PersonListRow>())
@@ -314,7 +358,7 @@ public partial class DataBrowserWindow : Window
 
     private void RecordsGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_mode != DataBrowserMode.Invoices || RecordsGrid.SelectedItem is not InvoiceListRow invoice) return;
+        if (!IsInvoiceMode || RecordsGrid.SelectedItem is not InvoiceListRow invoice) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
         if (cell?.Column.DisplayIndex != 0) return;
         Clipboard.SetText(invoice.TaxInvoiceNumber);
