@@ -23,6 +23,8 @@ public partial class FinancialTransactionsWindow : Window
         InitializeComponent();
         AllocationsGrid.ItemsSource = _allocations;
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         Title = direction == FinancialTransactionDirection.Payment
             ? "پرداخت‌ها | MoadianDesk"
             : "دریافت‌ها | MoadianDesk";
@@ -52,6 +54,14 @@ public partial class FinancialTransactionsWindow : Window
                 $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
                 "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void MethodCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CheckFieldsPanel is null) return;
+        var isCheck = MethodCombo.SelectedItem is ComboBoxItem item && item.Tag?.ToString() == "Check";
+        CheckFieldsPanel.Visibility = isCheck ? Visibility.Visible : Visibility.Collapsed;
+        AmountText.IsEnabled = !isCheck;
     }
 
     private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -164,6 +174,31 @@ public partial class FinancialTransactionsWindow : Window
                 !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
                 throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
 
+            if (method == FinancialTransactionMethod.Check)
+            {
+                if (string.IsNullOrWhiteSpace(CheckNumberText.Text))
+                    throw new InvalidOperationException("شماره چک الزامی است.");
+                if (!TryParseJalaliDate(CheckIssueDateText.Text, out var issueDate))
+                    throw new InvalidOperationException("تاریخ صدور چک الزامی و باید معتبر باشد.");
+                if (!TryParseJalaliDate(CheckDueDateText.Text, out var dueDate))
+                    throw new InvalidOperationException("تاریخ سررسید چک الزامی و باید معتبر باشد.");
+                if (!TryParseRial(CheckAmountText.Text, out var checkAmount) || checkAmount <= 0)
+                    throw new InvalidOperationException("مبلغ چک الزامی و باید بیشتر از صفر باشد.");
+                await using var checkDb = MoadianDatabase.CreateContext();
+                var checkService = new FinancialTransactionService(checkDb);
+                await checkService.CreateCheckAsync(personId, SelectedDirection, CheckNumberText.Text,
+                    checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
+                    BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
+                MessageBox.Show(this, "چک ثبت شد. تا زمان ثبت وصول، اثر مالی ندارد.",
+                    "ثبت چک", MessageBoxButton.OK, MessageBoxImage.Information);
+                CheckNumberText.Clear();
+                CheckAmountText.Text = "0";
+                SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
+                DescriptionText.Clear();
+                StatusText.Text = "چک با وضعیت ثبت‌شده ذخیره شد؛ پس از وصول در عملیات مالی اثر خواهد داشت.";
+                return;
+            }
+
             var allocationInputs = new List<FinancialAllocationInput>();
             foreach (var row in _allocations)
             {
@@ -245,6 +280,7 @@ public partial class FinancialTransactionsWindow : Window
     private static string MethodLabel(FinancialTransactionMethod method) => method switch
     {
         FinancialTransactionMethod.BankTransfer => "حواله / انتقال بانکی",
+        FinancialTransactionMethod.Check => "چک",
         FinancialTransactionMethod.Setoff => "تهاتر",
         FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
         FinancialTransactionMethod.Check => "چک",
