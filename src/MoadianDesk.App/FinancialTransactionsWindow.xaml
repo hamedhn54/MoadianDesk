@@ -33,7 +33,7 @@
                     </StackPanel>
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="تاریخ عملیات (شمسی)" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-                        <TextBox x:Name="DateText" Height="36" Padding="9,7"/>
+                        <TextBox x:Name="DateText" Height="36" Padding="9,7" local:DateTextBoxBehavior.IsEnabled="True"/>
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="روش" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
@@ -50,8 +50,8 @@
                         <TextBlock Text="مشخصات چک" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,0,0,10"/>
                         <UniformGrid Columns="4">
                             <StackPanel Margin="0,0,8,8"><TextBlock Text="شماره چک *" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckNumberText" Height="34" Padding="8,6"/></StackPanel>
-                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ صدور * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckIssueDateText" Height="34" Padding="8,6"/></StackPanel>
-                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ سررسید * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckDueDateText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ صدور * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckIssueDateText" Height="34" Padding="8,6" local:DateTextBoxBehavior.IsEnabled="True"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ سررسید * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckDueDateText" Height="34" Padding="8,6" local:DateTextBoxBehavior.IsEnabled="True"/></StackPanel>
                             <StackPanel Margin="0,0,8,8"><TextBlock Text="مبلغ چک * (ریال)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckAmountText" Height="34" Padding="8,6" Text="0" local:AmountTextBoxBehavior.IsEnabled="True"/></StackPanel>
                         </UniformGrid>
                         <UniformGrid Columns="4">
@@ -70,19 +70,14 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14">
-            <TextBlock Text="این فرم فقط برای ثبت پرداخت یا دریافت است. تخصیص عملیات به صورتحساب از بخش مستقل «تخصیص به صورتحساب» انجام می‌شود."
-                       Foreground="{StaticResource Brush.Muted}" TextWrapping="Wrap" Margin="4"/>
-        </Border>
-
-        <Grid Grid.Row="3" Margin="0,0,0,14">
+        <Grid Grid.Row="2" Margin="0,0,0,14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusText" Text="شخص و صورتحساب‌های باز را انتخاب و مبلغ تخصیص را وارد کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
             <Button Grid.Column="1" Content="ثبت عملیات" Click="Save_Click" IsDefault="False" IsCancel="False" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
             <Button Grid.Column="2" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
 
-        <Border Grid.Row="4" Style="{StaticResource Card}" Padding="12" MaxHeight="300">
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12" MaxHeight="300">
             <TabControl>
                 <TabItem Header="سوابق پرداخت و دریافت">
                     <DockPanel Margin="4">
@@ -104,7 +99,7 @@
                     <DockPanel Margin="4">
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                             <TextBlock Text="تاریخ اقدام (شمسی)" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox x:Name="CheckActionDateText" Width="120" Height="30" Padding="6,4" Margin="0,0,12,0"/>
+                            <TextBox x:Name="CheckActionDateText" Width="120" Height="30" Padding="6,4" Margin="0,0,12,0" local:DateTextBoxBehavior.IsEnabled="True"/>
                             <Button Content="ثبت وصول" Tag="Cleared" Click="CheckStatus_Click" Padding="12,5" Margin="0,0,6,0"/>
                             <Button Content="ثبت برگشت" Tag="Bounced" Click="CheckStatus_Click" Padding="12,5" Margin="0,0,6,0"/>
                             <Button Content="ابطال چک" Tag="Cancelled" Click="CheckStatus_Click" Padding="12,5"/>
