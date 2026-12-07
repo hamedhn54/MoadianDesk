@@ -250,7 +250,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
                     BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
                 await LoadChecksAsync();
-                MessageBox.Show(this, "اطلاعات چک با موفقیت ذخیره شد.",
+                MessageBox.Show(Window.GetWindow(this), "اطلاعات چک با موفقیت ذخیره شد.",
                     "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
                 CheckNumberText.Clear();
                 CheckAmountText.Text = "0";
@@ -282,13 +282,13 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             DescriptionText.Clear();
             await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(this, "عملیات با موفقیت ذخیره شد.",
+            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
                 "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "ثبت عملیات ناموفق بود",
+            MessageBox.Show(Window.GetWindow(this), exception.Message, "ثبت عملیات ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
