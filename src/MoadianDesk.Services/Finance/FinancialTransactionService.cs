@@ -107,6 +107,135 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
     private static string? Clean(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
 
+    public async Task<FinancialTransaction> CreateUnallocatedAsync(
+        CreateFinancialTransactionInput input, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
+            throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
+        if (input.AmountRial <= 0)
+            throw new InvalidOperationException("مبلغ پرداخت یا دریافت باید بیشتر از صفر باشد.");
+        if (input.Method == FinancialTransactionMethod.Check)
+            throw new InvalidOperationException("چک تا زمان وصول، پرداخت یا دریافت واقعی محسوب نمی‌شود.");
+        if (input.Direction == FinancialTransactionDirection.Receipt &&
+            input.Method == FinancialTransactionMethod.LetterOfCredit)
+            throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
+        if (input.Allocations.Count != 0)
+            throw new InvalidOperationException("ثبت عملیات مالی مستقل از تخصیص است؛ تخصیص را از بخش مستقل انجام دهید.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        var transaction = new FinancialTransaction
+        {
+            PersonId = input.PersonId, Direction = input.Direction, Method = input.Method,
+            AmountRial = input.AmountRial, TransactionDate = input.TransactionDate,
+            Description = Clean(input.Description)
+        };
+        _db.FinancialTransactions.Add(transaction);
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransaction = transaction, EventType = FinancialEventType.Created,
+            AmountRial = input.AmountRial, EffectiveDate = input.TransactionDate,
+            Notes = transaction.Description
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        return transaction;
+    }
+
+    public async Task AllocateAsync(Guid financialTransactionId,
+        IReadOnlyCollection<FinancialAllocationInput> requestedAllocations,
+        CancellationToken cancellationToken = default)
+    {
+        if (requestedAllocations.Count == 0)
+            throw new InvalidOperationException("حداقل یک صورتحساب و مبلغ تخصیص را وارد کنید.");
+        if (requestedAllocations.Any(x => x.AmountRial <= 0))
+            throw new InvalidOperationException("مبلغ هر تخصیص باید بیشتر از صفر باشد.");
+        if (requestedAllocations.Select(x => x.InvoiceId).Distinct().Count() != requestedAllocations.Count)
+            throw new InvalidOperationException("هر صورتحساب را فقط یک بار در هر ثبت تخصیص وارد کنید.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var transaction = await _db.FinancialTransactions
+            .Include(x => x.Allocations)
+            .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
+            ?? throw new InvalidOperationException("عملیات مالی انتخاب‌شده پیدا نشد.");
+
+        if (transaction.Method == FinancialTransactionMethod.Check)
+        {
+            var cleared = await _db.CheckInstruments.AnyAsync(x =>
+                x.FinancialTransactionId == transaction.Id && x.Status == CheckStatus.Cleared, cancellationToken);
+            if (!cleared)
+                throw new InvalidOperationException("فقط چک وصول‌شده قابلیت تخصیص دارد.");
+        }
+        var reversedCheck = await _db.CheckInstruments.AnyAsync(x =>
+            x.FinancialTransactionId == transaction.Id &&
+            (x.Status == CheckStatus.Bounced || x.Status == CheckStatus.Cancelled), cancellationToken);
+        if (reversedCheck)
+            throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تخصیص نیست.");
+
+        var alreadyAllocated = transaction.Allocations.Sum(x => x.AmountRial);
+        var requestedTotal = requestedAllocations.Sum(x => x.AmountRial);
+        if (requestedTotal > transaction.AmountRial - alreadyAllocated)
+            throw new InvalidOperationException("مجموع تخصیص جدید از مبلغ تخصیص‌نیافته عملیات بیشتر است.");
+
+        var invoiceIds = requestedAllocations.Select(x => x.InvoiceId).ToList();
+        var invoices = await _db.Invoices.Where(x => invoiceIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        if (invoices.Count != invoiceIds.Count)
+            throw new InvalidOperationException("یک یا چند صورتحساب انتخاب‌شده پیدا نشد.");
+
+        var requiredDirection = transaction.Direction == FinancialTransactionDirection.Payment
+            ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
+
+        foreach (var item in requestedAllocations)
+        {
+            var invoice = invoices[item.InvoiceId];
+            if (invoice.PersonId != transaction.PersonId)
+                throw new InvalidOperationException("تخصیص به صورتحساب شخص دیگری مجاز نیست.");
+            if (invoice.Direction != requiredDirection)
+                throw new InvalidOperationException("جهت صورتحساب با نوع عملیات مالی همخوانی ندارد.");
+            if (!invoice.IsEligibleForDefinitiveBalance || invoice.IsRejected || invoice.IsVoided ||
+                invoice.IsAwaitingResponse || invoice.SystemSettlementBalanceRial <= 0)
+                throw new InvalidOperationException("فقط صورتحساب نسیه تأییدشده و دارای مانده قابل تخصیص است.");
+            if (item.AmountRial > invoice.InternalBalanceRial)
+                throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {invoice.TaxInvoiceNumber} از مانده باز بیشتر است.");
+        }
+
+        foreach (var item in requestedAllocations)
+        {
+            var invoice = invoices[item.InvoiceId];
+            var existing = transaction.Allocations.SingleOrDefault(x => x.InvoiceId == invoice.Id);
+            if (existing is not null)
+            {
+                invoice.InternalBalanceRial += existing.AmountRial;
+                await _db.SaveChangesAsync(cancellationToken);
+                existing.AmountRial += item.AmountRial;
+            }
+            else
+            {
+                existing = new PaymentAllocation
+                {
+                    FinancialTransactionId = transaction.Id, InvoiceId = invoice.Id, AmountRial = item.AmountRial
+                };
+                _db.PaymentAllocations.Add(existing);
+            }
+
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+            {
+                FinancialTransactionId = transaction.Id, EventType = FinancialEventType.AllocationCreated,
+                AmountRial = item.AmountRial, EffectiveDate = transaction.TransactionDate,
+                Notes = invoice.TaxInvoiceNumber
+            });
+            await _db.SaveChangesAsync(cancellationToken);
+            invoice.InternalBalanceRial -= item.AmountRial;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        await tx.CommitAsync(cancellationToken);
+    }
+
+
+
     public async Task<FinancialTransaction> CreateAsync(
         CreateFinancialTransactionInput input,
         CancellationToken cancellationToken = default)
