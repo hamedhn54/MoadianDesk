@@ -1,9 +1,8 @@
-<Window x:Class="MoadianDesk.App.FinancialTransactionsWindow"
+<UserControl x:Class="MoadianDesk.App.FinancialTransactionsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="عملیات مالی | MoadianDesk"
-        Width="1260" Height="860" MinWidth="1000" MinHeight="700"
-        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        xmlns:local="clr-namespace:MoadianDesk.App"
+ FlowDirection="RightToLeft"
         Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
         Loaded="Window_Loaded">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -30,7 +29,7 @@
                     </StackPanel>
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="مبلغ کل (ریال)" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-                        <TextBox x:Name="AmountText" Height="36" Padding="9,7" Text="0"/>
+                        <TextBox x:Name="AmountText" Height="36" Padding="9,7" Text="0" local:AmountTextBoxBehavior.IsEnabled="True"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="تاریخ عملیات (شمسی)" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
@@ -53,7 +52,7 @@
                             <StackPanel Margin="0,0,8,8"><TextBlock Text="شماره چک *" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckNumberText" Height="34" Padding="8,6"/></StackPanel>
                             <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ صدور * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckIssueDateText" Height="34" Padding="8,6"/></StackPanel>
                             <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ سررسید * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckDueDateText" Height="34" Padding="8,6"/></StackPanel>
-                            <StackPanel Margin="0,0,8,8"><TextBlock Text="مبلغ چک * (ریال)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckAmountText" Height="34" Padding="8,6" Text="0"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="مبلغ چک * (ریال)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckAmountText" Height="34" Padding="8,6" Text="0" local:AmountTextBoxBehavior.IsEnabled="True"/></StackPanel>
                         </UniformGrid>
                         <UniformGrid Columns="4">
                             <StackPanel Margin="0,0,8,0"><TextBlock Text="شناسه صیادی" Style="{StaticResource MutedText}"/><TextBox x:Name="SayadIdentifierText" Height="34" Padding="8,6"/></StackPanel>
@@ -83,7 +82,11 @@
                         <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="2*" IsReadOnly="True"/>
                         <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="120" IsReadOnly="True"/>
                         <DataGridTextColumn Header="مانده باز فعلی (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="170" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="مبلغ تخصیص (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180"/>
+                        <DataGridTextColumn Header="مبلغ تخصیص (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180">
+                        <DataGridTextColumn.EditingElementStyle>
+                            <Style TargetType="TextBox"><Setter Property="local:AmountTextBoxBehavior.IsEnabled" Value="True"/></Style>
+                        </DataGridTextColumn.EditingElementStyle>
+                    </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>
@@ -140,4 +143,4 @@
         </Border>
       </Grid>
     </ScrollViewer>
-</Window>
+</UserControl>
