@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,7 +11,6 @@ namespace MoadianDesk.App;
 
 public partial class FinancialTransactionsWindow : WorkspacePage
 {
-    private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
     private readonly FinancialTransactionDirection _fixedDirection;
     private bool _ready;
     private bool _loadingPeople;
@@ -90,41 +88,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
                 : "هنوز خریداری ثبت نشده است؛ ابتدا فایل فروش نسیه را وارد کنید.";
     }
-
-    private async Task LoadInvoicesAsync()
-    {
-        _allocations.Clear();
-        if (PersonCombo.SelectedValue is not Guid personId) return;
-        await using var db = MoadianDatabase.CreateContext();
-        await MoadianDatabase.InitializeAsync(db);
-        var invoiceDirection = SelectedDirection == FinancialTransactionDirection.Payment
-            ? InvoiceDirection.Purchase
-            : InvoiceDirection.Sales;
-        var invoices = await db.Invoices.AsNoTracking()
-            .Where(invoice => invoice.PersonId == personId &&
-                invoice.Direction == invoiceDirection &&
-                invoice.InternalBalanceRial > 0 &&
-                invoice.SystemSettlementBalanceRial > 0 &&
-                invoice.IsEligibleForDefinitiveBalance &&
-                !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse)
-            .OrderBy(invoice => invoice.IssueDate)
-            .ToListAsync();
-        foreach (var invoice in invoices)
-        {
-            _allocations.Add(new InvoiceAllocationRow
-            {
-                InvoiceId = invoice.Id,
-                TaxInvoiceNumber = invoice.TaxInvoiceNumber,
-                IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
-                RemainingBalanceRial = invoice.InternalBalanceRial,
-                RemainingBalanceLabel = invoice.InternalBalanceRial.ToString("N0")
-            });
-        }
-        StatusText.Text = invoices.Count == 0
-            ? "برای این شخص صورتحساب تأییدشده با مانده باز پیدا نشد."
-            : $"{invoices.Count:N0} صورتحساب باز برای تخصیص در دسترس است.";
-    }
-
 
     private async Task LoadChecksAsync()
     {
@@ -334,16 +297,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         public Guid Id { get; init; }
         public string DisplayName { get; init; } = string.Empty;
-    }
-
-    private sealed class InvoiceAllocationRow
-    {
-        public Guid InvoiceId { get; init; }
-        public string TaxInvoiceNumber { get; init; } = string.Empty;
-        public string IssueDateLabel { get; init; } = string.Empty;
-        public long RemainingBalanceRial { get; init; }
-        public string RemainingBalanceLabel { get; init; } = string.Empty;
-        public string AllocationAmountText { get; set; } = "0";
     }
 
     private sealed class CheckRow
