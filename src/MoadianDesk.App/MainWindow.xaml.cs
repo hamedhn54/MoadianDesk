@@ -24,4 +24,7 @@ public partial class MainWindow : Window
 
     private void FinancialTransactions_Click(object sender, RoutedEventArgs e) =>
         new FinancialTransactionsWindow { Owner = this }.ShowDialog();
+
+    private void OperationalReset_Click(object sender, RoutedEventArgs e) =>
+        new OperationalResetWindow { Owner = this }.ShowDialog();
 }
