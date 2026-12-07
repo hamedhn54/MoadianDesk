@@ -1,6 +1,7 @@
-<UserControl x:Class="MoadianDesk.App.ImportWindow"
+<local:WorkspacePage x:Class="MoadianDesk.App.ImportWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MoadianDesk.App"
  FlowDirection="RightToLeft"
         Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13">
     <Grid Margin="28">
@@ -108,4 +109,4 @@
                     BorderThickness="0" FontWeight="SemiBold" IsEnabled="False" Cursor="Hand"/>
         </Grid>
     </Grid>
-</UserControl>
+</local:WorkspacePage>
