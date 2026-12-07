@@ -239,6 +239,31 @@ public static class MoadianDatabase
         }
     }
 
+        if (current < 4)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                if (!await HasColumnAsync(db, "CheckInstruments", "SayadIdentifier", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CheckInstruments" ADD COLUMN "SayadIdentifier" TEXT NULL;""", cancellationToken);
+                if (!await HasColumnAsync(db, "CheckInstruments", "BranchName", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CheckInstruments" ADD COLUMN "BranchName" TEXT NULL;""", cancellationToken);
+                if (!await HasColumnAsync(db, "CheckInstruments", "AccountHolder", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CheckInstruments" ADD COLUMN "AccountHolder" TEXT NULL;""", cancellationToken);
+                await db.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (4, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+    }
+
     private static async Task<bool> HasColumnAsync(
         MoadianDbContext db, string table, string column, CancellationToken cancellationToken)
     {
@@ -252,6 +277,12 @@ public static class MoadianDatabase
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalYearJalaliYear'""",
             ("ImportBatches", "FiscalQuarter") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalQuarter'""",
+            ("CheckInstruments", "SayadIdentifier") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('CheckInstruments') WHERE name = 'SayadIdentifier'""",
+            ("CheckInstruments", "BranchName") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('CheckInstruments') WHERE name = 'BranchName'""",
+            ("CheckInstruments", "AccountHolder") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('CheckInstruments') WHERE name = 'AccountHolder'""",
             _ => throw new ArgumentOutOfRangeException(nameof(column))
         };
         var rows = await db.Database.SqlQueryRaw<int>(sql).ToListAsync(cancellationToken);
