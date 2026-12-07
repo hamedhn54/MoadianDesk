@@ -57,6 +57,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         var check = await _db.CheckInstruments.SingleOrDefaultAsync(x => x.Id == checkId, cancellationToken)
             ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
+        if (check.Status == newStatus)
+            throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
         if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
             throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
         if (newStatus == CheckStatus.Cleared) {
