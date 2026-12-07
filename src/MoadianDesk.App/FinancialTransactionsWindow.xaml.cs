@@ -21,7 +21,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         _fixedDirection = direction;
         InitializeComponent();
-        AllocationsGrid.ItemsSource = _allocations;
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckActionDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
@@ -42,7 +41,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         try
         {
             await LoadPeopleAsync();
-            await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
             await LoadChecksAsync();
         }
@@ -63,10 +61,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         AmountText.IsEnabled = !isCheck;
     }
 
-    private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_ready && !_loadingPeople) await LoadInvoicesAsync();
-    }
+    private void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
 
     private async Task LoadPeopleAsync()
     {
@@ -217,8 +212,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         try
         {
-            AllocationsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-            AllocationsGrid.CommitEdit(DataGridEditingUnit.Row, true);
             if (PersonCombo.SelectedValue is not Guid personId)
                 throw new InvalidOperationException("ابتدا شخص یا شرکت را انتخاب کنید.");
             if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
@@ -260,27 +253,15 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 return;
             }
 
-            var allocationInputs = new List<FinancialAllocationInput>();
-            foreach (var row in _allocations)
-            {
-                if (!TryParseRial(row.AllocationAmountText, out var allocationAmount))
-                    throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {row.TaxInvoiceNumber} معتبر نیست.");
-                if (allocationAmount < 0)
-                    throw new InvalidOperationException("مبلغ تخصیص نمی‌تواند منفی باشد.");
-                if (allocationAmount > 0)
-                    allocationInputs.Add(new FinancialAllocationInput(row.InvoiceId, allocationAmount));
-            }
-
             var input = new CreateFinancialTransactionInput(
                 personId, SelectedDirection, method, amount, transactionDate,
-                DescriptionText.Text, allocationInputs);
+                DescriptionText.Text, []);
             await using var db = MoadianDatabase.CreateContext();
             var service = new FinancialTransactionService(db);
-            await service.CreateAsync(input);
+            await service.CreateUnallocatedAsync(input);
 
             AmountText.Text = "0";
             DescriptionText.Clear();
-            await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
             MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
                 "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
