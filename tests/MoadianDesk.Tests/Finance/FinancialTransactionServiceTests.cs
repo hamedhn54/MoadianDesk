@@ -54,6 +54,7 @@ public sealed class FinancialTransactionServiceTests
             700, new DateOnly(2026, 10, 10), null, []));
 
         await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 200)]);
 
         Assert.Equal(400, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
