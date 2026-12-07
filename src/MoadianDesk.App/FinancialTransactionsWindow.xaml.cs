@@ -30,8 +30,8 @@ public partial class FinancialTransactionsWindow : Window
             ? "پرداخت‌ها | MoadianDesk"
             : "دریافت‌ها | MoadianDesk";
         PageHeading.Text = direction == FinancialTransactionDirection.Payment
-            ? "ثبت پرداخت‌های واقعی به تأمین‌کنندگان"
-            : "ثبت دریافت‌های واقعی از مشتریان";
+            ? "ثبت پرداختی به تأمین‌کنندگان"
+            : "ثبت دریافتی از مشتریان";
         PageSubtitle.Text = direction == FinancialTransactionDirection.Payment
             ? "ثبت پرداخت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های خرید باز."
             : "ثبت دریافت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های فروش باز.";
@@ -142,7 +142,9 @@ public partial class FinancialTransactionsWindow : Window
             ? CheckDirection.Issued : CheckDirection.Received;
         var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
             .Where(x => x.Direction == checkDirection)
-            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+            .ToListAsync();
+        // SQLite cannot translate DateTimeOffset ordering; sort after materializing.
+        checks = checks.OrderByDescending(x => x.CreatedAtUtc).ToList();
         ChecksGrid.ItemsSource = checks.Select(x => new CheckRow
         {
             Id = x.Id, CheckNumber = x.CheckNumber, PersonName = x.Person.DisplayName,
@@ -250,13 +252,14 @@ public partial class FinancialTransactionsWindow : Window
                 await checkService.CreateCheckAsync(personId, SelectedDirection, CheckNumberText.Text,
                     checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
                     BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
-                MessageBox.Show(this, "چک ثبت شد. تا زمان ثبت وصول، اثر مالی ندارد.",
-                    "ثبت چک", MessageBoxButton.OK, MessageBoxImage.Information);
+                await LoadChecksAsync();
+                MessageBox.Show(this, "اطلاعات چک با موفقیت ذخیره شد.",
+                    "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
                 CheckNumberText.Clear();
                 CheckAmountText.Text = "0";
                 SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
                 DescriptionText.Clear();
-                StatusText.Text = "چک با وضعیت ثبت‌شده ذخیره شد؛ پس از وصول در عملیات مالی اثر خواهد داشت.";
+                StatusText.Text = "چک ذخیره شد؛ فرم برای ثبت عملیات بعدی باز است.";
                 return;
             }
 
@@ -278,13 +281,13 @@ public partial class FinancialTransactionsWindow : Window
             var service = new FinancialTransactionService(db);
             await service.CreateAsync(input);
 
-            MessageBox.Show(this, "عملیات مالی ثبت شد و تخصیص‌ها در مانده صورتحساب‌ها اعمال شدند.",
-                "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             AmountText.Text = "0";
             DescriptionText.Clear();
             await LoadInvoicesAsync();
             await LoadRecentTransactionsAsync();
-            StatusText.Text = "پرداخت یا دریافت با موفقیت ثبت شد.";
+            MessageBox.Show(this, "عملیات با موفقیت ذخیره شد.",
+                "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
         }
         catch (Exception exception)
         {
