@@ -13,15 +13,27 @@ namespace MoadianDesk.App;
 public partial class FinancialTransactionsWindow : Window
 {
     private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
+    private readonly FinancialTransactionDirection _fixedDirection;
     private bool _ready;
     private bool _loadingPeople;
 
-    public FinancialTransactionsWindow()
+    public FinancialTransactionsWindow(FinancialTransactionDirection direction)
     {
+        _fixedDirection = direction;
         InitializeComponent();
         AllocationsGrid.ItemsSource = _allocations;
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
-        DirectionCombo.SelectedIndex = 0;
+        DirectionCombo.SelectedIndex = direction == FinancialTransactionDirection.Payment ? 0 : 1;
+        DirectionCombo.Visibility = Visibility.Collapsed;
+        Title = direction == FinancialTransactionDirection.Payment
+            ? "پرداخت‌ها | MoadianDesk"
+            : "دریافت‌ها | MoadianDesk";
+        PageHeading.Text = direction == FinancialTransactionDirection.Payment
+            ? "ثبت پرداخت‌های واقعی به تأمین‌کنندگان"
+            : "ثبت دریافت‌های واقعی از مشتریان";
+        PageSubtitle.Text = direction == FinancialTransactionDirection.Payment
+            ? "ثبت پرداخت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های خرید باز."
+            : "ثبت دریافت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های فروش باز.";
         MethodCombo.SelectedIndex = 0;
     }
 
@@ -128,6 +140,7 @@ public partial class FinancialTransactionsWindow : Window
         var transactions = await db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person)
             .Include(transaction => transaction.Allocations)
+            .Where(transaction => transaction.Direction == _fixedDirection)
             .OrderByDescending(transaction => transaction.TransactionDate)
             .ToListAsync();
         // SQLite cannot translate DateTimeOffset ordering. Apply the UTC timestamp
@@ -140,7 +153,6 @@ public partial class FinancialTransactionsWindow : Window
         RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
         {
             DateLabel = FormatJalali(transaction.TransactionDate),
-            DirectionLabel = transaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
             AmountLabel = transaction.AmountRial.ToString("N0"),
@@ -197,11 +209,7 @@ public partial class FinancialTransactionsWindow : Window
         }
     }
 
-    private FinancialTransactionDirection SelectedDirection =>
-        DirectionCombo.SelectedItem is ComboBoxItem item &&
-        string.Equals(item.Tag?.ToString(), "Receipt", StringComparison.Ordinal)
-            ? FinancialTransactionDirection.Receipt
-            : FinancialTransactionDirection.Payment;
+    private FinancialTransactionDirection SelectedDirection => _fixedDirection;
 
     private static bool TryParseRial(string? value, out long amount)
     {
