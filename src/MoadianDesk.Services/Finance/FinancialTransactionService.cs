@@ -20,6 +20,93 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 {
     private readonly MoadianDbContext _db = db;
 
+
+    public async Task<CheckInstrument> CreateCheckAsync(Guid personId, FinancialTransactionDirection direction,
+        string checkNumber, long amountRial, DateOnly issueDate, DateOnly dueDate,
+        string? sayadIdentifier = null, string? bankName = null, string? branchName = null,
+        string? accountHolder = null, string? notes = null, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(direction)) throw new InvalidOperationException("جهت چک معتبر نیست.");
+        if (string.IsNullOrWhiteSpace(checkNumber)) throw new InvalidOperationException("شماره چک الزامی است.");
+        if (amountRial <= 0) throw new InvalidOperationException("مبلغ چک باید بیشتر از صفر باشد.");
+        if (dueDate < issueDate) throw new InvalidOperationException("تاریخ سررسید نمی‌تواند قبل از تاریخ صدور باشد.");
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        if (!await _db.Persons.AnyAsync(x => x.Id == personId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده پیدا نشد.");
+        var check = new CheckInstrument {
+            PersonId = personId,
+            Direction = direction == FinancialTransactionDirection.Receipt ? CheckDirection.Received : CheckDirection.Issued,
+            CheckNumber = checkNumber.Trim(), AmountRial = amountRial, InstrumentDate = issueDate, DueDate = dueDate,
+            SayadIdentifier = Clean(notes: sayadIdentifier), BankName = Clean(bankName),
+            BranchName = Clean(branchName), AccountHolder = Clean(accountHolder), Status = CheckStatus.Pending
+        };
+        _db.CheckInstruments.Add(check);
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+            CheckInstrument = check, EventType = FinancialEventType.Created, AmountRial = amountRial,
+            EffectiveDate = issueDate, Notes = Clean(notes)
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        return check;
+    }
+
+    public async Task<CheckInstrument> ChangeCheckStatusAsync(Guid checkId, CheckStatus newStatus,
+        DateOnly effectiveDate, string? notes = null, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(newStatus)) throw new InvalidOperationException("وضعیت چک معتبر نیست.");
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var check = await _db.CheckInstruments.SingleOrDefaultAsync(x => x.Id == checkId, cancellationToken)
+            ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
+        if (check.Status == newStatus)
+            throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
+        if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
+            throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
+        if (newStatus == CheckStatus.Cleared) {
+            if (effectiveDate < check.DueDate) throw new InvalidOperationException("وصول قبل از سررسید مجاز نیست.");
+            var financial = new FinancialTransaction {
+                PersonId = check.PersonId,
+                Direction = check.Direction == CheckDirection.Issued ? FinancialTransactionDirection.Payment : FinancialTransactionDirection.Receipt,
+                Method = FinancialTransactionMethod.Check, AmountRial = check.AmountRial,
+                TransactionDate = effectiveDate, Description = $"وصول چک شماره {check.CheckNumber}"
+            };
+            _db.FinancialTransactions.Add(financial);
+            await _db.SaveChangesAsync(cancellationToken);
+            check.FinancialTransactionId = financial.Id;
+            check.ClearedDate = effectiveDate;
+            check.Status = CheckStatus.Cleared;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+                FinancialTransactionId = financial.Id, CheckInstrumentId = check.Id,
+                EventType = FinancialEventType.Cleared, AmountRial = check.AmountRial,
+                EffectiveDate = effectiveDate, Notes = Clean(notes)
+            });
+        } else if (newStatus == CheckStatus.Bounced) {
+            check.Status = CheckStatus.Bounced;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+                FinancialTransactionId = check.FinancialTransactionId, CheckInstrumentId = check.Id,
+                EventType = FinancialEventType.Bounced, AmountRial = check.AmountRial,
+                EffectiveDate = effectiveDate, Notes = Clean(notes)
+            });
+            if (check.FinancialTransactionId.HasValue)
+                _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+                    FinancialTransactionId = check.FinancialTransactionId, CheckInstrumentId = check.Id,
+                    EventType = FinancialEventType.Reversed, AmountRial = check.AmountRial,
+                    EffectiveDate = effectiveDate, Notes = "معکوس‌سازی اثر وصول چک برگشتی"
+                });
+        } else if (newStatus == CheckStatus.Cancelled) {
+            if (check.Status == CheckStatus.Cleared) throw new InvalidOperationException("چک وصول‌شده قابل ابطال نیست.");
+            check.Status = CheckStatus.Cancelled;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+                CheckInstrumentId = check.Id, EventType = FinancialEventType.Reversed,
+                AmountRial = check.AmountRial, EffectiveDate = effectiveDate, Notes = Clean(notes)
+            });
+        } else throw new InvalidOperationException("وضعیت درخواستی معتبر نیست.");
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return check;
+    }
+
+    private static string? Clean(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
     public async Task<FinancialTransaction> CreateAsync(
         CreateFinancialTransactionInput input,
         CancellationToken cancellationToken = default)

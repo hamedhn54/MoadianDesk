@@ -58,6 +58,9 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
             e.HasKey(x => x.Id);
             e.Property(x => x.CheckNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.BankName).HasMaxLength(200);
+            e.Property(x => x.SayadIdentifier).HasMaxLength(100);
+            e.Property(x => x.BranchName).HasMaxLength(200);
+            e.Property(x => x.AccountHolder).HasMaxLength(300);
             e.HasIndex(x => new { x.PersonId, x.DueDate, x.Status });
             e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.FinancialTransaction).WithMany().HasForeignKey(x => x.FinancialTransactionId).OnDelete(DeleteBehavior.Restrict);

@@ -37,6 +37,9 @@ public sealed class CheckInstrument
     public CheckDirection Direction { get; set; }
     public string CheckNumber { get; set; } = string.Empty;
     public string? BankName { get; set; }
+    public string? SayadIdentifier { get; set; }
+    public string? BranchName { get; set; }
+    public string? AccountHolder { get; set; }
     public long AmountRial { get; set; }
     public DateOnly InstrumentDate { get; set; }
     public DateOnly DueDate { get; set; }
