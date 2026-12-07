@@ -12,8 +12,6 @@ namespace MoadianDesk.App;
 public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly FinancialTransactionDirection _fixedDirection;
-    private bool _ready;
-    private bool _loadingPeople;
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction)
     {
@@ -35,7 +33,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        _ready = true;
         try
         {
             await LoadPeopleAsync();
@@ -73,15 +70,10 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .OrderBy(person => person.DisplayName)
             .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
             .ToListAsync();
-        _loadingPeople = true;
         try
         {
             PersonCombo.ItemsSource = people;
             PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
-        }
-        finally
-        {
-            _loadingPeople = false;
         }
         if (people.Count == 0)
             StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
