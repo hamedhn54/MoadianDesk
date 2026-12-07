@@ -10,7 +10,7 @@ using MoadianDesk.Services.Finance;
 
 namespace MoadianDesk.App;
 
-public partial class FinancialTransactionsWindow : Window
+public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly ObservableCollection<InvoiceAllocationRow> _allocations = [];
     private readonly FinancialTransactionDirection _fixedDirection;
@@ -52,7 +52,7 @@ public partial class FinancialTransactionsWindow : Window
         catch (Exception exception)
         {
             StatusText.Text = "بارگذاری اطلاعات با خطا مواجه شد.";
-            MessageBox.Show(this,
+            MessageBox.Show(Window.GetWindow(this),
                 $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
                 "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -350,7 +350,7 @@ public partial class FinancialTransactionsWindow : Window
         _ => "نامشخص"
     };
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 
     private sealed class PersonChoice
     {
