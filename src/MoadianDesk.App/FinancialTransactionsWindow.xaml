@@ -21,14 +21,7 @@
 
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
             <StackPanel>
-                <UniformGrid Columns="5">
-                    <StackPanel Margin="0,0,10,0">
-                        <TextBlock Text="نوع عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="DirectionCombo" Height="36" SelectionChanged="DirectionCombo_SelectionChanged">
-                            <ComboBoxItem Content="پرداخت به فروشنده" Tag="Payment"/>
-                            <ComboBoxItem Content="دریافت از خریدار" Tag="Receipt"/>
-                        </ComboBox>
-                    </StackPanel>
+                <UniformGrid Columns="4">
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
                         <ComboBox x:Name="PersonCombo" Height="36" DisplayMemberPath="DisplayName"
