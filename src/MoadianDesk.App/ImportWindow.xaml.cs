@@ -85,7 +85,7 @@ public partial class ImportWindow : WorkspacePage
     {
         if (_preview is null) return;
         var answer = MessageBox.Show(
-            this,
+            Window.GetWindow(this),
             $"تعداد {_preview.Rows.Count(row => row.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged)} ردیف نسیه معتبر ثبت یا به‌روزرسانی می‌شود. ردیف‌های نقدی و فاقد روش تسویه وارد بانک عملیاتی نمی‌شوند. ادامه می‌دهید؟",
             "تأیید نهایی ورود اطلاعات",
             MessageBoxButton.YesNo,
