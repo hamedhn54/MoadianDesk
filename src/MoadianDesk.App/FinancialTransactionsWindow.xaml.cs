@@ -23,8 +23,6 @@ public partial class FinancialTransactionsWindow : Window
         InitializeComponent();
         AllocationsGrid.ItemsSource = _allocations;
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
-        DirectionCombo.SelectedIndex = direction == FinancialTransactionDirection.Payment ? 0 : 1;
-        DirectionCombo.Visibility = Visibility.Collapsed;
         Title = direction == FinancialTransactionDirection.Payment
             ? "پرداخت‌ها | MoadianDesk"
             : "دریافت‌ها | MoadianDesk";
@@ -53,17 +51,6 @@ public partial class FinancialTransactionsWindow : Window
                 $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
                 "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-    }
-
-    private async void DirectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_ready) return;
-        var isReceipt = SelectedDirection == FinancialTransactionDirection.Receipt;
-        LetterOfCreditItem.IsEnabled = !isReceipt;
-        if (isReceipt && MethodCombo.SelectedItem == LetterOfCreditItem)
-            MethodCombo.SelectedIndex = 0;
-        await LoadPeopleAsync();
-        await LoadInvoicesAsync();
     }
 
     private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
