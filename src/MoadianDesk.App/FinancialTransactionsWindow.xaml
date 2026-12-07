@@ -37,13 +37,32 @@
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="روش" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="MethodCombo" Height="36">
+                        <ComboBox x:Name="MethodCombo" Height="36" SelectionChanged="MethodCombo_SelectionChanged">
                             <ComboBoxItem Content="حواله / انتقال بانکی" Tag="BankTransfer"/>
                             <ComboBoxItem Content="تهاتر" Tag="Setoff"/>
+                            <ComboBoxItem Content="چک" Tag="Check"/>
                             <ComboBoxItem x:Name="LetterOfCreditItem" Content="اعتبار اسنادی" Tag="LetterOfCredit"/>
                         </ComboBox>
                     </StackPanel>
                 </UniformGrid>
+                                <Border x:Name="CheckFieldsPanel" Visibility="Collapsed" Background="{StaticResource Brush.Canvas}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="مشخصات چک" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,0,0,10"/>
+                        <UniformGrid Columns="4">
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="شماره چک *" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckNumberText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ صدور * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckIssueDateText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="تاریخ سررسید * (شمسی)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckDueDateText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,8"><TextBlock Text="مبلغ چک * (ریال)" Style="{StaticResource MutedText}"/><TextBox x:Name="CheckAmountText" Height="34" Padding="8,6" Text="0"/></StackPanel>
+                        </UniformGrid>
+                        <UniformGrid Columns="4">
+                            <StackPanel Margin="0,0,8,0"><TextBlock Text="شناسه صیادی" Style="{StaticResource MutedText}"/><TextBox x:Name="SayadIdentifierText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,0"><TextBlock Text="بانک" Style="{StaticResource MutedText}"/><TextBox x:Name="BankNameText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel Margin="0,0,8,0"><TextBlock Text="شعبه" Style="{StaticResource MutedText}"/><TextBox x:Name="BranchNameText" Height="34" Padding="8,6"/></StackPanel>
+                            <StackPanel><TextBlock Text="صاحب حساب" Style="{StaticResource MutedText}"/><TextBox x:Name="AccountHolderText" Height="34" Padding="8,6"/></StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="ثبت چک به‌تنهایی اثر مالی ندارد؛ اثر پرداخت یا دریافت پس از ثبت وصول ایجاد می‌شود." Foreground="{StaticResource Brush.Muted}" FontSize="11" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="شرح (اختیاری)" Style="{StaticResource MutedText}" Margin="0,13,0,5"/>
                 <TextBox x:Name="DescriptionText" Height="34" Padding="9,6"/>
                 <TextBlock Text="تخصیص‌ها اختیاری و قابل‌تقسیم‌اند؛ مبلغ تخصیص هر صورتحساب نباید از مانده باز آن بیشتر باشد. مبلغ تخصیص‌نیافته نزد شخص باقی می‌ماند و در این فرم حساب بانکی یا صندوق ثبت نمی‌شود."
