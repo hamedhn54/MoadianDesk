@@ -5,7 +5,11 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>Assets\moadian-desk.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\moadian-desk.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MoadianDesk.Core\MoadianDesk.Core.csproj" />
     <ProjectReference Include="..\MoadianDesk.Data\MoadianDesk.Data.csproj" />
