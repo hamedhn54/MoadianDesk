@@ -102,7 +102,7 @@ public partial class ImportWindow : WorkspacePage
             var service = new ExcelImportService(db);
             var batch = await service.ConfirmAsync(_preview);
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
-            MessageBox.Show(this, "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this), "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             RequestClose();
         }
         catch (Exception exception)
@@ -155,5 +155,5 @@ public partial class ImportWindow : WorkspacePage
         _preview = null;
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 }
