@@ -85,7 +85,7 @@ public static class DateTextBoxBehavior
         var current = NormalizeDigits(box.Text);
         var start = CountDigits(box.Text, box.SelectionStart);
         var selected = CountDigits(box.Text.Substring(box.SelectionStart,
-            Math.Max(0, box.SelectionLength)));
+            Math.Max(0, box.SelectionLength)), Math.Max(0, box.SelectionLength));
         current = current.Remove(start, Math.Min(selected, current.Length - start));
         var accepted = inserted[..Math.Min(inserted.Length, Math.Max(0, 8 - current.Length))];
         current = current.Insert(start, accepted);
