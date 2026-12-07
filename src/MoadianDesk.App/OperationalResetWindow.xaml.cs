@@ -36,7 +36,7 @@ public partial class OperationalResetWindow : WorkspacePage
         {
             var backupPath = await Task.Run(CreateBackupAndReset);
             StatusText.Text = $"ریست با موفقیت انجام شد.\nنسخه پشتیبان: {backupPath}";
-            MessageBox.Show(this,
+            MessageBox.Show(Window.GetWindow(this),
                 $"اطلاعات عملیاتی پاک‌سازی شد.\n\nنسخه پشتیبان در مسیر زیر ذخیره شده است:\n{backupPath}",
                 "ریست موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             RequestClose();
@@ -121,5 +121,5 @@ public partial class OperationalResetWindow : WorkspacePage
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 }
