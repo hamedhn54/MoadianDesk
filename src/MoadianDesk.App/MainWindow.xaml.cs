@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private void SalesInvoices_Click(object sender, RoutedEventArgs e) => OpenTab("صورتحساب‌های فروش", "sales-invoices", new DataBrowserWindow(DataBrowserMode.SalesInvoices));
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
+    private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
     private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
 
     private void OpenTab(string title, string key, WorkspacePage page)

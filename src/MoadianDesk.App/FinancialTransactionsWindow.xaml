@@ -16,7 +16,7 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,18">
             <TextBlock x:Name="PageHeading" Text="ثبت عملیات مالی" FontSize="23" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
-            <TextBlock x:Name="PageSubtitle" Text="ثبت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص جزئی به صورتحساب‌های باز مجاز است." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
+            <TextBlock x:Name="PageSubtitle" Text="ثبت عملیات واقعی؛ تخصیص به صورتحساب در بخش مستقل انجام می‌شود." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
@@ -65,31 +65,14 @@
                 </Border>
                 <TextBlock Text="شرح (اختیاری)" Style="{StaticResource MutedText}" Margin="0,13,0,5"/>
                 <TextBox x:Name="DescriptionText" Height="34" Padding="9,6"/>
-                <TextBlock Text="تخصیص‌ها اختیاری و قابل‌تقسیم‌اند؛ مبلغ تخصیص هر صورتحساب نباید از مانده باز آن بیشتر باشد. مبلغ تخصیص‌نیافته نزد شخص باقی می‌ماند و در این فرم حساب بانکی یا صندوق ثبت نمی‌شود."
+                <TextBlock Text="ثبت این عملیات به‌تنهایی مانده صورتحساب را تغییر نمی‌دهد. تخصیص در بخش مستقل انجام می‌شود."
                            Foreground="{StaticResource Brush.Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14" MaxHeight="260">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="صورتحساب‌های باز همان شخص — مبلغ تخصیص را وارد کنید" Style="{StaticResource SectionTitle}" Margin="4,2,4,12"/>
-                <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False"
-                          IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                          FlowDirection="RightToLeft" RowHeight="36" FontSize="12"
-                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="2*" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="120" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="مانده باز فعلی (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="170" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="مبلغ تخصیص (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180">
-                        <DataGridTextColumn.EditingElementStyle>
-                            <Style TargetType="TextBox"><Setter Property="local:AmountTextBoxBehavior.IsEnabled" Value="True"/></Style>
-                        </DataGridTextColumn.EditingElementStyle>
-                    </DataGridTextColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14">
+            <TextBlock Text="این فرم فقط برای ثبت پرداخت یا دریافت است. تخصیص عملیات به صورتحساب از بخش مستقل «تخصیص به صورتحساب» انجام می‌شود."
+                       Foreground="{StaticResource Brush.Muted}" TextWrapping="Wrap" Margin="4"/>
         </Border>
 
         <Grid Grid.Row="3" Margin="0,0,0,14">

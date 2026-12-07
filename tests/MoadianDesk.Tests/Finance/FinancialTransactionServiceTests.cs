@@ -28,6 +28,60 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task CreateUnallocatedPayment_DoesNotChangeInvoiceBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            700, new DateOnly(2026, 10, 10), "پرداخت بدون تخصیص", []));
+
+        Assert.Equal(700, transaction.AmountRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AllocateAsync_AllowsLaterPartialAllocationToSameInvoice()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            700, new DateOnly(2026, 10, 10), null, []));
+
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 200)]);
+
+        Assert.Equal(400, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(600, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+        Assert.Equal(2, await database.Context.FinancialTransactionEvents.CountAsync(x =>
+            x.EventType == FinancialEventType.AllocationCreated));
+    }
+
+    [Fact]
+    public async Task AllocateAsync_RejectsAmountAboveUnallocatedTransactionBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.Setoff,
+            500, new DateOnly(2026, 10, 10), null, []));
+
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 201)]));
+
+        Assert.Equal(700, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(300, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+    }
+
+    [Fact]
     public async Task CreateReceipt_RejectsLetterOfCredit()
     {
         await using var database = await TestDatabase.CreateAsync();

@@ -33,7 +33,7 @@ jobs:
           $root = Get-ChildItem -Path $extract -Directory | Select-Object -First 1
           Get-ChildItem -Path $root.FullName -Force | Move-Item -Destination $env:GITHUB_WORKSPACE
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - name: Restore
@@ -57,7 +57,7 @@ jobs:
         run: |
           Compress-Archive -Path "publish/win-x64/*" -DestinationPath "MoadianDesk-Windows-x64.zip" -CompressionLevel Optimal
       - name: Upload Windows preview
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: MoadianDesk-Windows-x64
           path: MoadianDesk-Windows-x64.zip
