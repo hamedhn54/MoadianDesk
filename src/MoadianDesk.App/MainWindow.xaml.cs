@@ -28,8 +28,11 @@ public partial class MainWindow : Window
     private void SalesInvoices_Click(object sender, RoutedEventArgs e) =>
         new DataBrowserWindow(DataBrowserMode.SalesInvoices) { Owner = this }.ShowDialog();
 
-    private void FinancialTransactions_Click(object sender, RoutedEventArgs e) =>
-        new FinancialTransactionsWindow { Owner = this }.ShowDialog();
+    private void Payments_Click(object sender, RoutedEventArgs e) =>
+        new FinancialTransactionsWindow(FinancialTransactionDirection.Payment) { Owner = this }.ShowDialog();
+
+    private void Receipts_Click(object sender, RoutedEventArgs e) =>
+        new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt) { Owner = this }.ShowDialog();
 
     private void OperationalReset_Click(object sender, RoutedEventArgs e) =>
         new OperationalResetWindow { Owner = this }.ShowDialog();
