@@ -5,7 +5,7 @@ using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
 
-public partial class OperationalResetWindow : Window
+public partial class OperationalResetWindow : WorkspacePage
 {
     private const string RequiredConfirmation = "ریست کامل";
     private bool _isRunning;
@@ -23,7 +23,7 @@ public partial class OperationalResetWindow : Window
         if (_isRunning || !string.Equals(ConfirmationText.Text.Trim(), RequiredConfirmation, StringComparison.Ordinal))
             return;
 
-        var answer = MessageBox.Show(this,
+        var answer = MessageBox.Show(Window.GetWindow(this),
             "تمام اطلاعات عملیاتی شامل اشخاص، صورتحساب‌ها، پرداخت‌ها، دریافت‌ها، تخصیص‌ها و سوابق چک حذف می‌شوند.\n\nابتدا نسخه پشتیبان ساخته می‌شود. آیا مطمئن هستید؟",
             "تأیید نهایی ریست", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
@@ -39,7 +39,7 @@ public partial class OperationalResetWindow : Window
             MessageBox.Show(this,
                 $"اطلاعات عملیاتی پاک‌سازی شد.\n\nنسخه پشتیبان در مسیر زیر ذخیره شده است:\n{backupPath}",
                 "ریست موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            Close();
+            RequestClose();
         }
         catch (Exception exception)
         {
