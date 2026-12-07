@@ -288,7 +288,6 @@ public partial class FinancialTransactionsWindow : Window
         FinancialTransactionMethod.Check => "چک",
         FinancialTransactionMethod.Setoff => "تهاتر",
         FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
-        FinancialTransactionMethod.Check => "چک",
         _ => "نامشخص"
     };
 
