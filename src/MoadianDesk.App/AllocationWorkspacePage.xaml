@@ -4,11 +4,10 @@
         xmlns:local="clr-namespace:MoadianDesk.App"
         FlowDirection="RightToLeft" Background="{StaticResource Brush.Canvas}"
         FontFamily="Segoe UI" FontSize="13" Loaded="Page_Loaded">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <Grid Margin="24">
+    <Grid Margin="20,16,20,14">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,18">
@@ -55,7 +54,7 @@
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Text="صورتحساب‌های باز شخص انتخاب‌شده — مبلغ تخصیص جدید را وارد کنید" Style="{StaticResource SectionTitle}" Margin="4,2,4,12"/>
             <DataGrid x:Name="InvoicesGrid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" FlowDirection="RightToLeft" RowHeight="36" FontSize="12"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" FlowDirection="RightToLeft" RowHeight="40" FontSize="12" MinHeight="220"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="2*" IsReadOnly="True"/>
@@ -77,6 +76,5 @@
           <Button Grid.Column="1" Content="ثبت تخصیص" Click="SaveAllocation_Click" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
           <Button Grid.Column="2" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
-      </Grid>
-    </ScrollViewer>
+    </Grid>
 </local:WorkspacePage>
