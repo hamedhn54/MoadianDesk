@@ -123,12 +123,14 @@ public partial class AllocationManagementPage : WorkspacePage
                     InvoiceTypeLabel = a.Invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                     PersonName = a.FinancialTransaction.Person.DisplayName,
                     InvoiceNumber = a.Invoice.TaxInvoiceNumber,
+                    AmountRial = a.AmountRial,
                     AmountLabel = a.AmountRial.ToString("N0"),
                     MethodLabel = MethodText(a.FinancialTransaction.Method),
                     Status = status,
                     StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
                     CanChangeStatus = true,
+                    CanEdit = !a.IsFinanciallyReversed,
                     IsFinanciallyReversed = a.IsFinanciallyReversed,
                     StatusOptions = StatusChoices.All
                 });
@@ -155,6 +157,30 @@ public partial class AllocationManagementPage : WorkspacePage
         {
             MessageBox.Show(Window.GetWindow(this), "کپی شماره مالیاتی ناموفق بود: " + ex.Message,
                 "کپی شماره مالیاتی", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void EditAllocation_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not AllocationRow row) return;
+        var owner = Window.GetWindow(this);
+        if (owner is null) return;
+        var result = AmountEditDialog.ShowForAmount(owner, row.AmountRial, "ویرایش مبلغ تخصیص");
+        if (result is null) return;
+
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await new FinancialTransactionService(db).UpdateAllocationAsync(
+                row.Id, new UpdateAllocationInput(result.Value.AmountRial, result.Value.Notes));
+            await LoadAsync();
+            MessageBox.Show(owner, "مبلغ تخصیص اصلاح شد؛ اثر مالی مانده و سابقه اصلاح به‌روزرسانی شد.",
+                "ویرایش موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, ex.Message, "ویرایش تخصیص ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -204,11 +230,25 @@ public partial class AllocationManagementPage : WorkspacePage
         await MoadianDatabase.InitializeAsync(db);
         var history = await db.PaymentAllocationStatusHistory.AsNoTracking()
             .Where(x => x.PaymentAllocationId == row.Id).ToListAsync();
-        var lines = history.OrderBy(x => x.ChangedAtUtc).Select(x =>
-            $"{x.ChangedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
-            (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}"));
+        var allocation = await db.PaymentAllocations.AsNoTracking()
+            .Include(x => x.FinancialTransaction)
+            .Include(x => x.Invoice)
+            .SingleAsync(x => x.Id == row.Id);
+        var statusLines = history.Select(x => (
+            Time: x.ChangedAtUtc,
+            Text: $"{(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
+                (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}")));
+        var amountEvents = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                x.EventType == FinancialEventType.Updated)
+            .ToListAsync();
+        var amountLines = amountEvents
+            .Where(x => x.Notes != null && x.Notes.Contains($"ویرایش مبلغ تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber}"))
+            .Select(x => (Time: x.CreatedAtUtc, Text: x.Notes!));
+        var lines = statusLines.Concat(amountLines).OrderBy(x => x.Time)
+            .Select(x => $"{x.Time.ToLocalTime():yyyy/MM/dd HH:mm} | {x.Text}");
         MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, lines),
-            "سابقه وضعیت تخصیص", MessageBoxButton.OK, MessageBoxImage.Information);
+            "سابقه وضعیت و مبلغ تخصیص", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static string GetStatusText(AllocationSystemStatus status) => status switch
@@ -254,12 +294,14 @@ public partial class AllocationManagementPage : WorkspacePage
         public string InvoiceTypeLabel { get; init; } = "";
         public string PersonName { get; init; } = "";
         public string InvoiceNumber { get; init; } = "";
+        public long AmountRial { get; init; }
         public string AmountLabel { get; init; } = "";
         public string MethodLabel { get; init; } = "";
         public AllocationSystemStatus Status { get; init; }
         public AllocationSystemStatus SelectedStatus { get; set; }
         public string StatusLabel { get; init; } = "";
         public bool CanChangeStatus { get; init; }
+        public bool CanEdit { get; init; }
         public bool IsFinanciallyReversed { get; init; }
         public ObservableCollection<StatusChoice> StatusOptions { get; init; } = StatusChoices.All;
     }

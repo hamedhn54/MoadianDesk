@@ -422,6 +422,115 @@ public sealed class FinancialTransactionServiceTests
         Assert.Equal(4, await database.Context.PaymentAllocationStatusHistory.CountAsync());
     }
 
+    [Fact]
+    public async Task UpdateAllocation_ChangesPendingReservationAndAuditTrail()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            900, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+
+        await service.UpdateAllocationAsync(allocation.Id, new UpdateAllocationInput(700, "اصلاح مبلغ تخصیص"));
+
+        Assert.Equal(700, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        var audit = await database.Context.FinancialTransactionEvents.SingleAsync(x => x.EventType == FinancialEventType.Updated);
+        Assert.Contains("400", audit.Notes);
+        Assert.Contains("700", audit.Notes);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateAllocationAsync(allocation.Id, new UpdateAllocationInput(1_001)));
+    }
+
+    [Fact]
+    public async Task UpdatePendingAllocation_CannotExceedInvoiceBalanceAfterOtherPendingReservations()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            1_500, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        var allocations = await database.Context.PaymentAllocations.OrderBy(x => x.AmountRial).ToListAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateAllocationAsync(allocations[0].Id, new UpdateAllocationInput(700)));
+
+        Assert.Equal(new long[] { 300, 400 },
+            await database.Context.PaymentAllocations.OrderBy(x => x.AmountRial).Select(x => x.AmountRial).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task UpdateConfirmedAllocation_RecalculatesInvoiceBalanceByAmountDifference()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+        Assert.Equal(700, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.UpdateAllocationAsync(allocation.Id, new UpdateAllocationInput(500));
+        Assert.Equal(500, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.UpdateAllocationAsync(allocation.Id, new UpdateAllocationInput(200));
+        Assert.Equal(800, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+    }
+
+    [Fact]
+    public async Task UpdateCheck_ChangesOnlyPendingCheckAndKeepsAuditHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "CHK-EDIT-01", 250, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1),
+            "SAYAD-OLD", "بانک قدیم", "شعبه قدیم", "صاحب قبلی");
+
+        await service.UpdateCheckAsync(check.Id, new UpdateCheckInput(
+            person.Id, FinancialTransactionDirection.Payment, "CHK-EDIT-02", 400,
+            new DateOnly(2026, 10, 2), new DateOnly(2026, 11, 2),
+            "SAYAD-NEW", "بانک جدید", "شعبه جدید", "صاحب جدید", "اصلاح اطلاعات چک"));
+
+        var updated = await database.Context.CheckInstruments.SingleAsync();
+        Assert.Equal("CHK-EDIT-02", updated.CheckNumber);
+        Assert.Equal(400, updated.AmountRial);
+        Assert.Equal(new DateOnly(2026, 10, 2), updated.InstrumentDate);
+        Assert.Equal(new DateOnly(2026, 11, 2), updated.DueDate);
+        Assert.Equal("SAYAD-NEW", updated.SayadIdentifier);
+        Assert.Equal(2, await database.Context.FinancialTransactionEvents.CountAsync(x =>
+            x.CheckInstrumentId == check.Id));
+        Assert.Contains(await database.Context.FinancialTransactionEvents
+            .Where(x => x.CheckInstrumentId == check.Id).Select(x => x.Notes).ToListAsync(),
+            note => note != null && note.Contains("CHK-EDIT-01") && note.Contains("CHK-EDIT-02"));
+    }
+
+    [Fact]
+    public async Task UpdateCheck_RejectsChangesAfterCheckLifecycleStarted()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "CHK-EDIT-03", 250, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1));
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 11, 1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCheckAsync(check.Id,
+            new UpdateCheckInput(person.Id, FinancialTransactionDirection.Payment, "CHK-EDIT-04", 300,
+                new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), null, null, null, null, null)));
+        Assert.Equal("CHK-EDIT-03", (await database.Context.CheckInstruments.SingleAsync()).CheckNumber);
+        Assert.Equal(1, await database.Context.FinancialTransactions.CountAsync());
+    }
+
     private sealed class TestDatabase : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;

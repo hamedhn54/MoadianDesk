@@ -5,7 +5,7 @@
  FlowDirection="RightToLeft"
         Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
         Loaded="Window_Loaded">
-    <Grid Margin="24">
+    <Grid Margin="20,16,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -39,7 +39,7 @@
                             Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" Cursor="Hand"/>
                 </Grid>
                 <StackPanel x:Name="InvoiceFilters" Orientation="Horizontal" Margin="0,12,0,0">
-                    <TextBlock Text="نوع صورتحساب" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="DirectionFilterLabel" Text="نوع صورتحساب" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
                     <ComboBox x:Name="DirectionFilter" Width="145" Height="34" SelectionChanged="Filter_SelectionChanged">
                         <ComboBoxItem Content="همه" Tag="All"/>
                         <ComboBoxItem Content="خرید" Tag="Purchase"/>
@@ -86,26 +86,47 @@
             </StackPanel>
         </Border>
         <Grid Grid.Row="2">
-            <Grid.RowDefinitions><RowDefinition Height="1.25*"/><RowDefinition Height="0.9*"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="1.85*"/><RowDefinition Height="1.25*"/></Grid.RowDefinitions>
             <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
-                <DataGrid x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                           CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
                           SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#F7F8FB"
                           FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
-                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
                           SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp">
                 </DataGrid>
             </Border>
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" MinHeight="190">
-                <Grid>
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">
+                <Grid FlowDirection="RightToLeft">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Text="جزئیات رکورد انتخاب‌شده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
-                    <TextBox x:Name="DetailsText" Grid.Row="1" Text="برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
-                             IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                             Foreground="{StaticResource Brush.Text}" FontSize="14" Padding="4,2"
-                             TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Disabled" MinHeight="130"/>
+                    <Grid Grid.Row="1">
+                        <TextBlock x:Name="DetailsPlaceholder" Text="برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
+                                   Foreground="{StaticResource Brush.Muted}" FontSize="13"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <ItemsControl x:Name="DetailsItems" Visibility="Collapsed">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#F7F9FC" BorderBrush="{StaticResource Brush.Border}"
+                                            BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="4">
+                                        <Grid FlowDirection="RightToLeft" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" Foreground="{StaticResource Brush.Muted}"
+                                                       FontSize="10.5" TextAlignment="Right" VerticalAlignment="Center"
+                                                       Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{StaticResource Brush.Text}"
+                                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" TextAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

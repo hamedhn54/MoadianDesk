@@ -75,12 +75,12 @@
         </Border>
 
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12">
-            <DataGrid x:Name="PreviewGrid" AutoGenerateColumns="False" IsReadOnly="True"
+            <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="PreviewGrid" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" BorderThickness="0" Background="White"
                       RowBackground="White" AlternatingRowBackground="#F7F8FB"
                       FlowDirection="RightToLeft" FontSize="12" RowHeight="38"
-                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                      HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="ردیف" Binding="{Binding ExcelRowNumber}" Width="55"/>
                     <DataGridTextColumn Header="نتیجه" Binding="{Binding OutcomeLabel}" Width="90"/>

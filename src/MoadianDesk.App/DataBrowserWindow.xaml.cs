@@ -27,6 +27,7 @@ public partial class DataBrowserWindow : WorkspacePage
 {
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
+    private readonly ObservableCollection<DetailItem> _details = [];
     private ICollectionView? _view;
 
     private bool IsPersonMode => _mode is DataBrowserMode.Persons or DataBrowserMode.Suppliers or DataBrowserMode.Customers;
@@ -50,6 +51,7 @@ public partial class DataBrowserWindow : WorkspacePage
         _mode = mode;
         ConfigurePage();
         RecordsGrid.ItemsSource = _records;
+        DetailsItems.ItemsSource = _details;
         _view = CollectionViewSource.GetDefaultView(_records);
         _view.Filter = MatchesFilters;
         DirectionFilter.SelectedIndex = 0;
@@ -64,6 +66,7 @@ public partial class DataBrowserWindow : WorkspacePage
         InvoiceFilters.Visibility = IsInvoiceMode ? Visibility.Visible : Visibility.Collapsed;
         CompanyFilters.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
         DirectionFilter.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        DirectionFilterLabel.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
         CompanyRoleFilter.Visibility = FixedPersonRole.HasValue ? Visibility.Collapsed : Visibility.Visible;
         if (IsPersonMode)
         {
@@ -96,7 +99,8 @@ public partial class DataBrowserWindow : WorkspacePage
                     : "فهرست صورتحساب‌ها | MoadianDesk";
             PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت واقعی ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
-            AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
+            if (!FixedInvoiceDirection.HasValue)
+                AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
             AddTextColumn("سال مالی", "JalaliYearLabel", 85);
             AddTextColumn("فصل مالی", "FiscalQuarterLabel", 125);
             AddTextColumn("طرف مقابل", "PersonName", 165);
@@ -233,11 +237,15 @@ public partial class DataBrowserWindow : WorkspacePage
             RefreshCompanyBalances();
             CountText.Text = _records.Count.ToString("N0");
             _view?.Refresh();
-            DetailsText.Text = _records.Count == 0
+            UpdateVisibleCount();
+            _details.Clear();
+            DetailsItems.Visibility = Visibility.Collapsed;
+            DetailsPlaceholder.Text = _records.Count == 0
                 ? (IsPersonMode
                     ? "هنوز شخصی در پایگاه داده ثبت نشده است. پس از ورود اکسل نسیه معتبر، اشخاص شناسایی‌شده در این بخش نمایش داده می‌شوند."
                     : "هنوز صورتحساب نسیه‌ای در پایگاه داده ثبت نشده است. صورتحساب‌های نقدی و ردیف‌های نادیده‌گرفته‌شده در این فهرست نمایش داده نمی‌شوند.")
                 : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
+            DetailsPlaceholder.Visibility = Visibility.Visible;
             StatusText.Text = "اطلاعات از پایگاه داده محلی خوانده شد.";
         }
         catch (Exception exception)
@@ -338,22 +346,63 @@ public partial class DataBrowserWindow : WorkspacePage
         }
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _view?.Refresh();
+        UpdateVisibleCount();
+    }
     private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         RefreshCompanyBalances();
         _view?.Refresh();
+        UpdateVisibleCount();
     }
+
+    private void UpdateVisibleCount() => CountText.Text = (_view?.Cast<object>().Count() ?? _records.Count).ToString("N0");
+
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadRecordsAsync();
 
     private void RecordsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        DetailsText.Text = RecordsGrid.SelectedItem switch
+        _details.Clear();
+        switch (RecordsGrid.SelectedItem)
         {
-            PersonListRow person => $"نام شرکت: {person.DisplayName}\nنقش: {person.RolesLabel}\nشناسه ملی/کد اقتصادی: {person.PrimaryIdentifier}\nتعداد صورتحساب‌های نسیه: {person.InvoiceCount}\nمانده انتقالی از سال‌های قبل: {person.OpeningBalanceLabel} ریال\nمانده صورتحساب‌های سال انتخابی: {person.CurrentYearBalanceLabel} ریال\nمانده کل تا سال انتخابی: {person.CreditBalanceLabel} ریال\nآخرین بروزرسانی: {person.UpdatedAt}",
-            InvoiceListRow invoice => $"شماره مالیاتی: {invoice.TaxInvoiceNumber}\nنوع صورتحساب: {invoice.DirectionLabel}    سال مالی: {invoice.JalaliYearLabel}    فصل: {invoice.FiscalQuarterLabel}\nطرف مقابل: {invoice.PersonName}\nتاریخ صدور: {invoice.IssueDateLabel}\nمبلغ کل: {invoice.TotalAmountLabel} ریال\nمبلغ ارزش افزوده: {invoice.VatAmountLabel} ریال\nمانده با ۱۰٪ ارزش افزوده: {invoice.SystemBalanceLabel} ریال\nمانده داخلی ثبت‌شده: {invoice.InternalBalanceLabel} ریال\nوضعیت سامانه: {invoice.SystemStatus}    وضعیت بررسی: {invoice.StateLabel}",
-            _ => _records.Count == 0 ? DetailsText.Text : "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید."
-        };
+            case PersonListRow person:
+                AddDetail("نام شرکت", person.DisplayName);
+                AddDetail("نقش", person.RolesLabel);
+                AddDetail("شناسه ملی / کد اقتصادی", person.PrimaryIdentifier);
+                AddDetail("تعداد صورتحساب", person.InvoiceCount.ToString("N0"));
+                AddDetail("مانده انتقالی از سال‌های قبل", $"{person.OpeningBalanceLabel} ریال");
+                AddDetail("مانده سال انتخابی", $"{person.CurrentYearBalanceLabel} ریال");
+                AddDetail("مانده کل تا سال انتخابی", $"{person.CreditBalanceLabel} ریال");
+                AddDetail("آخرین بروزرسانی", person.UpdatedAt);
+                break;
+            case InvoiceListRow invoice:
+                AddDetail("شماره مالیاتی صورتحساب", invoice.TaxInvoiceNumber);
+                AddDetail("طرف مقابل", invoice.PersonName);
+                AddDetail("نوع صورتحساب", invoice.DirectionLabel);
+                AddDetail("سال مالی", invoice.JalaliYearLabel);
+                AddDetail("فصل مالی", invoice.FiscalQuarterLabel);
+                AddDetail("تاریخ صدور", invoice.IssueDateLabel);
+                AddDetail("مبلغ کل", $"{invoice.TotalAmountLabel} ریال");
+                AddDetail("مبلغ ارزش افزوده", $"{invoice.VatAmountLabel} ریال");
+                AddDetail("مانده سامانه با ۱۰٪ ارزش افزوده", $"{invoice.SystemBalanceLabel} ریال");
+                AddDetail("مانده باز ثبت‌شده در برنامه", $"{invoice.InternalBalanceLabel} ریال");
+                AddDetail("وضعیت سامانه", invoice.SystemStatus);
+                AddDetail("وضعیت بررسی", invoice.StateLabel);
+                break;
+        }
+
+        var hasDetails = _details.Count > 0;
+        DetailsItems.Visibility = hasDetails ? Visibility.Visible : Visibility.Collapsed;
+        DetailsPlaceholder.Visibility = hasDetails ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasDetails && _records.Count > 0)
+            DetailsPlaceholder.Text = "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
+    }
+
+    private void AddDetail(string label, string value)
+    {
+        _details.Add(new DetailItem(label, string.IsNullOrWhiteSpace(value) ? "—" : value));
     }
 
     private void RecordsGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -401,6 +450,8 @@ public partial class DataBrowserWindow : WorkspacePage
         return int.TryParse(notes[prefix.Length..], out var quarter) && quarter is >= 1 and <= 4
             ? quarter : null;
     }
+
+    private sealed record DetailItem(string Label, string Value);
 
     private sealed class PersonListRow
     {
