@@ -279,6 +279,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
             if (_editingTransactionId.HasValue && method == FinancialTransactionMethod.Check)
                 throw new InvalidOperationException("تبدیل عملیات عادی به چک از فرم ویرایش مجاز نیست؛ چک باید در دفتر چک ثبت شود.");
+            if (_editingCheckId.HasValue && method != FinancialTransactionMethod.Check)
+                throw new InvalidOperationException("در حالت ویرایش چک، روش عملیات را نمی‌توان به پرداخت یا دریافت عادی تغییر داد.");
             var amount = 0L;
             var transactionDate = default(DateOnly);
             if (method != FinancialTransactionMethod.Check)
