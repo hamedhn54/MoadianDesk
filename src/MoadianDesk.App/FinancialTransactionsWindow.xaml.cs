@@ -150,6 +150,43 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         }
     }
 
+    private async void CheckHistory_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not Button { Tag: Guid checkId })
+                throw new InvalidOperationException("چک انتخاب‌شده معتبر نیست.");
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var events = await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(x => x.CheckInstrumentId == checkId).ToListAsync();
+            var lines = events.OrderBy(x => x.CreatedAtUtc).Select(x =>
+                $"{x.CreatedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {EventText(x.EventType)} | {x.AmountRial:N0} ریال" +
+                (x.EffectiveDate.HasValue ? $" | تاریخ اثر: {FormatJalali(x.EffectiveDate.Value)}" : "") +
+                (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}"));
+            MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, lines),
+                "سابقه چک", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "نمایش سابقه چک ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string EventText(FinancialEventType type) => type switch
+    {
+        FinancialEventType.Created => "ثبت اولیه",
+        FinancialEventType.Updated => "ویرایش",
+        FinancialEventType.Cleared => "وصول",
+        FinancialEventType.Bounced => "برگشت",
+        FinancialEventType.Reversed => "معکوس‌سازی / ابطال",
+        FinancialEventType.AllocationCreated => "ایجاد تخصیص",
+        FinancialEventType.AllocationReversed => "برگشت اثر تخصیص",
+        FinancialEventType.AllocationStatusChanged => "تغییر وضعیت تخصیص",
+        _ => "رویداد مالی"
+    };
+
     private async void CheckStatus_Click(object sender, RoutedEventArgs e)
     {
         try
