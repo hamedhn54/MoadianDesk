@@ -258,6 +258,68 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task InitializeAsync_RepairsExistingAllocationsForPreviouslyBouncedChecks()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
+        var transaction = new FinancialTransaction
+        {
+            PersonId = person.Id, Direction = FinancialTransactionDirection.Receipt,
+            Method = FinancialTransactionMethod.Check, AmountRial = 700,
+            TransactionDate = new DateOnly(2026, 10, 10)
+        };
+        var check = new CheckInstrument
+        {
+            PersonId = person.Id, Direction = CheckDirection.Received, CheckNumber = "LEGACY-BOUNCED",
+            AmountRial = 700, InstrumentDate = new DateOnly(2026, 10, 1),
+            DueDate = new DateOnly(2026, 10, 10), ClearedDate = new DateOnly(2026, 10, 10),
+            Status = CheckStatus.Bounced, FinancialTransaction = transaction
+        };
+        database.Context.FinancialTransactions.Add(transaction);
+        database.Context.CheckInstruments.Add(check);
+        database.Context.PaymentAllocations.Add(new PaymentAllocation
+        {
+            FinancialTransaction = transaction, Invoice = invoice, AmountRial = 400
+        });
+        invoice.InternalBalanceRial = 600;
+        database.Context.FinancialTransactionEvents.AddRange(
+            new FinancialTransactionEvent
+            {
+                FinancialTransaction = transaction, CheckInstrument = check,
+                EventType = FinancialEventType.Cleared, AmountRial = 700,
+                EffectiveDate = new DateOnly(2026, 10, 10)
+            },
+            new FinancialTransactionEvent
+            {
+                FinancialTransaction = transaction, CheckInstrument = check,
+                EventType = FinancialEventType.Bounced, AmountRial = 700,
+                EffectiveDate = new DateOnly(2026, 10, 12)
+            },
+            new FinancialTransactionEvent
+            {
+                FinancialTransaction = transaction, CheckInstrument = check,
+                EventType = FinancialEventType.Reversed, AmountRial = 700,
+                EffectiveDate = new DateOnly(2026, 10, 12)
+            },
+            new FinancialTransactionEvent
+            {
+                FinancialTransaction = transaction, EventType = FinancialEventType.AllocationCreated,
+                AmountRial = 400, EffectiveDate = new DateOnly(2026, 10, 10),
+                Notes = invoice.TaxInvoiceNumber
+            });
+        await database.Context.SaveChangesAsync();
+
+        await MoadianDatabase.InitializeAsync(database.Context);
+
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+        Assert.Equal(1, await database.Context.FinancialTransactionEvents.CountAsync(
+            x => x.EventType == FinancialEventType.AllocationReversed));
+        Assert.Equal(1, await database.Context.FinancialTransactionEvents.CountAsync(
+            x => x.EventType == FinancialEventType.Reversed));
+    }
+
+    [Fact]
     public async Task UpdateTransaction_ChangesDetailsWithoutChangingExistingInvoiceAllocation()
     {
         await using var database = await TestDatabase.CreateAsync();
