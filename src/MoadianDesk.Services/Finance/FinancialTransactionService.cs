@@ -469,8 +469,12 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             if (!invoice.IsEligibleForDefinitiveBalance || invoice.IsRejected ||
                 invoice.IsVoided || invoice.IsAwaitingResponse || invoice.SystemSettlementBalanceRial <= 0)
                 throw new InvalidOperationException("فقط صورتحساب نسیه تأییدشده و دارای مانده قابل تخصیص است.");
-            if (allocation.AmountRial > invoice.InternalBalanceRial)
-                throw new InvalidOperationException($"مبلغ تخصیص به صورتحساب {invoice.TaxInvoiceNumber} از مانده باز برنامه بیشتر است.");
+            var pendingReserved = await _db.PaymentAllocations
+                .Where(a => a.InvoiceId == invoice.Id && !a.IsFinanciallyReversed &&
+                    a.SystemStatus == AllocationSystemStatus.Pending)
+                .SumAsync(a => (long?)a.AmountRial, cancellationToken) ?? 0;
+            if (allocation.AmountRial > invoice.InternalBalanceRial - pendingReserved)
+                throw new InvalidOperationException($"مبلغ تخصیص به صورتحساب {invoice.TaxInvoiceNumber} از مانده قابل تخصیص پس از کسر موارد در انتظار واکنش بیشتر است.");
         }
 
         var transaction = new FinancialTransaction
