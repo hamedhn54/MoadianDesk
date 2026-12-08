@@ -1,0 +1,56 @@
+<local:WorkspacePage x:Class="MoadianDesk.App.BackupRestoreWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MoadianDesk.App"
+        FlowDirection="RightToLeft"
+        Background="#F4F6FA" FontFamily="Segoe UI" FontSize="13">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="پشتیبان‌گیری و بازیابی اطلاعات" FontSize="23" FontWeight="Bold" Foreground="#172B4D"/>
+            <TextBlock Text="تهیه نسخه امن از پایگاه داده و بازگردانی اطلاعات از فایل پشتیبان معتبر"
+                       Foreground="#64748B" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,22,0,18">
+            <StackPanel>
+                <Border Background="White" BorderBrush="#D9E0EA" BorderThickness="1" CornerRadius="14" Padding="22" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="پایگاه داده فعلی" FontSize="16" FontWeight="Bold" Foreground="#172B4D"/>
+                        <TextBlock x:Name="DatabasePathText" Foreground="#64748B" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                        <TextBlock Text="نسخه پشتیبان شامل تمام اطلاعات اشخاص، صورتحساب‌ها، عملیات مالی، تخصیص‌ها، چک‌ها و سوابق آن‌هاست."
+                                   Foreground="#475569" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                        <Button Content="تهیه نسخه پشتیبان..." Click="CreateBackup_Click"
+                                Height="42" Margin="0,18,0,0" Padding="16,8" HorizontalAlignment="Right"
+                                Background="#183153" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="White" BorderBrush="#D9E0EA" BorderThickness="1" CornerRadius="14" Padding="22">
+                    <StackPanel>
+                        <TextBlock Text="بازیابی از نسخه پشتیبان" FontSize="16" FontWeight="Bold" Foreground="#172B4D"/>
+                        <Border Background="#FFF4E5" BorderBrush="#F3D2A0" BorderThickness="1" CornerRadius="9" Padding="13" Margin="0,12,0,0">
+                            <TextBlock Text="هشدار: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از جایگزینی، برنامه به‌صورت خودکار از پایگاه داده فعلی نسخه ایمنی می‌سازد."
+                                       Foreground="#8A4B08" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </Border>
+                        <TextBlock Text="فایل انتخابی پیش از بازیابی از نظر سلامت SQLite و ساختار پایگاه داده بررسی می‌شود. فایل نامعتبر یا متعلق به نسخه جدیدتر برنامه پذیرفته نخواهد شد."
+                                   Foreground="#475569" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                        <Button x:Name="RestoreButton" Content="انتخاب فایل و بازیابی..." Click="RestoreBackup_Click"
+                                Height="42" Margin="0,18,0,0" Padding="16,8" HorizontalAlignment="Right"
+                                Background="#B42318" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#EEF2F7" CornerRadius="9" Padding="13" Margin="0,16,0,0">
+                    <TextBlock x:Name="StatusText" Foreground="#475569" TextWrapping="Wrap"
+                               Text="وضعیت: آماده"/>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2">
+            <Button Content="بستن" Width="100" Height="40" Click="Close_Click" HorizontalAlignment="Left"
+                    Background="#E9EDF3" BorderThickness="0" Foreground="#334155"/>
+        </Grid>
+    </Grid>
+</local:WorkspacePage>
