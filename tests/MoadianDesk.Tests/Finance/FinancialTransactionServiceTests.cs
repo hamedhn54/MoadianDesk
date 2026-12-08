@@ -10,7 +10,7 @@ namespace MoadianDesk.Tests.Finance;
 public sealed class FinancialTransactionServiceTests
 {
     [Fact]
-    public async Task CreatePayment_AllocatesPartiallyAndReducesProgramOutstandingBalance()
+    public async Task CreatePayment_AllocationStartsPendingWithoutReducingProgramOutstandingBalance()
     {
         await using var database = await TestDatabase.CreateAsync();
         var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
@@ -22,8 +22,9 @@ public sealed class FinancialTransactionServiceTests
             [new FinancialAllocationInput(invoice.Id, 400)]));
 
         Assert.Equal(700, transaction.AmountRial);
-        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Equal(400, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+        Assert.Equal(AllocationSystemStatus.Pending, (await database.Context.PaymentAllocations.SingleAsync()).SystemStatus);
         Assert.Equal(2, await database.Context.FinancialTransactionEvents.CountAsync());
     }
 
@@ -54,11 +55,12 @@ public sealed class FinancialTransactionServiceTests
             700, new DateOnly(2026, 10, 10), null, []));
 
         await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
-        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 200)]);
 
-        Assert.Equal(400, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
-        Assert.Equal(600, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(2, await database.Context.PaymentAllocations.CountAsync());
+        Assert.Equal(600, await database.Context.PaymentAllocations.SumAsync(x => x.AmountRial));
         Assert.Equal(2, await database.Context.FinancialTransactionEvents.CountAsync(x =>
             x.EventType == FinancialEventType.AllocationCreated));
     }
@@ -77,7 +79,7 @@ public sealed class FinancialTransactionServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 201)]));
 
-        Assert.Equal(700, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Equal(300, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
     }
 
@@ -198,13 +200,17 @@ public sealed class FinancialTransactionServiceTests
         await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 10, 10));
         var transaction = await database.Context.FinancialTransactions.SingleAsync();
         await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
-        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
 
         await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 12));
 
         Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
-        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+        Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
+        Assert.True((await database.Context.PaymentAllocations.SingleAsync()).IsFinanciallyReversed);
         Assert.Equal(CheckStatus.Bounced, (await database.Context.CheckInstruments.SingleAsync()).Status);
         Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
             x => x == FinancialEventType.AllocationCreated);
