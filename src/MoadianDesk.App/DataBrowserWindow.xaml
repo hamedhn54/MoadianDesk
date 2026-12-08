@@ -86,7 +86,7 @@
             </StackPanel>
         </Border>
         <Grid Grid.Row="2">
-            <Grid.RowDefinitions><RowDefinition Height="2.15*"/><RowDefinition Height="0.95*"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="1.85*"/><RowDefinition Height="1.25*"/></Grid.RowDefinitions>
             <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
                 <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                           CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
@@ -97,7 +97,7 @@
                           SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp">
                 </DataGrid>
             </Border>
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="170">
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">
                 <Grid FlowDirection="RightToLeft">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Text="جزئیات رکورد انتخاب‌شده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
@@ -113,13 +113,14 @@
                                 <DataTemplate>
                                     <Border Background="#F7F9FC" BorderBrush="{StaticResource Brush.Border}"
                                             BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="4">
-                                        <Grid FlowDirection="RightToLeft">
-                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Grid FlowDirection="RightToLeft" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Label}" Foreground="{StaticResource Brush.Muted}"
-                                                       FontSize="11" TextAlignment="Right" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Grid.Row="1" Text="{Binding Value}" Foreground="{StaticResource Brush.Text}"
-                                                       FontSize="13" FontWeight="SemiBold" Margin="0,5,0,0"
-                                                       TextWrapping="Wrap" TextAlignment="Right" HorizontalAlignment="Stretch"/>
+                                                       FontSize="10.5" TextAlignment="Right" VerticalAlignment="Center"
+                                                       Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{StaticResource Brush.Text}"
+                                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" TextAlignment="Right"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
