@@ -71,10 +71,11 @@
         </Border>
 
         <Grid Grid.Row="2" Margin="0,0,0,14">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="StatusText" Text="شخص و صورتحساب‌های باز را انتخاب و مبلغ تخصیص را وارد کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" Content="ثبت عملیات" Click="Save_Click" IsDefault="False" IsCancel="False" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
-            <Button Grid.Column="2" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="StatusText" Text="برای اصلاح هر عملیات، دکمه ویرایش را در سوابق انتخاب کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
+            <Button x:Name="SaveButton" Grid.Column="1" Content="ثبت عملیات" Click="Save_Click" IsDefault="False" IsCancel="False" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+            <Button x:Name="CancelEditButton" Grid.Column="2" Content="لغو ویرایش" Click="CancelEdit_Click" Visibility="Collapsed" Padding="16,10" Margin="4,0" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
+            <Button Grid.Column="3" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
 
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12" MaxHeight="300">
@@ -91,6 +92,13 @@
                                 <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="150"/>
                                 <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
                                 <DataGridTextColumn Header="تخصیص‌یافته (ریال)" Binding="{Binding AllocatedLabel}" Width="160"/>
+                                <DataGridTemplateColumn Header="عملیات" Width="85">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="ویرایش" Tag="{Binding Id}" IsEnabled="{Binding CanEdit}" Click="EditTransaction_Click" Padding="8,3"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
