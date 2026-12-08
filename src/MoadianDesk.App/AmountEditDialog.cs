@@ -41,7 +41,7 @@ internal sealed class AmountEditDialog : Window
     public long AmountRial { get; private set; }
     public string? Notes { get; private set; }
 
-    public static (long AmountRial, string? Notes)? Show(Window owner, long currentAmount, string title)
+    public static (long AmountRial, string? Notes)? ShowForAmount(Window owner, long currentAmount, string title)
     {
         var dialog = new AmountEditDialog(owner, currentAmount, title);
         return dialog.ShowDialog() == true ? (dialog.AmountRial, dialog.Notes) : null;
