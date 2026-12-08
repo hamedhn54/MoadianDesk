@@ -34,6 +34,47 @@ public sealed class FinancialSchemaTests
     }
 
     [Fact]
+    public async Task Migration_moves_legacy_allocations_to_pending_and_restores_invoice_balance()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext(path);
+            await MoadianDatabase.InitializeAsync(db);
+            var person = NewPerson("شرکت نمونه");
+            var invoice = NewInvoice(person, 1_000);
+            var transaction = NewTransaction(person, 600);
+            db.AddRange(person, invoice, transaction);
+            await db.SaveChangesAsync();
+
+            var allocation = new PaymentAllocation
+            {
+                FinancialTransactionId = transaction.Id,
+                InvoiceId = invoice.Id,
+                AmountRial = 600,
+                SystemStatus = AllocationSystemStatus.Confirmed
+            };
+            db.PaymentAllocations.Add(allocation);
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlRawAsync(
+                """UPDATE "Invoices" SET "InternalBalanceRial" = 400 WHERE "Id" = {0}""", invoice.Id.ToString());
+            await db.Database.ExecuteSqlRawAsync(
+                """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" = 6;""");
+            await MoadianDatabase.InitializeAsync(db);
+
+            var migratedAllocation = await db.PaymentAllocations.SingleAsync();
+            Assert.Equal(AllocationSystemStatus.Pending, migratedAllocation.SystemStatus);
+            Assert.Equal(1_000, (await db.Invoices.SingleAsync()).InternalBalanceRial);
+            var history = await db.PaymentAllocationStatusHistory.SingleAsync();
+            Assert.Null(history.PreviousStatus);
+            Assert.Equal(AllocationSystemStatus.Pending, history.NewStatus);
+            Assert.Contains("وضعیت واکنش", history.Notes);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task Allocation_rejects_invoice_belonging_to_another_person()
     {
         var path = NewDatabasePath();
