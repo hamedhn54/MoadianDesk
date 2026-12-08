@@ -104,7 +104,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             // the allocation history as append-only audit events.
             if (wasCleared && check.FinancialTransactionId.HasValue) {
                 var financialId = check.FinancialTransactionId.Value;
-                var clearedEvent = await _db.FinancialTransactionEvents
+                var clearedEvents = await _db.FinancialTransactionEvents
                     .Where(x => x.FinancialTransactionId == financialId &&
                         x.CheckInstrumentId == check.Id && x.EventType == FinancialEventType.Cleared)
                     .ToListAsync(cancellationToken);
