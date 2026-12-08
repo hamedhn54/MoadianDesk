@@ -17,6 +17,14 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await LoadDashboardAsync();
     }
 
+    private async void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, WorkspaceTabs) || WorkspaceTabs.SelectedIndex != 0)
+            return;
+
+        await LoadDashboardAsync();
+    }
+
     private async Task LoadDashboardAsync()
     {
         try
