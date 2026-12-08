@@ -88,7 +88,7 @@
                     </Border>
                 </Grid>
             </Border>
-            <TabControl x:Name="WorkspaceTabs" Grid.Column="1" Background="{StaticResource Brush.Canvas}" BorderThickness="0">
+            <TabControl x:Name="WorkspaceTabs" Grid.Column="1" Background="{StaticResource Brush.Canvas}" BorderThickness="0" SelectionChanged="WorkspaceTabs_SelectionChanged">
                 <TabItem Header="داشبورد">
                   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="34,30,34,36">
