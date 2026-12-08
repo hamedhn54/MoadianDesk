@@ -230,11 +230,25 @@ public partial class AllocationManagementPage : WorkspacePage
         await MoadianDatabase.InitializeAsync(db);
         var history = await db.PaymentAllocationStatusHistory.AsNoTracking()
             .Where(x => x.PaymentAllocationId == row.Id).ToListAsync();
-        var lines = history.OrderBy(x => x.ChangedAtUtc).Select(x =>
-            $"{x.ChangedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
-            (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}"));
+        var allocation = await db.PaymentAllocations.AsNoTracking()
+            .Include(x => x.FinancialTransaction)
+            .Include(x => x.Invoice)
+            .SingleAsync(x => x.Id == row.Id);
+        var statusLines = history.Select(x => (
+            Time: x.ChangedAtUtc,
+            Text: $"{(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
+                (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}")));
+        var amountEvents = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                x.EventType == FinancialEventType.Updated)
+            .ToListAsync();
+        var amountLines = amountEvents
+            .Where(x => x.Notes != null && x.Notes.Contains($"ویرایش مبلغ تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber}"))
+            .Select(x => (Time: x.CreatedAtUtc, Text: x.Notes!));
+        var lines = statusLines.Concat(amountLines).OrderBy(x => x.Time)
+            .Select(x => $"{x.Time.ToLocalTime():yyyy/MM/dd HH:mm} | {x.Text}");
         MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, lines),
-            "سابقه وضعیت تخصیص", MessageBoxButton.OK, MessageBoxImage.Information);
+            "سابقه وضعیت و مبلغ تخصیص", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static string GetStatusText(AllocationSystemStatus status) => status switch
