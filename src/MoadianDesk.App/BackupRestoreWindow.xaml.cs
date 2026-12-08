@@ -13,18 +13,10 @@ public partial class BackupRestoreWindow : WorkspacePage
     [
         "SchemaVersions",
         "Persons",
-        "PersonIdentifiers",
-        "PersonRoles",
         "Invoices",
-        "InvoiceReferences",
-        "InvoiceChangeHistory",
-        "ImportBatches",
-        "FiscalYears",
         "FinancialTransactions",
         "PaymentAllocations",
-        "PaymentAllocationStatusHistory",
-        "CheckInstruments",
-        "FinancialTransactionEvents"
+        "CheckInstruments"
     ];
 
     private bool _isRunning;
@@ -256,10 +248,8 @@ public partial class BackupRestoreWindow : WorkspacePage
             tablesCommand.CommandText = """
                 SELECT COUNT(*) FROM sqlite_master
                 WHERE type = 'table' AND name IN (
-                    'SchemaVersions', 'Persons', 'PersonIdentifiers', 'PersonRoles',
-                    'Invoices', 'InvoiceReferences', 'InvoiceChangeHistory', 'ImportBatches',
-                    'FiscalYears', 'FinancialTransactions', 'PaymentAllocations',
-                    'PaymentAllocationStatusHistory', 'CheckInstruments', 'FinancialTransactionEvents'
+                    'SchemaVersions', 'Persons', 'Invoices',
+                    'FinancialTransactions', 'PaymentAllocations', 'CheckInstruments'
                 );
                 """;
             var tableCount = Convert.ToInt32(tablesCommand.ExecuteScalar());
