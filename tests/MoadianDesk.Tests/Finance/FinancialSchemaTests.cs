@@ -57,8 +57,9 @@ public sealed class FinancialSchemaTests
             db.PaymentAllocations.Add(allocation);
             await db.SaveChangesAsync();
 
-            await db.Database.ExecuteSqlRawAsync(
-                """UPDATE "Invoices" SET "InternalBalanceRial" = 400 WHERE "Id" = {0}""", invoice.Id.ToString());
+            // Recreate the legacy state: the old allocation had already reduced the invoice balance.
+            invoice.InternalBalanceRial = 400;
+            await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync(
                 """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" = 6;""");
             db.ChangeTracker.Clear();
