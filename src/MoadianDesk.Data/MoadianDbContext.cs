@@ -15,6 +15,7 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<FinancialTransaction> FinancialTransactions => Set<FinancialTransaction>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<PaymentAllocationStatusHistory> PaymentAllocationStatusHistory => Set<PaymentAllocationStatusHistory>();
     public DbSet<CheckInstrument> CheckInstruments => Set<CheckInstrument>();
     public DbSet<FinancialTransactionEvent> FinancialTransactionEvents => Set<FinancialTransactionEvent>();
 
@@ -49,8 +50,17 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         {
             e.ToTable("PaymentAllocations", t => t.HasCheckConstraint("CK_PaymentAllocations_Amount_Positive", "\"AmountRial\" > 0"));
             e.HasKey(x => x.Id);
-            e.HasIndex(x => new { x.FinancialTransactionId, x.InvoiceId }).IsUnique();
+            e.HasIndex(x => new { x.FinancialTransactionId, x.InvoiceId });
+            e.HasIndex(x => new { x.InvoiceId, x.SystemStatus, x.IsFinanciallyReversed });
             e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.StatusHistory).WithOne(x => x.PaymentAllocation).HasForeignKey(x => x.PaymentAllocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PaymentAllocationStatusHistory>(e =>
+        {
+            e.ToTable("PaymentAllocationStatusHistory");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.HasIndex(x => new { x.PaymentAllocationId, x.ChangedAtUtc });
         });
         modelBuilder.Entity<CheckInstrument>(e =>
         {

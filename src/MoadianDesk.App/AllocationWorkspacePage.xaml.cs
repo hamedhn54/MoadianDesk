@@ -93,7 +93,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             .Where(c => c.FinancialTransactionId.HasValue && checkIds.Contains(c.FinancialTransactionId.Value) && c.Status == CheckStatus.Cleared)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
         txs = txs.Where(t => t.Method != FinancialTransactionMethod.Check || clearedCheckIds.Contains(t.Id))
-            .Where(t => t.AmountRial - t.Allocations.Sum(a => a.AmountRial) > 0)
+            .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial) > 0)
             .OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.CreatedAtUtc).ToList();
         _loading = true;
         try
@@ -101,8 +101,8 @@ public partial class AllocationWorkspacePage : WorkspacePage
             TransactionCombo.ItemsSource = txs.Select(t => new TransactionChoice
             {
                 Id = t.Id, AmountRial = t.AmountRial,
-                AllocatedRial = t.Allocations.Sum(a => a.AmountRial),
-                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Sum(a => a.AmountRial):N0}"
+                AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial),
+                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial):N0}"
             }).ToList();
             TransactionCombo.SelectedIndex = txs.Count > 0 ? 0 : -1;
         }
@@ -127,18 +127,30 @@ public partial class AllocationWorkspacePage : WorkspacePage
                 i.SystemSettlementBalanceRial > 0 && i.IsEligibleForDefinitiveBalance &&
                 !i.IsRejected && !i.IsVoided && !i.IsAwaitingResponse)
             .OrderBy(i => i.IssueDate).ToListAsync();
-        var existing = await db.PaymentAllocations.AsNoTracking()
-            .Where(a => a.FinancialTransactionId == transactionId)
-            .ToDictionaryAsync(a => a.InvoiceId, a => a.AmountRial);
+        var existingAllocations = await db.PaymentAllocations.AsNoTracking()
+            .Where(a => a.FinancialTransactionId == transactionId).ToListAsync();
+        var existing = existingAllocations.Where(a => !a.IsFinanciallyReversed)
+            .GroupBy(a => a.InvoiceId).ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
+        var invoiceIds = invoices.Select(i => i.Id).ToList();
+        var pendingAllocations = await db.PaymentAllocations.AsNoTracking()
+            .Where(a => invoiceIds.Contains(a.InvoiceId) && !a.IsFinanciallyReversed &&
+                a.SystemStatus == AllocationSystemStatus.Pending).ToListAsync();
+        var pendingReserved = pendingAllocations.GroupBy(a => a.InvoiceId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
         foreach (var invoice in invoices)
+        {
+            var available = invoice.InternalBalanceRial -
+                (pendingReserved.TryGetValue(invoice.Id, out var reserved) ? reserved : 0);
+            if (available <= 0) continue;
             _rows.Add(new InvoiceAllocationRow
             {
                 InvoiceId = invoice.Id, TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                 IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
-                RemainingBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
+                RemainingBalanceLabel = available.ToString("N0"),
                 ExistingAllocationLabel = existing.TryGetValue(invoice.Id, out var value) ? value.ToString("N0") : "۰",
                 AllocationAmountText = "0"
             });
+        }
         var choice = TransactionCombo.SelectedItem as TransactionChoice;
         if (choice is not null)
         {
@@ -146,8 +158,8 @@ public partial class AllocationWorkspacePage : WorkspacePage
             AllocatedAmountText.Text = choice.AllocatedRial.ToString("N0");
             UnallocatedAmountText.Text = (choice.AmountRial - choice.AllocatedRial).ToString("N0");
         }
-        StatusText.Text = invoices.Count == 0 ? "برای این شخص صورتحساب باز و قابل تخصیصی وجود ندارد." :
-            $"{invoices.Count:N0} صورتحساب باز برای تخصیص در دسترس است.";
+        StatusText.Text = _rows.Count == 0 ? "صورتحساب بازی با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش وجود ندارد." :
+            $"{_rows.Count:N0} صورتحساب با مانده قابل تخصیص در دسترس است.";
     }
 
     private async void SaveAllocation_Click(object sender, RoutedEventArgs e)

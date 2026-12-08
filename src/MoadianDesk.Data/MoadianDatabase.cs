@@ -280,6 +280,81 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 6)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                if (!await HasColumnAsync(db, "PaymentAllocations", "SystemStatus", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "SystemStatus" INTEGER NOT NULL DEFAULT 1;""", cancellationToken);
+                if (!await HasColumnAsync(db, "PaymentAllocations", "StatusChangedAtUtc", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "StatusChangedAtUtc" TEXT NOT NULL DEFAULT '2000-01-01T00:00:00Z';""", cancellationToken);
+                if (!await HasColumnAsync(db, "PaymentAllocations", "IsFinanciallyReversed", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "IsFinanciallyReversed" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
+                await db.Database.ExecuteSqlRawAsync("""
+                    -- Historical allocations have no recorded system response. Restore their former
+                    -- balance deductions and move them to Pending so users can classify each one.
+                    UPDATE "Invoices"
+                    SET "InternalBalanceRial" = "InternalBalanceRial" + COALESCE((
+                        SELECT SUM(a."AmountRial") FROM "PaymentAllocations" a
+                        WHERE a."InvoiceId" = "Invoices"."Id" AND a."IsFinanciallyReversed" = 0
+                    ), 0)
+                    WHERE EXISTS (
+                        SELECT 1 FROM "PaymentAllocations" a
+                        WHERE a."InvoiceId" = "Invoices"."Id" AND a."IsFinanciallyReversed" = 0
+                    );
+                    UPDATE "PaymentAllocations"
+                    SET "StatusChangedAtUtc" = "CreatedAtUtc", "SystemStatus" = 1;
+
+                    DROP INDEX IF EXISTS "IX_PaymentAllocations_FinancialTransactionId_InvoiceId";
+                    CREATE INDEX IF NOT EXISTS "IX_PaymentAllocations_FinancialTransactionId_InvoiceId"
+                        ON "PaymentAllocations" ("FinancialTransactionId", "InvoiceId");
+                    CREATE INDEX IF NOT EXISTS "IX_PaymentAllocations_InvoiceId_SystemStatus_IsFinanciallyReversed"
+                        ON "PaymentAllocations" ("InvoiceId", "SystemStatus", "IsFinanciallyReversed");
+                    CREATE TABLE IF NOT EXISTS "PaymentAllocationStatusHistory" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_PaymentAllocationStatusHistory" PRIMARY KEY,
+                        "PaymentAllocationId" TEXT NOT NULL,
+                        "PreviousStatus" INTEGER NULL,
+                        "NewStatus" INTEGER NOT NULL,
+                        "Notes" TEXT NULL,
+                        "ChangedAtUtc" TEXT NOT NULL,
+                        CONSTRAINT "FK_PaymentAllocationStatusHistory_PaymentAllocations_PaymentAllocationId"
+                            FOREIGN KEY ("PaymentAllocationId") REFERENCES "PaymentAllocations" ("Id") ON DELETE RESTRICT
+                    );
+                    CREATE INDEX IF NOT EXISTS "IX_PaymentAllocationStatusHistory_PaymentAllocationId_ChangedAtUtc"
+                        ON "PaymentAllocationStatusHistory" ("PaymentAllocationId", "ChangedAtUtc");
+                    DROP TRIGGER IF EXISTS "TR_PaymentAllocations_ValidateUpdate";
+                    CREATE TRIGGER "TR_PaymentAllocations_ValidateUpdate"
+                    BEFORE UPDATE ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                        ) THEN RAISE(ABORT, 'Allocation party or direction mismatch') END;
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId" AND "Id" <> NEW."Id"), 0) + NEW."AmountRial"
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+                    END;
+                    INSERT INTO "PaymentAllocationStatusHistory" ("Id", "PaymentAllocationId", "PreviousStatus", "NewStatus", "Notes", "ChangedAtUtc")
+                    SELECT lower(hex(randomblob(16))), "Id", NULL, 1,
+                        'وضعیت واکنش این تخصیص از سوابق قبلی مشخص نیست؛ برای تعیین وضعیت توسط کاربر در انتظار واکنش قرار گرفت.', "StatusChangedAtUtc"
+                    FROM "PaymentAllocations"
+                    WHERE NOT EXISTS (SELECT 1 FROM "PaymentAllocationStatusHistory" h WHERE h."PaymentAllocationId" = "PaymentAllocations"."Id");
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (6, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 
     private static async Task ReverseLegacyBouncedCheckAllocationsAsync(
@@ -353,6 +428,12 @@ public static class MoadianDatabase
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('CheckInstruments') WHERE name = 'BranchName'""",
             ("CheckInstruments", "AccountHolder") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('CheckInstruments') WHERE name = 'AccountHolder'""",
+            ("PaymentAllocations", "SystemStatus") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('PaymentAllocations') WHERE name = 'SystemStatus'""",
+            ("PaymentAllocations", "StatusChangedAtUtc") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('PaymentAllocations') WHERE name = 'StatusChangedAtUtc'""",
+            ("PaymentAllocations", "IsFinanciallyReversed") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('PaymentAllocations') WHERE name = 'IsFinanciallyReversed'""",
             _ => throw new ArgumentOutOfRangeException(nameof(column))
         };
         var rows = await db.Database.SqlQueryRaw<int>(sql).ToListAsync(cancellationToken);

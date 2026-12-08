@@ -60,7 +60,7 @@
               <DataGrid.Columns>
                 <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxInvoiceNumber}" Width="2*" IsReadOnly="True"/>
                 <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="115" IsReadOnly="True"/>
-                <DataGridTextColumn Header="مانده باز فعلی (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="160" IsReadOnly="True"/>
+                <DataGridTextColumn Header="مانده قابل تخصیص (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="160" IsReadOnly="True"/>
                 <DataGridTextColumn Header="تخصیص قبلی از این عملیات" Binding="{Binding ExistingAllocationLabel}" Width="160" IsReadOnly="True"/>
                 <DataGridTextColumn Header="مبلغ تخصیص جدید (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180">
                   <DataGridTextColumn.EditingElementStyle>
