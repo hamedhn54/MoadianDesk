@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -12,6 +13,7 @@ namespace MoadianDesk.App;
 public partial class AllocationManagementPage : WorkspacePage
 {
     private readonly ObservableCollection<AllocationRow> _rows = [];
+    private readonly List<AllocationRow> _allRows = [];
     private bool _ready;
     private bool _loading;
 
@@ -19,7 +21,6 @@ public partial class AllocationManagementPage : WorkspacePage
     {
         InitializeComponent();
         AllocationsGrid.ItemsSource = _rows;
-        FilterStatusCombo.SelectedIndex = 0;
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -29,9 +30,65 @@ public partial class AllocationManagementPage : WorkspacePage
         await LoadAsync();
     }
 
-    private async void FilterStatusCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ColumnFilter_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_ready && !_loading) await LoadAsync();
+        if (!_ready || sender is not TextBox box || box.Tag is not string key) return;
+        ApplyTextFilter(key, box.Text);
+    }
+
+    private void ColumnChoiceFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _loading || sender is not ComboBox combo || combo.Tag is not string key) return;
+        var item = combo.SelectedItem as ComboBoxItem;
+        var value = key is "Direction" ? item?.Content?.ToString() : item?.Tag?.ToString();
+        ApplyChoiceFilter(key, value);
+    }
+
+    private void ApplyTextFilter(string key, string? value)
+    {
+        _textFilters[key] = value?.Trim() ?? "";
+        ApplyFilters();
+    }
+
+    private void ApplyChoiceFilter(string key, string? value)
+    {
+        _choiceFilters[key] = value ?? "";
+        ApplyFilters();
+    }
+
+    private readonly Dictionary<string, string> _textFilters = new();
+    private readonly Dictionary<string, string> _choiceFilters = new();
+
+    private void ApplyFilters()
+    {
+        var filtered = _allRows.Where(row =>
+            Matches(row.TransactionDateLabel, "Date") &&
+            Matches(row.PersonName, "Person") &&
+            Matches(row.InvoiceNumber, "Invoice") &&
+            Matches(row.AmountLabel, "Amount") &&
+            Matches(row.MethodLabel, "Method") &&
+            Matches(row.DirectionLabel, "Direction", true) &&
+            MatchesStatus(row.Status, "Status") &&
+            MatchesStatus(row.SelectedStatus, "SelectedStatus")).ToList();
+
+        _rows.Clear();
+        foreach (var row in filtered) _rows.Add(row);
+        StatusText.Text = $"{_rows.Count:N0} از {_allRows.Count:N0} تخصیص نمایش داده شد.";
+    }
+
+    private bool Matches(string source, string key, bool choice = false)
+    {
+        var filter = choice
+            ? _choiceFilters.GetValueOrDefault(key, "")
+            : _textFilters.GetValueOrDefault(key, "");
+        return string.IsNullOrWhiteSpace(filter) || source.Contains(filter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool MatchesStatus(AllocationSystemStatus status, string key)
+    {
+        var filter = _choiceFilters.GetValueOrDefault(key, "");
+        return string.IsNullOrWhiteSpace(filter) ||
+            Enum.TryParse<AllocationSystemStatus>(filter, out var selected) && status == selected;
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
@@ -43,31 +100,23 @@ public partial class AllocationManagementPage : WorkspacePage
             _loading = true;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            IQueryable<PaymentAllocation> query = db.PaymentAllocations.AsNoTracking()
+            var allocations = await db.PaymentAllocations.AsNoTracking()
                 .Include(a => a.Invoice).ThenInclude(i => i.Person)
                 .Include(a => a.FinancialTransaction).ThenInclude(t => t.Person)
-                .Include(a => a.StatusHistory)
-                .AsQueryable();
+                .OrderByDescending(a => a.CreatedAtUtc).ToListAsync();
 
-            var filter = (FilterStatusCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
-            if (Enum.TryParse<AllocationSystemStatus>(filter, out var selected))
-                query = query.Where(a => a.SystemStatus == selected);
-
-            var allocations = (await query.ToListAsync())
-                .OrderByDescending(a => a.CreatedAtUtc).ToList();
-            _rows.Clear();
+            _allRows.Clear();
             foreach (var a in allocations)
             {
-                var person = a.FinancialTransaction.Person.DisplayName;
                 var date = a.FinancialTransaction.TransactionDate.ToDateTime(TimeOnly.MinValue);
                 var calendar = new PersianCalendar();
                 var status = a.SystemStatus;
-                _rows.Add(new AllocationRow
+                _allRows.Add(new AllocationRow
                 {
                     Id = a.Id,
                     TransactionDateLabel = $"{calendar.GetYear(date):0000}/{calendar.GetMonth(date):00}/{calendar.GetDayOfMonth(date):00}",
                     DirectionLabel = a.FinancialTransaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
-                    PersonName = person,
+                    PersonName = a.FinancialTransaction.Person.DisplayName,
                     InvoiceNumber = a.Invoice.TaxInvoiceNumber,
                     AmountLabel = a.AmountRial.ToString("N0"),
                     MethodLabel = MethodText(a.FinancialTransaction.Method),
@@ -76,18 +125,32 @@ public partial class AllocationManagementPage : WorkspacePage
                     SelectedStatus = status,
                     CanChangeStatus = true,
                     IsFinanciallyReversed = a.IsFinanciallyReversed,
-                    FinancialStateLabel = a.IsFinanciallyReversed ? "معکوس‌شده" :
-                        status == AllocationSystemStatus.Confirmed ? "اثر مالی اعمال‌شده" : "بدون اثر مالی",
                     StatusOptions = StatusChoices.All
                 });
             }
-            StatusText.Text = $"{_rows.Count:N0} تخصیص نمایش داده شد. وضعیت تأییدشده تنها وضعیت دارای اثر بر مانده داخلی است.";
+            ApplyFilters();
         }
         catch (Exception ex)
         {
             StatusText.Text = "بارگذاری تخصیص‌ها ناموفق بود: " + ex.Message;
         }
         finally { _loading = false; }
+    }
+
+    private void CopyInvoiceNumber_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not TextBlock text || string.IsNullOrWhiteSpace(text.Text)) return;
+        try
+        {
+            Clipboard.SetText(text.Text);
+            StatusText.Text = "شماره مالیاتی صورتحساب کپی شد.";
+            e.Handled = true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), "کپی شماره مالیاتی ناموفق بود: " + ex.Message,
+                "کپی شماره مالیاتی", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async void ChangeStatus_Click(object sender, RoutedEventArgs e)
@@ -190,7 +253,6 @@ public partial class AllocationManagementPage : WorkspacePage
         public AllocationSystemStatus Status { get; init; }
         public AllocationSystemStatus SelectedStatus { get; set; }
         public string StatusLabel { get; init; } = "";
-        public string FinancialStateLabel { get; init; } = "";
         public bool CanChangeStatus { get; init; }
         public bool IsFinanciallyReversed { get; init; }
         public ObservableCollection<StatusChoice> StatusOptions { get; init; } = StatusChoices.All;
