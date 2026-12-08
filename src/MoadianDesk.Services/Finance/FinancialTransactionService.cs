@@ -15,6 +15,14 @@ public sealed record CreateFinancialTransactionInput(
     string? Description,
     IReadOnlyCollection<FinancialAllocationInput> Allocations);
 
+public sealed record UpdateFinancialTransactionInput(
+    Guid PersonId,
+    FinancialTransactionDirection Direction,
+    FinancialTransactionMethod Method,
+    long AmountRial,
+    DateOnly TransactionDate,
+    string? Description);
+
 /// <summary>Records actual receipts/payments and allocates them to eligible credit invoices.</summary>
 public sealed class FinancialTransactionService(MoadianDbContext db)
 {
@@ -103,6 +111,68 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return check;
+    }
+
+    public async Task<FinancialTransaction> UpdateAsync(
+        Guid financialTransactionId,
+        UpdateFinancialTransactionInput input,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
+            throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
+        if (input.AmountRial <= 0)
+            throw new InvalidOperationException("مبلغ عملیات باید بیشتر از صفر باشد.");
+        if (input.Method == FinancialTransactionMethod.Check)
+            throw new InvalidOperationException("روش چک از طریق ویرایش عملیات عادی قابل تغییر نیست.");
+        if (input.Direction == FinancialTransactionDirection.Receipt &&
+            input.Method == FinancialTransactionMethod.LetterOfCredit)
+            throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var transaction = await _db.FinancialTransactions
+            .Include(x => x.Allocations)
+            .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
+            ?? throw new InvalidOperationException("عملیات مالی موردنظر پیدا نشد.");
+
+        if (transaction.Method == FinancialTransactionMethod.Check ||
+            await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == transaction.Id, cancellationToken))
+            throw new InvalidOperationException("اطلاعات عملیات مرتبط با چک باید از بخش مدیریت چرخه چک اصلاح شود.");
+
+        var activeAllocated = transaction.Allocations.Sum(x => x.AmountRial);
+        if (input.AmountRial < activeAllocated)
+            throw new InvalidOperationException("مبلغ جدید نمی‌تواند از مجموع تخصیص‌های فعلی کمتر باشد.");
+
+        if (transaction.Allocations.Count > 0 &&
+            (transaction.PersonId != input.PersonId || transaction.Direction != input.Direction))
+            throw new InvalidOperationException("شخص یا جهت عملیات دارای تخصیص را نمی‌توان تغییر داد؛ ابتدا تخصیص‌ها باید اصلاح شوند.");
+
+        if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        var oldDescription = transaction.Description ?? "—";
+        var newDescription = Clean(input.Description) ?? "—";
+        var audit = $"ویرایش عملیات | مبلغ: {transaction.AmountRial:N0} ← {input.AmountRial:N0} | تاریخ: {transaction.TransactionDate:yyyy-MM-dd} ← {input.TransactionDate:yyyy-MM-dd} | روش: {transaction.Method} ← {input.Method} | شخص: {transaction.PersonId} ← {input.PersonId} | شرح: {oldDescription} ← {newDescription}";
+
+        transaction.PersonId = input.PersonId;
+        transaction.Direction = input.Direction;
+        transaction.Method = input.Method;
+        transaction.AmountRial = input.AmountRial;
+        transaction.TransactionDate = input.TransactionDate;
+        transaction.Description = Clean(input.Description);
+
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransactionId = transaction.Id,
+            EventType = FinancialEventType.Updated,
+            AmountRial = input.AmountRial,
+            EffectiveDate = input.TransactionDate,
+            Notes = audit
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return transaction;
     }
 
     private static string? Clean(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
