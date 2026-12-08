@@ -191,9 +191,7 @@ public static class MoadianDatabase
                             SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
                             WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
                               AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
-                              AND i."IsEligibleForDefinitiveBalance" = 1 AND i."IsRejected" = 0
-                              AND i."IsVoided" = 0 AND i."IsAwaitingResponse" = 0
-                        ) THEN RAISE(ABORT, 'Allocation party, direction, or invoice status mismatch') END;
+                        ) THEN RAISE(ABORT, 'Allocation party or direction mismatch') END;
                         SELECT CASE WHEN (
                             COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
                                       WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"), 0) + NEW."AmountRial"
