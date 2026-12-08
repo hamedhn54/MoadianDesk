@@ -69,6 +69,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
         if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
             throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
+        var wasCleared = check.Status == CheckStatus.Cleared;
         if (effectiveDate < check.InstrumentDate)
             throw new InvalidOperationException("تاریخ اقدام نمی‌تواند قبل از تاریخ صدور چک باشد.");
 
@@ -101,7 +102,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             // A pending check has never affected invoice balances. A cleared check may
             // already have allocations, so reverse those effects atomically and retain
             // the allocation history as append-only audit events.
-            if (check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue) {
+            if (wasCleared && check.FinancialTransactionId.HasValue) {
                 var financialId = check.FinancialTransactionId.Value;
                 var clearedEvent = await _db.FinancialTransactionEvents
                     .Where(x => x.FinancialTransactionId == financialId &&
