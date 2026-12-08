@@ -456,10 +456,13 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 allocation.Invoice.InternalBalanceRial += -delta;
             }
         }
-        else if (allocation.SystemStatus == AllocationSystemStatus.Pending &&
-            input.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+        else if (allocation.SystemStatus == AllocationSystemStatus.Pending)
         {
-            throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای افزایش رزرو تخصیص در انتظار واکنش کافی نیست.");
+            if (delta > 0 && (!allocation.Invoice.IsEligibleForDefinitiveBalance || allocation.Invoice.IsRejected ||
+                allocation.Invoice.IsVoided || allocation.Invoice.IsAwaitingResponse))
+                throw new InvalidOperationException("صورتحساب دیگر واجد شرایط افزایش مبلغ تخصیص در انتظار واکنش نیست.");
+            if (input.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای افزایش رزرو تخصیص در انتظار واکنش کافی نیست.");
         }
 
         var oldAmount = allocation.AmountRial;
