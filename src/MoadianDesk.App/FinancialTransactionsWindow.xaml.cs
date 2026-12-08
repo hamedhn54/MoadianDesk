@@ -226,6 +226,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
                 !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
                 throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
+            if (_editingTransactionId.HasValue && method == FinancialTransactionMethod.Check)
+                throw new InvalidOperationException("تبدیل عملیات عادی به چک از فرم ویرایش مجاز نیست؛ چک باید در دفتر چک ثبت شود.");
             var amount = 0L;
             var transactionDate = default(DateOnly);
             if (method != FinancialTransactionMethod.Check)
