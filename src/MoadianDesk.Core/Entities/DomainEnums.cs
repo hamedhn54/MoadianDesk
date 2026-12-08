@@ -12,4 +12,4 @@ public enum FinancialTransactionDirection { Payment = 1, Receipt = 2 }
 public enum FinancialTransactionMethod { Check = 1, Setoff = 2, BankTransfer = 3, LetterOfCredit = 4 }
 public enum CheckDirection { Received = 1, Issued = 2 }
 public enum CheckStatus { Pending = 1, Cleared = 2, Bounced = 3, Cancelled = 4 }
-public enum FinancialEventType { Created = 1, Cleared = 2, Bounced = 3, Reversed = 4, AllocationCreated = 5, AllocationReversed = 6 }
+public enum FinancialEventType { Created = 1, Cleared = 2, Bounced = 3, Reversed = 4, AllocationCreated = 5, AllocationReversed = 6, Updated = 7 }

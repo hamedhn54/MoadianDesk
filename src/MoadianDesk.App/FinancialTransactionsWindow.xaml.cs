@@ -12,6 +12,7 @@ namespace MoadianDesk.App;
 public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly FinancialTransactionDirection _fixedDirection;
+    private Guid? _editingTransactionId;
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction)
     {
@@ -152,12 +153,68 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .ToList();
         RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
         {
+            Id = transaction.Id,
+            CanEdit = transaction.Method != FinancialTransactionMethod.Check,
             DateLabel = FormatJalali(transaction.TransactionDate),
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
             AmountLabel = transaction.AmountRial.ToString("N0"),
             AllocatedLabel = transaction.Allocations.Sum(allocation => allocation.AmountRial).ToString("N0")
         }).ToList();
+    }
+
+    private async void EditTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not Button { Tag: Guid transactionId })
+                throw new InvalidOperationException("عملیات انتخاب‌شده معتبر نیست.");
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transaction = await db.FinancialTransactions.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == transactionId)
+                ?? throw new InvalidOperationException("عملیات مالی موردنظر پیدا نشد.");
+            if (transaction.Method == FinancialTransactionMethod.Check)
+                throw new InvalidOperationException("ویرایش چک از طریق چرخه مدیریت چک انجام می‌شود.");
+
+            _editingTransactionId = transaction.Id;
+            PersonCombo.SelectedValue = transaction.PersonId;
+            AmountText.Text = transaction.AmountRial.ToString("N0");
+            DateText.Text = FormatJalali(transaction.TransactionDate);
+            DescriptionText.Text = transaction.Description ?? string.Empty;
+            foreach (var item in MethodCombo.Items.OfType<ComboBoxItem>())
+            {
+                if (Enum.TryParse<FinancialTransactionMethod>(item.Tag?.ToString(), out var method) &&
+                    method == transaction.Method)
+                {
+                    MethodCombo.SelectedItem = item;
+                    break;
+                }
+            }
+            SaveButton.Content = "ذخیره ویرایش";
+            CancelEditButton.Visibility = Visibility.Visible;
+            StatusText.Text = "حالت ویرایش فعال است؛ پس از ذخیره، سابقه اصلاح در تاریخچه ثبت می‌شود.";
+            AmountText.Focus();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "ویرایش عملیات ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CancelEdit_Click(object sender, RoutedEventArgs e) => ResetEditForm();
+
+    private void ResetEditForm()
+    {
+        _editingTransactionId = null;
+        AmountText.Text = "0";
+        DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        DescriptionText.Clear();
+        MethodCombo.SelectedIndex = 0;
+        SaveButton.Content = "ثبت عملیات";
+        CancelEditButton.Visibility = Visibility.Collapsed;
+        StatusText.Text = "عملیات مالی جدید را وارد کنید.";
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -169,6 +226,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
                 !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
                 throw new InvalidOperationException("روش پرداخت یا دریافت را انتخاب کنید.");
+            if (_editingTransactionId.HasValue && method == FinancialTransactionMethod.Check)
+                throw new InvalidOperationException("تبدیل عملیات عادی به چک از فرم ویرایش مجاز نیست؛ چک باید در دفتر چک ثبت شود.");
             var amount = 0L;
             var transactionDate = default(DateOnly);
             if (method != FinancialTransactionMethod.Check)
@@ -210,14 +269,24 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 DescriptionText.Text, []);
             await using var db = MoadianDatabase.CreateContext();
             var service = new FinancialTransactionService(db);
-            await service.CreateUnallocatedAsync(input);
-
-            AmountText.Text = "0";
-            DescriptionText.Clear();
+            if (_editingTransactionId.HasValue)
+            {
+                await service.UpdateAsync(_editingTransactionId.Value, new UpdateFinancialTransactionInput(
+                    personId, SelectedDirection, method, amount, transactionDate, DescriptionText.Text));
+                ResetEditForm();
+                MessageBox.Show(Window.GetWindow(this), "ویرایش عملیات با موفقیت ذخیره شد و سابقه آن ثبت گردید.",
+                    "ویرایش موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                await service.CreateUnallocatedAsync(input);
+                AmountText.Text = "0";
+                DescriptionText.Clear();
+                MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
+                    "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+                StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
+            }
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
-                "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
         }
         catch (Exception exception)
         {
@@ -300,6 +369,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private sealed class RecentTransactionRow
     {
+        public Guid Id { get; init; }
+        public bool CanEdit { get; init; }
         public string DateLabel { get; init; } = string.Empty;
         public string DirectionLabel { get; init; } = string.Empty;
         public string PersonName { get; init; } = string.Empty;
