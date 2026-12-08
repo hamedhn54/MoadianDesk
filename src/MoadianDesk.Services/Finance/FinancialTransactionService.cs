@@ -89,7 +89,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
             throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
 
-        var old = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}";
+        var old = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}، صیادی: {check.SayadIdentifier}، بانک: {check.BankName}، شعبه: {check.BranchName}، صاحب حساب: {check.AccountHolder}";
         check.PersonId = input.PersonId;
         check.Direction = input.Direction == FinancialTransactionDirection.Receipt ? CheckDirection.Received : CheckDirection.Issued;
         check.CheckNumber = input.CheckNumber.Trim();
@@ -101,7 +101,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         check.BranchName = Clean(input.BranchName);
         check.AccountHolder = Clean(input.AccountHolder);
 
-        var updated = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}";
+        var updated = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}، صیادی: {check.SayadIdentifier}، بانک: {check.BankName}، شعبه: {check.BranchName}، صاحب حساب: {check.AccountHolder}";
         _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
         {
             CheckInstrumentId = check.Id,
@@ -455,8 +455,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             }
         }
         else if (allocation.SystemStatus == AllocationSystemStatus.Pending &&
-            input.AmountRial > allocation.AmountRial &&
-            delta > allocation.Invoice.InternalBalanceRial - pendingReserved)
+            input.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
         {
             throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای افزایش رزرو تخصیص در انتظار واکنش کافی نیست.");
         }
