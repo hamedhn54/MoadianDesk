@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -189,10 +190,10 @@ public partial class FinancialReportsPage : WorkspacePage
     private bool MatchesInvoice(object item)
     {
         if (item is not InvoiceReportRow row) return false;
-        var direction = Tag(InvoiceDirectionFilter);
-        var year = Tag(InvoiceYearFilter);
-        var quarter = Tag(InvoiceQuarterFilter);
-        var status = Tag(InvoiceStatusFilter);
+        var direction = GetFilterTag(InvoiceDirectionFilter);
+        var year = GetFilterTag(InvoiceYearFilter);
+        var quarter = GetFilterTag(InvoiceQuarterFilter);
+        var status = GetFilterTag(InvoiceStatusFilter);
         var personId = InvoicePersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
         if (direction != "All" && direction != (row.DirectionLabel == "خرید" ? "Purchase" : "Sales")) return false;
         if (year != "All" && row.FiscalYear?.ToString(CultureInfo.InvariantCulture) != year) return false;
@@ -205,10 +206,10 @@ public partial class FinancialReportsPage : WorkspacePage
     private bool MatchesTransaction(object item)
     {
         if (item is not TransactionReportRow row) return false;
-        var direction = Tag(TransactionDirectionFilter);
-        var year = Tag(TransactionYearFilter);
-        var quarter = Tag(TransactionQuarterFilter);
-        var method = Tag(TransactionMethodFilter);
+        var direction = GetFilterTag(TransactionDirectionFilter);
+        var year = GetFilterTag(TransactionYearFilter);
+        var quarter = GetFilterTag(TransactionQuarterFilter);
+        var method = GetFilterTag(TransactionMethodFilter);
         var personId = TransactionPersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
         return (direction == "All" || direction == row.DirectionFilter) &&
                (year == "All" || row.FiscalYear.ToString(CultureInfo.InvariantCulture) == year) &&
@@ -220,8 +221,8 @@ public partial class FinancialReportsPage : WorkspacePage
     private bool MatchesCheck(object item)
     {
         if (item is not CheckReportRow row) return false;
-        var direction = Tag(CheckDirectionFilter);
-        var status = Tag(CheckStatusFilter);
+        var direction = GetFilterTag(CheckDirectionFilter);
+        var status = GetFilterTag(CheckStatusFilter);
         var personId = CheckPersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
         return (direction == "All" || row.DirectionFilter == direction) &&
                (status == "All" || row.StatusFilter == status) &&
@@ -265,7 +266,7 @@ public partial class FinancialReportsPage : WorkspacePage
         return ("غیرقطعی / سایر", "Other");
     }
 
-    private static string Tag(ComboBox combo) =>
+    private static string GetFilterTag(ComboBox combo) =>
         (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
 
     private static string FormatRial(long amount) =>
