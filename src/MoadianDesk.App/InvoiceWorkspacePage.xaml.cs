@@ -10,6 +10,7 @@ namespace MoadianDesk.App;
 
 public partial class InvoiceWorkspacePage : WorkspacePage
 {
+    public event Action<Guid, string>? InvoiceOpenRequested;
     private readonly Guid _invoiceId;
     private List<PaymentAllocation> _allocations = [];
     private Guid _personId;
@@ -176,7 +177,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             await LoadInvoiceAsync();
     }
 
-    private async void TransactionsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private async void TransactionsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (TransactionsGrid.SelectedItem is not TransactionRow row) return;
         try
@@ -188,21 +189,35 @@ public partial class InvoiceWorkspacePage : WorkspacePage
                 .Include(x => x.Allocations).ThenInclude(x => x.Invoice).ThenInclude(x => x.Person)
                 .SingleOrDefaultAsync(x => x.Id == row.Id)
                 ?? throw new InvalidOperationException("عملیات مالی پیدا نشد.");
-            var lines = transaction.Allocations.OrderBy(x => x.Invoice.TaxInvoiceNumber).Select(x =>
-                $"{x.Invoice.TaxInvoiceNumber} | {x.Invoice.Person.DisplayName} | {x.AmountRial:N0} ریال | {AllocationStatusLabel(x)}");
-            var message = $"شخص: {transaction.Person.DisplayName}{Environment.NewLine}" +
-                $"جهت: {DirectionLabel(transaction.Direction == FinancialTransactionDirection.Payment ? InvoiceDirection.Purchase : InvoiceDirection.Sales)}{Environment.NewLine}" +
-                $"مبلغ عملیات: {transaction.AmountRial:N0} ریال{Environment.NewLine}" +
-                $"تاریخ: {PersianDateFormatter.Format(transaction.TransactionDate)}{Environment.NewLine}" +
-                $"روش: {MethodLabel(transaction.Method)}{Environment.NewLine}{Environment.NewLine}" +
-                "تمام تخصیص‌های این عملیات:" + Environment.NewLine +
-                (string.Join(Environment.NewLine, lines) is { Length: > 0 } allocationText ? allocationText : "تخصیصی ثبت نشده است.");
-            MessageBox.Show(Window.GetWindow(this), message, "جزئیات کامل عملیات مالی", MessageBoxButton.OK, MessageBoxImage.Information);
+
+            TransactionDetailsSummaryText.Text =
+                $"{transaction.Person.DisplayName} | {DirectionLabel(transaction.Direction == FinancialTransactionDirection.Payment ? InvoiceDirection.Purchase : InvoiceDirection.Sales)} | {MethodLabel(transaction.Method)} | {transaction.AmountRial:N0} ریال | {PersianDateFormatter.Format(transaction.TransactionDate)}";
+            TransactionAllocationsGrid.ItemsSource = transaction.Allocations
+                .OrderBy(x => x.Invoice.TaxInvoiceNumber)
+                .Select(x => new TransactionAllocationRow
+                {
+                    InvoiceId = x.InvoiceId,
+                    TaxInvoiceNumber = x.Invoice.TaxInvoiceNumber,
+                    PersonName = x.Invoice.Person.DisplayName,
+                    DirectionLabel = DirectionLabel(x.Invoice.Direction),
+                    AmountLabel = FormatRial(x.AmountRial),
+                    StatusLabel = AllocationStatusLabel(x)
+                }).ToList();
+            TransactionDetailsPanel.Visibility = Visibility.Visible;
+            TransactionListRow.Height = new GridLength(2, GridUnitType.Star);
+            TransactionDetailsRow.Height = new GridLength(1, GridUnitType.Star);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "نمایش عملیات مالی ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning);
+            StatusText.Text = $"نمایش جزئیات عملیات ناموفق بود: {ex.Message}";
         }
+    }
+
+    private void TransactionAllocationsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (TransactionAllocationsGrid.SelectedItem is TransactionAllocationRow row &&
+            row.InvoiceId != _invoiceId)
+            InvoiceOpenRequested?.Invoke(row.InvoiceId, row.TaxInvoiceNumber);
     }
 
     private static string AllocationStatusLabel(PaymentAllocation allocation) =>
@@ -262,6 +277,15 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         public string AmountLabel { get; init; } = "";
         public string InvoiceAllocatedLabel { get; init; } = "";
         public string UnallocatedLabel { get; init; } = "";
+    }
+    private sealed class TransactionAllocationRow
+    {
+        public Guid InvoiceId { get; init; }
+        public string TaxInvoiceNumber { get; init; } = "";
+        public string PersonName { get; init; } = "";
+        public string DirectionLabel { get; init; } = "";
+        public string AmountLabel { get; init; } = "";
+        public string StatusLabel { get; init; } = "";
     }
     private sealed class StatusHistoryRow
     {
