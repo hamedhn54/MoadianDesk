@@ -58,27 +58,27 @@
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" Margin="0,2,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
                         <StackPanel Margin="18,0,14,14">
-                        <TextBlock Text="مدیریت خرید" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,0,0,7" />
-                        <Button Content="⇧   ورود اطلاعات خرید" Click="PurchaseImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <TextBlock Text="مرکز صورتحساب‌ها" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,0,0,7" />
                         <Button Content="▤   صورتحساب‌های خرید" Click="PurchaseInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="♙   تأمین‌کنندگان" Click="Suppliers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Border Height="1" Background="#2A3A56" Margin="8,8" />
-                        <TextBlock Text="مدیریت فروش" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,7,0,7" />
-                        <Button Content="⇩   ورود اطلاعات فروش" Click="SalesImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="▤   صورتحساب‌های فروش" Click="SalesInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="⇧   ورود اکسل خرید" Click="PurchaseImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="⇩   ورود اکسل فروش" Click="SalesImport_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Border Height="1" Background="#2A3A56" Margin="8,8" />
+                        <TextBlock Text="مرکز اشخاص" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,7,0,7" />
+                        <Button Content="♙   تأمین‌کنندگان" Click="Suppliers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="♙   مشتریان" Click="Customers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Border Height="1" Background="#2A3A56" Margin="8,12" />
-                        <TextBlock Text="عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
+                        <Border Height="1" Background="#2A3A56" Margin="8,8" />
+                        <TextBlock Text="مرکز عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
                         <Button Content="↗   پرداخت‌ها" Click="Payments_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="↙   دریافت‌ها" Click="Receipts_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="☷   تخصیص به صورتحساب" Click="Allocations_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="☷   تخصیص‌ها" Click="Allocations_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="✓   مدیریت تخصیص‌ها" Click="AllocationManagement_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Border Height="1" Background="#2A3A56" Margin="8,12" />
-                        <TextBlock Text="گزارش و پیکربندی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
-                        <Button Content="⚠   ریست اطلاعات عملیاتی" Click="OperationalReset_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#F2C6C3" FontSize="13" Cursor="Hand" />
-                        <Button Content="▥   گزارش‌های مالی و صورتحساب‌ها" Click="FinancialReports_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
+                        <Border Height="1" Background="#2A3A56" Margin="8,8" />
+                        <TextBlock Text="گزارش‌ها و تنظیمات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
+                        <Button Content="▥   گزارش‌های مالی" Click="FinancialReports_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
                         <Button Content="▣   پشتیبان‌گیری و بازیابی" Click="BackupRestore_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        </StackPanel>
+                        <Button Content="⚠   ریست اطلاعات عملیاتی" Click="OperationalReset_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#F2C6C3" FontSize="13" Cursor="Hand" />
+                    </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#0D172B" BorderBrush="#2A3A56" BorderThickness="0,1,0,0" Padding="20,13">
                         <StackPanel>
