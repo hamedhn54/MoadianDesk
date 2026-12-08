@@ -187,6 +187,77 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task BounceClearedCheck_ReversesAllocationsAndRestoresInvoiceBalance()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Receipt,
+            "CHK-BOUNCE-01", 700, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10));
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 10, 10));
+        var transaction = await database.Context.FinancialTransactions.SingleAsync();
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 12));
+
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+        Assert.Equal(CheckStatus.Bounced, (await database.Context.CheckInstruments.SingleAsync()).Status);
+        Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.AllocationCreated);
+        Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.AllocationReversed);
+        Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.Reversed);
+        var reversal = await database.Context.FinancialTransactionEvents
+            .SingleAsync(x => x.EventType == FinancialEventType.AllocationReversed);
+        Assert.Equal(400, reversal.AmountRial);
+        Assert.Contains(invoice.TaxInvoiceNumber, reversal.Notes);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 100)]));
+    }
+
+    [Fact]
+    public async Task BouncePendingCheck_DoesNotCreateOrReverseFinancialTransaction()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "CHK-BOUNCE-02", 250, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1));
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 5));
+
+        Assert.Equal(CheckStatus.Bounced, (await database.Context.CheckInstruments.SingleAsync()).Status);
+        Assert.Empty(await database.Context.FinancialTransactions.ToListAsync());
+        Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.Bounced);
+        Assert.DoesNotContain(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
+            x => x == FinancialEventType.Reversed);
+    }
+
+    [Fact]
+    public async Task CancelPendingCheck_DoesNotCreateFinancialTransaction()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "CHK-CANCEL-01", 250, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1));
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cancelled, new DateOnly(2026, 10, 5));
+
+        Assert.Equal(CheckStatus.Cancelled, (await database.Context.CheckInstruments.SingleAsync()).Status);
+        Assert.Empty(await database.Context.FinancialTransactions.ToListAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ChangeCheckStatusAsync(check.Id, CheckStatus.Pending, new DateOnly(2026, 10, 6)));
+    }
+
+    [Fact]
     public async Task UpdateTransaction_ChangesDetailsWithoutChangingExistingInvoiceAllocation()
     {
         await using var database = await TestDatabase.CreateAsync();
