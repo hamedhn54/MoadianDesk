@@ -47,14 +47,14 @@ public partial class AllocationManagementPage : WorkspacePage
                 .Include(a => a.Invoice).ThenInclude(i => i.Person)
                 .Include(a => a.FinancialTransaction).ThenInclude(t => t.Person)
                 .Include(a => a.StatusHistory)
-                .OrderByDescending(a => a.CreatedAtUtc)
                 .AsQueryable();
 
             var filter = (FilterStatusCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
             if (Enum.TryParse<AllocationSystemStatus>(filter, out var selected))
                 query = query.Where(a => a.SystemStatus == selected);
 
-            var allocations = await query.ToListAsync();
+            var allocations = (await query.ToListAsync())
+                .OrderByDescending(a => a.CreatedAtUtc).ToList();
             _rows.Clear();
             foreach (var a in allocations)
             {
@@ -131,9 +131,8 @@ public partial class AllocationManagementPage : WorkspacePage
         await using var db = MoadianDatabase.CreateContext();
         await MoadianDatabase.InitializeAsync(db);
         var history = await db.PaymentAllocationStatusHistory.AsNoTracking()
-            .Where(x => x.PaymentAllocationId == row.Id)
-            .OrderBy(x => x.ChangedAtUtc).ToListAsync();
-        var lines = history.Select(x =>
+            .Where(x => x.PaymentAllocationId == row.Id).ToListAsync();
+        var lines = history.OrderBy(x => x.ChangedAtUtc).Select(x =>
             $"{x.ChangedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
             (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}"));
         MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, lines),
