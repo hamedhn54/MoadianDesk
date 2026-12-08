@@ -13,6 +13,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly FinancialTransactionDirection _fixedDirection;
     private Guid? _editingTransactionId;
+    private Guid? _editingCheckId;
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction)
     {
@@ -93,7 +94,11 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         ChecksGrid.ItemsSource = checks.Select(x => new CheckRow
         {
             Id = x.Id, CheckNumber = x.CheckNumber, PersonName = x.Person.DisplayName,
-            AmountLabel = x.AmountRial.ToString("N0"), DueDateLabel = FormatJalali(x.DueDate),
+            AmountLabel = x.AmountRial.ToString("N0"), AmountRial = x.AmountRial,
+            IssueDateLabel = FormatJalali(x.InstrumentDate), DueDateLabel = FormatJalali(x.DueDate),
+            SayadIdentifier = x.SayadIdentifier ?? "", BankName = x.BankName ?? "",
+            BranchName = x.BranchName ?? "", AccountHolder = x.AccountHolder ?? "",
+            CanEdit = x.Status == CheckStatus.Pending && !x.FinancialTransactionId.HasValue,
             StatusLabel = x.Status switch {
                 CheckStatus.Pending => "در انتظار سررسید",
                 CheckStatus.Cleared => "وصول‌شده",
@@ -102,6 +107,47 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 _ => "نامشخص"
             }
         }).ToList();
+    }
+
+    private async void EditCheck_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not Button { Tag: Guid checkId })
+                throw new InvalidOperationException("چک انتخاب‌شده معتبر نیست.");
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var check = await db.CheckInstruments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == checkId)
+                ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
+            if (check.Status != CheckStatus.Pending || check.FinancialTransactionId.HasValue)
+                throw new InvalidOperationException("فقط چک‌های ثبت‌شده و هنوز وصول‌نشده قابل ویرایش هستند.");
+
+            _editingCheckId = check.Id;
+            _editingTransactionId = null;
+            PersonCombo.SelectedValue = check.PersonId;
+            foreach (var item in MethodCombo.Items.OfType<ComboBoxItem>())
+            {
+                if (item.Tag?.ToString() == "Check") { MethodCombo.SelectedItem = item; break; }
+            }
+            CheckNumberText.Text = check.CheckNumber;
+            CheckAmountText.Text = check.AmountRial.ToString("N0");
+            CheckIssueDateText.Text = FormatJalali(check.InstrumentDate);
+            CheckDueDateText.Text = FormatJalali(check.DueDate);
+            SayadIdentifierText.Text = check.SayadIdentifier ?? "";
+            BankNameText.Text = check.BankName ?? "";
+            BranchNameText.Text = check.BranchName ?? "";
+            AccountHolderText.Text = check.AccountHolder ?? "";
+            DescriptionText.Clear();
+            SaveButton.Content = "ذخیره ویرایش چک";
+            CancelEditButton.Visibility = Visibility.Visible;
+            StatusText.Text = "ویرایش چک فعال است؛ فقط چک‌های هنوز وصول‌نشده قابل اصلاح هستند.";
+            CheckNumberText.Focus();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "ویرایش چک ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async void CheckStatus_Click(object sender, RoutedEventArgs e)
@@ -208,9 +254,14 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     private void ResetEditForm()
     {
         _editingTransactionId = null;
+        _editingCheckId = null;
         AmountText.Text = "0";
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         DescriptionText.Clear();
+        CheckNumberText.Clear(); CheckAmountText.Text = "0";
+        CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
         MethodCombo.SelectedIndex = 0;
         SaveButton.Content = "ثبت عملیات";
         CancelEditButton.Visibility = Visibility.Collapsed;
@@ -250,17 +301,30 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     throw new InvalidOperationException("مبلغ چک الزامی و باید بیشتر از صفر باشد.");
                 await using var checkDb = MoadianDatabase.CreateContext();
                 var checkService = new FinancialTransactionService(checkDb);
-                await checkService.CreateCheckAsync(personId, SelectedDirection, CheckNumberText.Text,
-                    checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
-                    BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
+                if (_editingCheckId.HasValue)
+                {
+                    await checkService.UpdateCheckAsync(_editingCheckId.Value, new UpdateCheckInput(
+                        personId, SelectedDirection, CheckNumberText.Text, checkAmount, issueDate, dueDate,
+                        SayadIdentifierText.Text, BankNameText.Text, BranchNameText.Text,
+                        AccountHolderText.Text, DescriptionText.Text));
+                    ResetEditForm();
+                    MessageBox.Show(Window.GetWindow(this), "مشخصات چک اصلاح شد و سابقه ویرایش ثبت گردید.",
+                        "ویرایش موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    await checkService.CreateCheckAsync(personId, SelectedDirection, CheckNumberText.Text,
+                        checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
+                        BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
+                    CheckNumberText.Clear();
+                    CheckAmountText.Text = "0";
+                    SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
+                    DescriptionText.Clear();
+                    StatusText.Text = "چک ذخیره شد؛ فرم برای ثبت عملیات بعدی باز است.";
+                    MessageBox.Show(Window.GetWindow(this), "اطلاعات چک با موفقیت ذخیره شد.",
+                        "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
                 await LoadChecksAsync();
-                MessageBox.Show(Window.GetWindow(this), "اطلاعات چک با موفقیت ذخیره شد.",
-                    "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-                CheckNumberText.Clear();
-                CheckAmountText.Text = "0";
-                SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
-                DescriptionText.Clear();
-                StatusText.Text = "چک ذخیره شد؛ فرم برای ثبت عملیات بعدی باز است.";
                 return;
             }
 
@@ -362,9 +426,16 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         public Guid Id { get; init; }
         public string CheckNumber { get; init; } = string.Empty;
         public string PersonName { get; init; } = string.Empty;
+        public long AmountRial { get; init; }
         public string AmountLabel { get; init; } = string.Empty;
+        public string IssueDateLabel { get; init; } = string.Empty;
         public string DueDateLabel { get; init; } = string.Empty;
         public string StatusLabel { get; init; } = string.Empty;
+        public string SayadIdentifier { get; init; } = string.Empty;
+        public string BankName { get; init; } = string.Empty;
+        public string BranchName { get; init; } = string.Empty;
+        public string AccountHolder { get; init; } = string.Empty;
+        public bool CanEdit { get; init; }
     }
 
     private sealed class RecentTransactionRow
