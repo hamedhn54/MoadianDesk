@@ -127,9 +127,10 @@ public partial class AllocationWorkspacePage : WorkspacePage
                 i.SystemSettlementBalanceRial > 0 && i.IsEligibleForDefinitiveBalance &&
                 !i.IsRejected && !i.IsVoided && !i.IsAwaitingResponse)
             .OrderBy(i => i.IssueDate).ToListAsync();
-        var existing = await db.PaymentAllocations.AsNoTracking()
-            .Where(a => a.FinancialTransactionId == transactionId)
-            .GroupBy(a => a.InvoiceId).ToDictionaryAsync(g => g.Key, g => g.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial));
+        var existingAllocations = await db.PaymentAllocations.AsNoTracking()
+            .Where(a => a.FinancialTransactionId == transactionId).ToListAsync();
+        var existing = existingAllocations.Where(a => !a.IsFinanciallyReversed)
+            .GroupBy(a => a.InvoiceId).ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
         foreach (var invoice in invoices)
             _rows.Add(new InvoiceAllocationRow
             {
