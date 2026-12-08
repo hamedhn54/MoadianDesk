@@ -27,9 +27,9 @@
             </DockPanel>
         </Border>
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10">
-            <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
+            <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="AllocationsGrid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
                       HeadersVisibility="Column" GridLinesVisibility="Horizontal" FlowDirection="RightToLeft" RowHeight="42"
-                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" ColumnHeaderHeight="76">
+                      HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" ColumnHeaderHeight="76">
                 <DataGrid.Columns>
                     <DataGridTextColumn Binding="{Binding TransactionDateLabel}" Width="120" IsReadOnly="True">
                         <DataGridTextColumn.HeaderTemplate><DataTemplate><StackPanel><TextBlock Text="تاریخ عملیات" FontWeight="SemiBold" Margin="2,0,2,5"/><TextBox Tag="Date" TextChanged="ColumnFilter_TextChanged" MinWidth="90" Height="27" ToolTip="فیلتر تاریخ"/></StackPanel></DataTemplate></DataGridTextColumn.HeaderTemplate>
