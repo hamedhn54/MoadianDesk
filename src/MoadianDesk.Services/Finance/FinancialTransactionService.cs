@@ -362,35 +362,36 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             .SingleOrDefaultAsync(x => x.Id == allocationId, cancellationToken)
             ?? throw new InvalidOperationException("تخصیص موردنظر پیدا نشد.");
 
-        if (allocation.IsFinanciallyReversed)
-            throw new InvalidOperationException("تخصیص مربوط به چک برگشتی یا عملیات معکوس‌شده است و وضعیت آن قابل تغییر نیست.");
         if (allocation.SystemStatus == newStatus)
             throw new InvalidOperationException("تخصیص از قبل در همین وضعیت قرار دارد.");
 
         var oldStatus = allocation.SystemStatus;
-        if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
+        if (!allocation.IsFinanciallyReversed)
         {
-            var pendingReserved = await _db.PaymentAllocations
-                .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
-                    !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
-                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
-            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
-                throw new InvalidOperationException("مانده قابل تخصیص صورتحساب پس از درنظرگرفتن تخصیص‌های در انتظار واکنش برای تأیید این مورد کافی نیست.");
-            allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
-        }
-        else if (oldStatus != AllocationSystemStatus.Confirmed &&
-            newStatus == AllocationSystemStatus.Pending && oldStatus != AllocationSystemStatus.Pending)
-        {
-            var pendingReserved = await _db.PaymentAllocations
-                .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
-                    !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
-                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
-            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
-                throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای بازگرداندن این تخصیص به وضعیت در انتظار واکنش کافی نیست.");
-        }
-        else if (oldStatus == AllocationSystemStatus.Confirmed && newStatus != AllocationSystemStatus.Confirmed)
-        {
-            allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+            if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
+            {
+                var pendingReserved = await _db.PaymentAllocations
+                    .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
+                        !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                    .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+                if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                    throw new InvalidOperationException("مانده قابل تخصیص صورتحساب پس از درنظرگرفتن تخصیص‌های در انتظار واکنش برای تأیید این مورد کافی نیست.");
+                allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
+            }
+            else if (oldStatus != AllocationSystemStatus.Confirmed &&
+                newStatus == AllocationSystemStatus.Pending && oldStatus != AllocationSystemStatus.Pending)
+            {
+                var pendingReserved = await _db.PaymentAllocations
+                    .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
+                        !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                    .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+                if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                    throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای بازگرداندن این تخصیص به وضعیت در انتظار واکنش کافی نیست.");
+            }
+            else if (oldStatus == AllocationSystemStatus.Confirmed && newStatus != AllocationSystemStatus.Confirmed)
+            {
+                allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+            }
         }
 
         allocation.SystemStatus = newStatus;
