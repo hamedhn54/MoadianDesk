@@ -74,7 +74,8 @@ public partial class AllocationManagementPage : WorkspacePage
                     Status = status,
                     StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
-                    CanChangeStatus = !a.IsFinanciallyReversed,
+                    CanChangeStatus = true,
+                    IsFinanciallyReversed = a.IsFinanciallyReversed,
                     FinancialStateLabel = a.IsFinanciallyReversed ? "معکوس‌شده" :
                         status == AllocationSystemStatus.Confirmed ? "اثر مالی اعمال‌شده" : "بدون اثر مالی",
                     StatusOptions = StatusChoices.All
@@ -101,11 +102,13 @@ public partial class AllocationManagementPage : WorkspacePage
 
         var oldText = GetStatusText(row.Status);
         var newText = GetStatusText(row.SelectedStatus);
-        var prompt = row.Status == AllocationSystemStatus.Confirmed && row.SelectedStatus != AllocationSystemStatus.Confirmed
-            ? $"وضعیت از «{oldText}» به «{newText}» تغییر می‌کند و مبلغ {row.AmountLabel} ریال به مانده داخلی صورتحساب بازمی‌گردد. ادامه می‌دهید؟"
-            : row.SelectedStatus == AllocationSystemStatus.Confirmed
-                ? $"با تأیید این تخصیص، مبلغ {row.AmountLabel} ریال از مانده داخلی صورتحساب کسر می‌شود. ادامه می‌دهید؟"
-                : $"وضعیت تخصیص به «{newText}» تغییر کند؟";
+        var prompt = row.IsFinanciallyReversed
+            ? $"این تخصیص قبلاً به علت برگشت چک یا معکوس‌شدن عملیات، اثر مالی خود را از دست داده است. تغییر وضعیت از «{oldText}» به «{newText}» فقط سابقه واکنش سامانه را اصلاح می‌کند و مانده داخلی تغییر نخواهد کرد. ادامه می‌دهید؟"
+            : row.Status == AllocationSystemStatus.Confirmed && row.SelectedStatus != AllocationSystemStatus.Confirmed
+                ? $"وضعیت از «{oldText}» به «{newText}» تغییر می‌کند و مبلغ {row.AmountLabel} ریال به مانده داخلی صورتحساب بازمی‌گردد. ادامه می‌دهید؟"
+                : row.SelectedStatus == AllocationSystemStatus.Confirmed
+                    ? $"با تأیید این تخصیص، مبلغ {row.AmountLabel} ریال از مانده داخلی صورتحساب کسر می‌شود. ادامه می‌دهید؟"
+                    : $"وضعیت تخصیص به «{newText}» تغییر کند؟";
         if (MessageBox.Show(Window.GetWindow(this), prompt, "تأیید تغییر وضعیت",
             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
@@ -188,6 +191,7 @@ public partial class AllocationManagementPage : WorkspacePage
         public string StatusLabel { get; init; } = "";
         public string FinancialStateLabel { get; init; } = "";
         public bool CanChangeStatus { get; init; }
+        public bool IsFinanciallyReversed { get; init; }
         public ObservableCollection<StatusChoice> StatusOptions { get; init; } = StatusChoices.All;
     }
 }
