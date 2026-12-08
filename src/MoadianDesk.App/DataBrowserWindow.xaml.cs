@@ -236,6 +236,7 @@ public partial class DataBrowserWindow : WorkspacePage
             RefreshCompanyBalances();
             CountText.Text = _records.Count.ToString("N0");
             _view?.Refresh();
+            UpdateVisibleCount();
             _details.Clear();
             DetailsItems.Visibility = Visibility.Collapsed;
             DetailsPlaceholder.Text = _records.Count == 0
@@ -344,12 +345,20 @@ public partial class DataBrowserWindow : WorkspacePage
         }
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _view?.Refresh();
+        UpdateVisibleCount();
+    }
     private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         RefreshCompanyBalances();
         _view?.Refresh();
+        UpdateVisibleCount();
     }
+
+    private void UpdateVisibleCount() => CountText.Text = (_view?.Cast<object>().Count() ?? _records.Count).ToString("N0");
+
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadRecordsAsync();
 
     private void RecordsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
