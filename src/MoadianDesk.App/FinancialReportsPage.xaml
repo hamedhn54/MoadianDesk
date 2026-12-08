@@ -1,0 +1,139 @@
+<local:WorkspacePage x:Class="MoadianDesk.App.FinancialReportsPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MoadianDesk.App"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
+        Loaded="Page_Loaded">
+    <Grid Margin="20,16,20,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="گزارش‌های مالی و صورتحساب‌ها" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
+                <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با تفکیک مانده سامانه از مانده داخلی" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="به‌روزرسانی گزارش" Click="Refresh_Click" Padding="18,10" VerticalAlignment="Center"
+                    Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0"/>
+        </Grid>
+        <TabControl Grid.Row="1" x:Name="ReportTabs" SelectionChanged="ReportTabs_SelectionChanged">
+            <TabItem Header="صورتحساب‌ها">
+                <Grid Margin="4,12,4,4">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12">
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="جهت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceDirectionFilter" Width="115" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه" Tag="All"/><ComboBoxItem Content="خرید" Tag="Purchase"/><ComboBoxItem Content="فروش" Tag="Sales"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="سال مالی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceYearFilter" Width="125" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="فصل" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceQuarterFilter" Width="145" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه فصل‌ها" Tag="All"/><ComboBoxItem Content="بهار" Tag="1"/><ComboBoxItem Content="تابستان" Tag="2"/><ComboBoxItem Content="پاییز" Tag="3"/><ComboBoxItem Content="زمستان" Tag="4"/><ComboBoxItem Content="نامشخص" Tag="Unknown"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoicePersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,0,6"><TextBlock Text="وضعیت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceStatusFilter" Width="175" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه وضعیت‌ها" Tag="All"/><ComboBoxItem Content="قابل اتکا در مانده قطعی" Tag="Eligible"/><ComboBoxItem Content="در انتظار واکنش" Tag="Awaiting"/><ComboBoxItem Content="ردشده" Tag="Rejected"/><ComboBoxItem Content="باطل‌شده" Tag="Voided"/><ComboBoxItem Content="غیرقطعی / سایر" Tag="Other"/></ComboBox></StackPanel>
+                        </WrapPanel>
+                    </Border>
+                    <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد صورتحساب" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ کل صورتحساب‌ها" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مانده سامانه با ۱۰٪ ارزش افزوده" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceSystemBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مانده باز ثبت‌شده در برنامه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceInternalBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                    </UniformGrid>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
+                        <DataGrid x:Name="InvoicesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
+                                  HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="شماره مالیاتی" Binding="{Binding TaxNumber}" Width="220"/>
+                                <DataGridTextColumn Header="نوع" Binding="{Binding DirectionLabel}" Width="70"/>
+                                <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="105"/>
+                                <DataGridTextColumn Header="سال / فصل" Binding="{Binding PeriodLabel}" Width="110"/>
+                                <DataGridTextColumn Header="شخص / شرکت" Binding="{Binding PersonName}" Width="180"/>
+                                <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountLabel}" Width="135"/>
+                                <DataGridTextColumn Header="مانده سامانه + ارزش افزوده (ریال)" Binding="{Binding SystemBalanceLabel}" Width="195"/>
+                                <DataGridTextColumn Header="مانده باز برنامه (ریال)" Binding="{Binding InternalBalanceLabel}" Width="165"/>
+                                <DataGridTextColumn Header="وضعیت سامانه" Binding="{Binding SystemStatus}" Width="135"/>
+                                <DataGridTextColumn Header="وضعیت عملیاتی" Binding="{Binding StateLabel}" Width="150"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="پرداخت‌ها و دریافت‌ها">
+                <Grid Margin="4,12,4,4">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="جهت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionDirectionFilter" Width="115" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه" Tag="All"/><ComboBoxItem Content="پرداخت" Tag="Payment"/><ComboBoxItem Content="دریافت" Tag="Receipt"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="سال مالی عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionYearFilter" Width="125" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="فصل عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionQuarterFilter" Width="145" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه فصل‌ها" Tag="All"/><ComboBoxItem Content="بهار" Tag="1"/><ComboBoxItem Content="تابستان" Tag="2"/><ComboBoxItem Content="پاییز" Tag="3"/><ComboBoxItem Content="زمستان" Tag="4"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionPersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,0,6"><TextBlock Text="روش عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionMethodFilter" Width="170" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه روش‌ها" Tag="All"/><ComboBoxItem Content="حواله بانکی" Tag="BankTransfer"/><ComboBoxItem Content="تهاتر" Tag="Setoff"/><ComboBoxItem Content="اعتبار اسنادی" Tag="LetterOfCredit"/><ComboBoxItem Content="چک نقدشده" Tag="Check"/></ComboBox></StackPanel>
+                        </WrapPanel>
+                    </Border>
+                    <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد عملیات" Style="{StaticResource MutedText}"/><TextBlock x:Name="TransactionCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مجموع پرداخت" Style="{StaticResource MutedText}"/><TextBlock x:Name="PaymentTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مجموع دریافت" Style="{StaticResource MutedText}"/><TextBlock x:Name="ReceiptTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="تخصیص تأییدشده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ConfirmedTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                    </UniformGrid>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
+                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
+                                  HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="تاریخ عملیات" Binding="{Binding DateLabel}" Width="110"/>
+                                <DataGridTextColumn Header="جهت" Binding="{Binding DirectionLabel}" Width="75"/>
+                                <DataGridTextColumn Header="شخص / شرکت" Binding="{Binding PersonName}" Width="180"/>
+                                <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="130"/>
+                                <DataGridTextColumn Header="مبلغ عملیات (ریال)" Binding="{Binding AmountLabel}" Width="145"/>
+                                <DataGridTextColumn Header="مبلغ تخصیص‌یافته" Binding="{Binding AllocatedLabel}" Width="145"/>
+                                <DataGridTextColumn Header="تخصیص تأییدشده" Binding="{Binding ConfirmedLabel}" Width="145"/>
+                                <DataGridTextColumn Header="در انتظار واکنش" Binding="{Binding PendingLabel}" Width="140"/>
+                                <DataGridTextColumn Header="تخصیص‌نیافته" Binding="{Binding UnallocatedLabel}" Width="135"/>
+                                <DataGridTextColumn Header="شرح" Binding="{Binding Description}" Width="220"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="دفتر چک‌ها">
+                <Grid Margin="4,12,4,4">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="جهت چک" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckDirectionFilter" Width="130" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه" Tag="All"/><ComboBoxItem Content="صادره" Tag="Issued"/><ComboBoxItem Content="دریافتی" Tag="Received"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="وضعیت چک" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckStatusFilter" Width="150" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه وضعیت‌ها" Tag="All"/><ComboBoxItem Content="در انتظار" Tag="Pending"/><ComboBoxItem Content="وصول‌شده" Tag="Cleared"/><ComboBoxItem Content="برگشتی" Tag="Bounced"/><ComboBoxItem Content="باطل‌شده" Tag="Cancelled"/></ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckPersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
+                        </WrapPanel>
+                    </Border>
+                    <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد چک" Style="{StaticResource MutedText}"/><TextBlock x:Name="CheckCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ چک‌های در انتظار" Style="{StaticResource MutedText}"/><TextBlock x:Name="PendingCheckTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ وصول‌شده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ClearedCheckTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مبلغ برگشتی" Style="{StaticResource MutedText}"/><TextBlock x:Name="BouncedCheckTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                    </UniformGrid>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
+                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
+                                  HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="شماره چک" Binding="{Binding CheckNumber}" Width="130"/>
+                                <DataGridTextColumn Header="جهت" Binding="{Binding DirectionLabel}" Width="85"/>
+                                <DataGridTextColumn Header="شخص / شرکت" Binding="{Binding PersonName}" Width="180"/>
+                                <DataGridTextColumn Header="بانک" Binding="{Binding BankName}" Width="140"/>
+                                <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
+                                <DataGridTextColumn Header="تاریخ ثبت" Binding="{Binding InstrumentDateLabel}" Width="110"/>
+                                <DataGridTextColumn Header="سررسید" Binding="{Binding DueDateLabel}" Width="110"/>
+                                <DataGridTextColumn Header="تاریخ وصول" Binding="{Binding ClearedDateLabel}" Width="110"/>
+                                <DataGridTextColumn Header="وضعیت" Binding="{Binding StatusLabel}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <TextBlock Grid.Row="2" x:Name="StatusText" Text="گزارش‌ها از پایگاه داده محلی تهیه می‌شوند. مبالغ به ریال هستند."
+                   Foreground="{StaticResource Brush.Muted}" FontSize="11" Margin="4,10,4,0"/>
+    </Grid>
+</local:WorkspacePage>
