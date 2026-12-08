@@ -35,6 +35,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="16" />
             <Setter Property="Padding" Value="20" />
+            <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#17243A" BlurRadius="18" ShadowDepth="1" Opacity="0.07" /></Setter.Value></Setter>
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
