@@ -370,6 +370,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         {
             if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
             {
+                if (!allocation.Invoice.IsEligibleForDefinitiveBalance || allocation.Invoice.IsRejected ||
+                    allocation.Invoice.IsVoided || allocation.Invoice.IsAwaitingResponse)
+                    throw new InvalidOperationException("صورتحساب دیگر واجد شرایط تأیید تخصیص نیست.");
                 var pendingReserved = await _db.PaymentAllocations
                     .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
                         !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
