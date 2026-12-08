@@ -115,7 +115,8 @@ public partial class AllocationManagementPage : WorkspacePage
         try
         {
             await using var db = MoadianDatabase.CreateContext();
-            await new FinancialTransactionService(db).ChangeAllocationStatusAsync(row.Id, row.SelectedStatus);
+            await new FinancialTransactionService(db).ChangeAllocationStatusAsync(row.Id, row.SelectedStatus, StatusNoteTextBox.Text);
+            StatusNoteTextBox.Clear();
             await LoadAsync();
             MessageBox.Show(Window.GetWindow(this), "وضعیت تخصیص ثبت شد و اثر مالی صورتحساب به‌روزرسانی شد.",
                 "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
