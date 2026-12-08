@@ -392,8 +392,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
         {
             FinancialTransactionId = allocation.FinancialTransactionId,
-            EventType = newStatus == AllocationSystemStatus.Confirmed
-                ? FinancialEventType.AllocationCreated : FinancialEventType.AllocationReversed,
+            EventType = FinancialEventType.AllocationStatusChanged,
             AmountRial = allocation.AmountRial,
             EffectiveDate = allocation.FinancialTransaction.TransactionDate,
             Notes = $"تغییر وضعیت تخصیص {allocation.Invoice.TaxInvoiceNumber}: {oldStatus} ← {newStatus}" +
