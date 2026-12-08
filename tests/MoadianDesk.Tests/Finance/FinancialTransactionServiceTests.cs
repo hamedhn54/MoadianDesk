@@ -446,6 +446,26 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task UpdatePendingAllocation_CannotExceedInvoiceBalanceAfterOtherPendingReservations()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            1_500, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        var allocations = await database.Context.PaymentAllocations.OrderBy(x => x.AmountRial).ToListAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateAllocationAsync(allocations[0].Id, new UpdateAllocationInput(700)));
+
+        Assert.Equal(new long[] { 300, 400 },
+            await database.Context.PaymentAllocations.OrderBy(x => x.AmountRial).Select(x => x.AmountRial).ToArrayAsync());
+    }
+
+    [Fact]
     public async Task UpdateConfirmedAllocation_RecalculatesInvoiceBalanceByAmountDifference()
     {
         await using var database = await TestDatabase.CreateAsync();
