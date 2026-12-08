@@ -204,7 +204,7 @@ public sealed class FinancialTransactionServiceTests
         Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
         var allocation = await database.Context.PaymentAllocations.SingleAsync();
         await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
-        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
 
         await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 12));
 
