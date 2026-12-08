@@ -69,17 +69,38 @@
             </TabItem>
             <TabItem Header="عملیات مالی">
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
-                    <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12" MouseDoubleClick="TransactionsGrid_MouseDoubleClick">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="تاریخ" Binding="{Binding DateLabel}" Width="130"/>
-                            <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
-                            <DataGridTextColumn Header="جهت" Binding="{Binding DirectionLabel}" Width="100"/>
-                            <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="130"/>
-                            <DataGridTextColumn Header="مبلغ عملیات (ریال)" Binding="{Binding AmountLabel}" Width="170"/>
-                            <DataGridTextColumn Header="تخصیص به این صورتحساب (ریال)" Binding="{Binding InvoiceAllocatedLabel}" Width="190"/>
-                            <DataGridTextColumn Header="مبلغ تخصیص‌نیافته (ریال)" Binding="{Binding UnallocatedLabel}" Width="180"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition x:Name="TransactionListRow" Height="2*"/><RowDefinition x:Name="TransactionDetailsRow" Height="0"/></Grid.RowDefinitions>
+                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12" SelectionChanged="TransactionsGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="تاریخ" Binding="{Binding DateLabel}" Width="130"/>
+                                <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
+                                <DataGridTextColumn Header="جهت" Binding="{Binding DirectionLabel}" Width="100"/>
+                                <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="130"/>
+                                <DataGridTextColumn Header="مبلغ عملیات (ریال)" Binding="{Binding AmountLabel}" Width="170"/>
+                                <DataGridTextColumn Header="تخصیص به این صورتحساب (ریال)" Binding="{Binding InvoiceAllocatedLabel}" Width="190"/>
+                                <DataGridTextColumn Header="مبلغ تخصیص‌نیافته (ریال)" Binding="{Binding UnallocatedLabel}" Width="180"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border x:Name="TransactionDetailsPanel" Grid.Row="1" Visibility="Collapsed" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="جزئیات عملیات انتخاب‌شده" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,0,14,0"/>
+                                    <TextBlock x:Name="TransactionDetailsSummaryText" Foreground="{StaticResource Brush.Muted}" FontSize="11" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <DataGrid Grid.Row="1" x:Name="TransactionAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="32" FontSize="11" MouseDoubleClick="TransactionAllocationsGrid_MouseDoubleClick">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="شماره مالیاتی صورتحساب" Binding="{Binding TaxInvoiceNumber}" Width="2*"/>
+                                        <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
+                                        <DataGridTextColumn Header="جهت" Binding="{Binding DirectionLabel}" Width="90"/>
+                                        <DataGridTextColumn Header="مبلغ تخصیص (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
+                                        <DataGridTextColumn Header="وضعیت" Binding="{Binding StatusLabel}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Border>
             </TabItem>
             <TabItem Header="تخصیص‌ها">
