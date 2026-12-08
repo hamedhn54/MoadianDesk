@@ -58,7 +58,7 @@
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedStatus, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeStatus}" Height="30"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="اقدام" Width="150">
-                        <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Button Content="ثبت وضعیت" Tag="{Binding}" Click="ChangeStatus_Click" Padding="8,4" Margin="0,0,5,0" IsEnabled="{Binding CanChangeStatus}"/><Button Content="سابقه" Tag="{Binding}" Click="History_Click" Padding="8,4"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Button Content="ویرایش مبلغ" Tag="{Binding}" Click="EditAllocation_Click" Padding="8,4" Margin="0,0,5,0" IsEnabled="{Binding CanEdit}"/><Button Content="ثبت وضعیت" Tag="{Binding}" Click="ChangeStatus_Click" Padding="8,4" Margin="0,0,5,0" IsEnabled="{Binding CanChangeStatus}"/><Button Content="سابقه" Tag="{Binding}" Click="History_Click" Padding="8,4"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
