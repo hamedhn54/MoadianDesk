@@ -378,6 +378,16 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 throw new InvalidOperationException("مانده قابل تخصیص صورتحساب پس از درنظرگرفتن تخصیص‌های در انتظار واکنش برای تأیید این مورد کافی نیست.");
             allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
         }
+        else if (oldStatus != AllocationSystemStatus.Confirmed &&
+            newStatus == AllocationSystemStatus.Pending && oldStatus != AllocationSystemStatus.Pending)
+        {
+            var pendingReserved = await _db.PaymentAllocations
+                .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
+                    !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای بازگرداندن این تخصیص به وضعیت در انتظار واکنش کافی نیست.");
+        }
         else if (oldStatus == AllocationSystemStatus.Confirmed && newStatus != AllocationSystemStatus.Confirmed)
         {
             allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
