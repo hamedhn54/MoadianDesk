@@ -77,7 +77,7 @@
                         <TextBlock Text="گزارش و پیکربندی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
                         <Button Content="⚠   ریست اطلاعات عملیاتی" Click="OperationalReset_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#F2C6C3" FontSize="13" Cursor="Hand" />
                         <TextBlock Text="▥   گزارش‌ها" Style="{StaticResource NavLabel}" Margin="13,11" />
-                        <TextBlock Text="⚙   تنظیمات و پشتیبان‌گیری" Style="{StaticResource NavLabel}" Margin="13,11" />
+                        <Button Content="▣   پشتیبان‌گیری و بازیابی" Click="BackupRestore_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#0D172B" BorderBrush="#2A3A56" BorderThickness="0,1,0,0" Padding="20,13">
