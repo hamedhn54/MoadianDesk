@@ -392,6 +392,33 @@ public sealed class FinancialTransactionServiceTests
                 FinancialTransactionMethod.BankTransfer, 700, new DateOnly(2026, 10, 10), null)));
     }
 
+    [Fact]
+    public async Task AllocationStatusChangesApplyAndReverseBalanceEffectsAndKeepHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), null, []));
+
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 600)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        Assert.Equal(AllocationSystemStatus.Pending, allocation.SystemStatus);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed, "تأیید در سامانه");
+        Assert.Equal(400, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Rejected, "رد توسط طرف مقابل");
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.NoResponse, "مهلت واکنش پایان یافت");
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(AllocationSystemStatus.NoResponse, (await database.Context.PaymentAllocations.SingleAsync()).SystemStatus);
+        Assert.Equal(4, await database.Context.PaymentAllocationStatusHistory.CountAsync());
+    }
+
     private sealed class TestDatabase : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
