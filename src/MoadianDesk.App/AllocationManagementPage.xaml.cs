@@ -40,7 +40,8 @@ public partial class AllocationManagementPage : WorkspacePage
     {
         if (!_ready || _loading || sender is not ComboBox combo || combo.Tag is not string key) return;
         var item = combo.SelectedItem as ComboBoxItem;
-        var value = key is "Direction" ? item?.Content?.ToString() : item?.Tag?.ToString();
+        var value = key is "Direction" or "InvoiceType" ? item?.Content?.ToString() : item?.Tag?.ToString();
+        if (value == "همه") value = "";
         ApplyChoiceFilter(key, value);
     }
 
@@ -68,6 +69,7 @@ public partial class AllocationManagementPage : WorkspacePage
             Matches(row.AmountLabel, "Amount") &&
             Matches(row.MethodLabel, "Method") &&
             Matches(row.DirectionLabel, "Direction", true) &&
+            Matches(row.InvoiceTypeLabel, "InvoiceType", true) &&
             MatchesStatus(row.Status, "Status") &&
             MatchesStatus(row.SelectedStatus, "SelectedStatus")).ToList();
 
@@ -116,6 +118,7 @@ public partial class AllocationManagementPage : WorkspacePage
                     Id = a.Id,
                     TransactionDateLabel = $"{calendar.GetYear(date):0000}/{calendar.GetMonth(date):00}/{calendar.GetDayOfMonth(date):00}",
                     DirectionLabel = a.FinancialTransaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    InvoiceTypeLabel = a.Invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                     PersonName = a.FinancialTransaction.Person.DisplayName,
                     InvoiceNumber = a.Invoice.TaxInvoiceNumber,
                     AmountLabel = a.AmountRial.ToString("N0"),
@@ -246,6 +249,7 @@ public partial class AllocationManagementPage : WorkspacePage
         public Guid Id { get; init; }
         public string TransactionDateLabel { get; init; } = "";
         public string DirectionLabel { get; init; } = "";
+        public string InvoiceTypeLabel { get; init; } = "";
         public string PersonName { get; init; } = "";
         public string InvoiceNumber { get; init; } = "";
         public string AmountLabel { get; init; } = "";
