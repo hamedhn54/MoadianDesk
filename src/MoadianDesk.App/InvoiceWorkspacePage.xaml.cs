@@ -12,6 +12,11 @@ public partial class InvoiceWorkspacePage : WorkspacePage
 {
     private readonly Guid _invoiceId;
     private List<PaymentAllocation> _allocations = [];
+    private Guid _personId;
+    private FinancialTransactionDirection _transactionDirection;
+    private string _personName = string.Empty;
+    private string _invoiceNumber = string.Empty;
+    private long _remainingBalance;
 
     public InvoiceWorkspacePage(Guid invoiceId)
     {
@@ -57,7 +62,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
                 .ToListAsync();
             statusHistory = statusHistory.OrderByDescending(x => x.ChangedAtUtc).ToList();
 
-            var transactionEvents = transactionIds.Count == 0
+            List<FinancialTransactionEvent> transactionEvents = transactionIds.Count == 0
                 ? []
                 : await db.FinancialTransactionEvents.AsNoTracking()
                     .Where(x => x.FinancialTransactionId.HasValue && transactionIds.Contains(x.FinancialTransactionId.Value))
@@ -77,6 +82,12 @@ public partial class InvoiceWorkspacePage : WorkspacePage
                 Notes = x.Notes ?? string.Empty
             });
 
+            _personId = invoice.PersonId;
+            _transactionDirection = invoice.Direction == InvoiceDirection.Purchase
+                ? FinancialTransactionDirection.Payment : FinancialTransactionDirection.Receipt;
+            _personName = invoice.Person.DisplayName;
+            _invoiceNumber = invoice.TaxInvoiceNumber;
+            _remainingBalance = invoice.InternalBalanceRial;
             InvoiceNumberText.Text = invoice.TaxInvoiceNumber;
             InvoiceMetaText.Text = $"{DirectionLabel(invoice.Direction)}  •  تاریخ صدور: {PersianDateFormatter.Format(invoice.IssueDate)}  •  سال مالی: {invoice.FiscalYearJalaliYear?.ToString() ?? "نامشخص"}  •  فصل: {QuarterLabel(invoice.FiscalQuarter)}";
             PersonNameText.Text = invoice.Person.DisplayName;
@@ -84,6 +95,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             TotalAmountText.Text = $"{FormatRial(invoice.TotalAmountRial)} ریال";
             SystemBalanceText.Text = $"{FormatRial(TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial))} ریال";
             InternalBalanceText.Text = $"{FormatRial(invoice.InternalBalanceRial)} ریال";
+            CreateAllocatedTransactionButton.IsEnabled = invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse && invoice.SystemSettlementBalanceRial > 0 && invoice.InternalBalanceRial > 0;
             EligibilityText.Text = invoice.IsVoided ? "این صورتحساب باطل شده و در مانده قطعی عملیاتی لحاظ نمی‌شود."
                 : invoice.IsRejected ? "این صورتحساب رد شده و در مانده قطعی عملیاتی لحاظ نمی‌شود."
                 : invoice.IsAwaitingResponse ? "وضعیت صورتحساب در انتظار واکنش است؛ مانده داخلی قطعی از آن محاسبه نمی‌شود."
@@ -144,6 +156,24 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         {
             IsEnabled = true;
         }
+    }
+
+    private async void CreateAllocatedTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_remainingBalance <= 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "این صورتحساب مانده داخلی قابل تخصیص ندارد.",
+                "ثبت عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new InvoiceSettlementWindow(_invoiceId, _personId, _transactionDirection,
+            _personName, _invoiceNumber, _remainingBalance)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dialog.ShowDialog() == true)
+            await LoadInvoiceAsync();
     }
 
     private async void TransactionsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
