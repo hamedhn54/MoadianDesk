@@ -14,6 +14,12 @@
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" Content="بازخوانی" Click="Refresh_Click" Padding="18,7" Margin="0,0,12,0" Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" Foreground="{StaticResource Brush.Text}"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="نوع صورتحساب:" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="{StaticResource Brush.Text}"/>
+                    <ComboBox Tag="InvoiceType" SelectionChanged="ColumnChoiceFilter_SelectionChanged" Width="110" Height="32" Margin="0,0,14,0">
+                        <ComboBoxItem Content="همه" IsSelected="True"/>
+                        <ComboBoxItem Content="خرید"/>
+                        <ComboBoxItem Content="فروش"/>
+                    </ComboBox>
                     <TextBlock Text="یادداشت تغییر وضعیت:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource Brush.Text}"/>
                     <TextBox x:Name="StatusNoteTextBox" Width="280" Height="32" VerticalContentAlignment="Center" Padding="8,4" ToolTip="یادداشت اختیاری برای ثبت در سابقه وضعیت"/>
                     <TextBlock Text="برای فیلتر، از کادر زیر عنوان هر ستون استفاده کنید." VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brush.Muted}"/>
