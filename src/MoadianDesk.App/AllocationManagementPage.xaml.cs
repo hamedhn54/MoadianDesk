@@ -123,12 +123,14 @@ public partial class AllocationManagementPage : WorkspacePage
                     InvoiceTypeLabel = a.Invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                     PersonName = a.FinancialTransaction.Person.DisplayName,
                     InvoiceNumber = a.Invoice.TaxInvoiceNumber,
+                    AmountRial = a.AmountRial,
                     AmountLabel = a.AmountRial.ToString("N0"),
                     MethodLabel = MethodText(a.FinancialTransaction.Method),
                     Status = status,
                     StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
                     CanChangeStatus = true,
+                    CanEdit = !a.IsFinanciallyReversed,
                     IsFinanciallyReversed = a.IsFinanciallyReversed,
                     StatusOptions = StatusChoices.All
                 });
@@ -155,6 +157,30 @@ public partial class AllocationManagementPage : WorkspacePage
         {
             MessageBox.Show(Window.GetWindow(this), "کپی شماره مالیاتی ناموفق بود: " + ex.Message,
                 "کپی شماره مالیاتی", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void EditAllocation_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not AllocationRow row) return;
+        var owner = Window.GetWindow(this);
+        if (owner is null) return;
+        var result = AmountEditDialog.Show(owner, row.AmountRial, "ویرایش مبلغ تخصیص");
+        if (result is null) return;
+
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await new FinancialTransactionService(db).UpdateAllocationAsync(
+                row.Id, new UpdateAllocationInput(result.Value.AmountRial, result.Value.Notes));
+            await LoadAsync();
+            MessageBox.Show(owner, "مبلغ تخصیص اصلاح شد؛ اثر مالی مانده و سابقه اصلاح به‌روزرسانی شد.",
+                "ویرایش موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, ex.Message, "ویرایش تخصیص ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -254,12 +280,14 @@ public partial class AllocationManagementPage : WorkspacePage
         public string InvoiceTypeLabel { get; init; } = "";
         public string PersonName { get; init; } = "";
         public string InvoiceNumber { get; init; } = "";
+        public long AmountRial { get; init; }
         public string AmountLabel { get; init; } = "";
         public string MethodLabel { get; init; } = "";
         public AllocationSystemStatus Status { get; init; }
         public AllocationSystemStatus SelectedStatus { get; set; }
         public string StatusLabel { get; init; } = "";
         public bool CanChangeStatus { get; init; }
+        public bool CanEdit { get; init; }
         public bool IsFinanciallyReversed { get; init; }
         public ObservableCollection<StatusChoice> StatusOptions { get; init; } = StatusChoices.All;
     }
