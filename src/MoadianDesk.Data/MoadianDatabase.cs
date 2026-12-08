@@ -329,9 +329,6 @@ public static class MoadianDatabase
                                       WHERE "FinancialTransactionId" = NEW."FinancialTransactionId" AND "Id" <> NEW."Id"), 0) + NEW."AmountRial"
                         ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
                         THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
-                        SELECT CASE WHEN NEW."SystemStatus" = 2 AND OLD."SystemStatus" <> 2 AND NEW."AmountRial" >
-                            (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId")
-                        THEN RAISE(ABORT, 'Confirmed allocation exceeds remaining invoice balance') END;
                     END;
                     INSERT INTO "PaymentAllocationStatusHistory" ("Id", "PaymentAllocationId", "PreviousStatus", "NewStatus", "Notes", "ChangedAtUtc")
                     SELECT lower(hex(randomblob(16))), "Id", NULL, 2,
