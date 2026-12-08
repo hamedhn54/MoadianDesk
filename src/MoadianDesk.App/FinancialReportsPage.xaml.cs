@@ -279,7 +279,6 @@ public partial class FinancialReportsPage : WorkspacePage
         long TotalAmountRial, long SystemBalanceRial, long InternalBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
     {
-        public Guid PersonId { get; init; }
         public string TotalAmountLabel => TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string SystemBalanceLabel => SystemBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string InternalBalanceLabel => InternalBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
