@@ -11,6 +11,9 @@ jobs:
   validate:
     runs-on: windows-latest
     steps:
+      - name: Configure Git SHA-256 object format
+        shell: pwsh
+        run: git config --global init.defaultObjectFormat sha256
       - name: Checkout
         uses: actions/checkout@v4
         with:
