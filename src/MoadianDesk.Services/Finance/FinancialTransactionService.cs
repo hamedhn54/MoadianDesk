@@ -117,18 +117,16 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                     .Where(x => x.FinancialTransactionId == financialId)
                     .ToListAsync(cancellationToken);
 
-                foreach (var allocation in allocations) {
-                    allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+                foreach (var allocation in allocations.Where(x => !x.IsFinanciallyReversed)) {
+                    if (allocation.SystemStatus == AllocationSystemStatus.Confirmed)
+                        allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+                    allocation.IsFinanciallyReversed = true;
                     _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
                         FinancialTransactionId = financialId, CheckInstrumentId = check.Id,
                         EventType = FinancialEventType.AllocationReversed,
                         AmountRial = allocation.AmountRial, EffectiveDate = effectiveDate,
-                        Notes = $"برگشت تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} به علت برگشت چک"
+                        Notes = $"برگشت تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} به علت برگشت چک؛ وضعیت سامانه‌ای: {allocation.SystemStatus}"
                     });
-                }
-
-                if (allocations.Count > 0) {
-                    _db.PaymentAllocations.RemoveRange(allocations);
                 }
 
                 _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
@@ -274,16 +272,14 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         {
             var cleared = await _db.CheckInstruments.AnyAsync(x =>
                 x.FinancialTransactionId == transaction.Id && x.Status == CheckStatus.Cleared, cancellationToken);
-            if (!cleared)
-                throw new InvalidOperationException("فقط چک وصول‌شده قابلیت تخصیص دارد.");
+            if (!cleared) throw new InvalidOperationException("فقط چک وصول‌شده قابلیت تخصیص دارد.");
         }
         var reversedCheck = await _db.CheckInstruments.AnyAsync(x =>
             x.FinancialTransactionId == transaction.Id &&
             (x.Status == CheckStatus.Bounced || x.Status == CheckStatus.Cancelled), cancellationToken);
-        if (reversedCheck)
-            throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تخصیص نیست.");
+        if (reversedCheck) throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تخصیص نیست.");
 
-        var alreadyAllocated = transaction.Allocations.Sum(x => x.AmountRial);
+        var alreadyAllocated = transaction.Allocations.Where(x => !x.IsFinanciallyReversed).Sum(x => x.AmountRial);
         var requestedTotal = requestedAllocations.Sum(x => x.AmountRial);
         if (requestedTotal > transaction.AmountRial - alreadyAllocated)
             throw new InvalidOperationException("مجموع تخصیص جدید از مبلغ تخصیص‌نیافته عملیات بیشتر است.");
@@ -307,42 +303,106 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             if (!invoice.IsEligibleForDefinitiveBalance || invoice.IsRejected || invoice.IsVoided ||
                 invoice.IsAwaitingResponse || invoice.SystemSettlementBalanceRial <= 0)
                 throw new InvalidOperationException("فقط صورتحساب نسیه تأییدشده و دارای مانده قابل تخصیص است.");
-            if (item.AmountRial > invoice.InternalBalanceRial)
-                throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {invoice.TaxInvoiceNumber} از مانده باز بیشتر است.");
+
+            var reserved = await _db.PaymentAllocations
+                .Where(a => a.InvoiceId == invoice.Id && !a.IsFinanciallyReversed &&
+                    a.SystemStatus == AllocationSystemStatus.Pending)
+                .SumAsync(a => (long?)a.AmountRial, cancellationToken) ?? 0;
+            if (item.AmountRial > invoice.InternalBalanceRial - reserved)
+                throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {invoice.TaxInvoiceNumber} از مانده قابل تخصیص پس از کسر موارد در انتظار واکنش بیشتر است.");
         }
 
         foreach (var item in requestedAllocations)
         {
             var invoice = invoices[item.InvoiceId];
-            var existing = transaction.Allocations.SingleOrDefault(x => x.InvoiceId == invoice.Id);
-            if (existing is not null)
+            var allocation = new PaymentAllocation
             {
-                // Keep the already-consumed invoice balance intact; only apply the new delta.
-                existing.AmountRial += item.AmountRial;
-            }
-            else
+                FinancialTransactionId = transaction.Id,
+                InvoiceId = invoice.Id,
+                AmountRial = item.AmountRial,
+                SystemStatus = AllocationSystemStatus.Pending,
+                StatusChangedAtUtc = DateTimeOffset.UtcNow
+            };
+            _db.PaymentAllocations.Add(allocation);
+            _db.PaymentAllocationStatusHistory.Add(new PaymentAllocationStatusHistory
             {
-                existing = new PaymentAllocation
-                {
-                    FinancialTransactionId = transaction.Id, InvoiceId = invoice.Id, AmountRial = item.AmountRial
-                };
-                _db.PaymentAllocations.Add(existing);
-            }
-
+                PaymentAllocation = allocation,
+                PreviousStatus = null,
+                NewStatus = AllocationSystemStatus.Pending,
+                Notes = "ایجاد تخصیص؛ وضعیت اولیه در انتظار واکنش",
+                ChangedAtUtc = allocation.StatusChangedAtUtc
+            });
             _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
             {
-                FinancialTransactionId = transaction.Id, EventType = FinancialEventType.AllocationCreated,
-                AmountRial = item.AmountRial, EffectiveDate = transaction.TransactionDate,
-                Notes = invoice.TaxInvoiceNumber
+                FinancialTransactionId = transaction.Id,
+                EventType = FinancialEventType.AllocationCreated,
+                AmountRial = item.AmountRial,
+                EffectiveDate = transaction.TransactionDate,
+                Notes = $"{invoice.TaxInvoiceNumber} | در انتظار واکنش"
             });
-            await _db.SaveChangesAsync(cancellationToken);
-            invoice.InternalBalanceRial -= item.AmountRial;
-            await _db.SaveChangesAsync(cancellationToken);
         }
+        await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 
+    public async Task ChangeAllocationStatusAsync(
+        Guid allocationId,
+        AllocationSystemStatus newStatus,
+        string? notes = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(newStatus))
+            throw new InvalidOperationException("وضعیت واکنش سامانه معتبر نیست.");
 
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var allocation = await _db.PaymentAllocations
+            .Include(x => x.Invoice)
+            .Include(x => x.FinancialTransaction)
+            .SingleOrDefaultAsync(x => x.Id == allocationId, cancellationToken)
+            ?? throw new InvalidOperationException("تخصیص موردنظر پیدا نشد.");
+
+        if (allocation.IsFinanciallyReversed)
+            throw new InvalidOperationException("تخصیص مربوط به چک برگشتی یا عملیات معکوس‌شده است و وضعیت آن قابل تغییر نیست.");
+        if (allocation.SystemStatus == newStatus)
+            throw new InvalidOperationException("تخصیص از قبل در همین وضعیت قرار دارد.");
+
+        var oldStatus = allocation.SystemStatus;
+        if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
+        {
+            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial)
+                throw new InvalidOperationException("مانده فعلی صورتحساب برای تأیید این تخصیص کافی نیست.");
+            allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
+        }
+        else if (oldStatus == AllocationSystemStatus.Confirmed && newStatus != AllocationSystemStatus.Confirmed)
+        {
+            allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+        }
+
+        allocation.SystemStatus = newStatus;
+        allocation.StatusChangedAtUtc = DateTimeOffset.UtcNow;
+        _db.PaymentAllocationStatusHistory.Add(new PaymentAllocationStatusHistory
+        {
+            PaymentAllocationId = allocation.Id,
+            PreviousStatus = oldStatus,
+            NewStatus = newStatus,
+            Notes = Clean(notes),
+            ChangedAtUtc = allocation.StatusChangedAtUtc
+        });
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransactionId = allocation.FinancialTransactionId,
+            EventType = newStatus == AllocationSystemStatus.Confirmed
+                ? FinancialEventType.AllocationCreated : FinancialEventType.AllocationReversed,
+            AmountRial = allocation.AmountRial,
+            EffectiveDate = allocation.FinancialTransaction.TransactionDate,
+            Notes = $"تغییر وضعیت تخصیص {allocation.Invoice.TaxInvoiceNumber}: {oldStatus} ← {newStatus}" +
+                (string.IsNullOrWhiteSpace(notes) ? "" : $" | {notes.Trim()}")
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+    }
 
     public async Task<FinancialTransaction> CreateAsync(
         CreateFinancialTransactionInput input,
@@ -422,11 +482,20 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         foreach (var allocation in allocations)
         {
             var invoice = invoices[allocation.InvoiceId];
-            _db.PaymentAllocations.Add(new PaymentAllocation
+            var paymentAllocation = new PaymentAllocation
             {
                 FinancialTransactionId = transaction.Id,
                 InvoiceId = invoice.Id,
-                AmountRial = allocation.AmountRial
+                AmountRial = allocation.AmountRial,
+                SystemStatus = AllocationSystemStatus.Pending
+            };
+            _db.PaymentAllocations.Add(paymentAllocation);
+            _db.PaymentAllocationStatusHistory.Add(new PaymentAllocationStatusHistory
+            {
+                PaymentAllocation = paymentAllocation,
+                PreviousStatus = null,
+                NewStatus = AllocationSystemStatus.Pending,
+                Notes = "ایجاد تخصیص؛ وضعیت اولیه در انتظار واکنش"
             });
             _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
             {
@@ -434,13 +503,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 EventType = FinancialEventType.AllocationCreated,
                 AmountRial = allocation.AmountRial,
                 EffectiveDate = input.TransactionDate,
-                Notes = invoice.TaxInvoiceNumber
+                Notes = $"{invoice.TaxInvoiceNumber} | در انتظار واکنش"
             });
         }
         await _db.SaveChangesAsync(cancellationToken);
-
-        foreach (var allocation in allocations)
-            invoices[allocation.InvoiceId].InternalBalanceRial -= allocation.AmountRial;
 
         await _db.SaveChangesAsync(cancellationToken);
         await dbTransaction.CommitAsync(cancellationToken);
