@@ -101,8 +101,22 @@ public partial class MainWindow : Window
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
     private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
     private void Customers_Click(object sender, RoutedEventArgs e) => OpenTab("مشتریان", "customers", new DataBrowserWindow(DataBrowserMode.Customers));
-    private void PurchaseInvoices_Click(object sender, RoutedEventArgs e) => OpenTab("صورتحساب‌های خرید", "purchase-invoices", new DataBrowserWindow(DataBrowserMode.PurchaseInvoices));
-    private void SalesInvoices_Click(object sender, RoutedEventArgs e) => OpenTab("صورتحساب‌های فروش", "sales-invoices", new DataBrowserWindow(DataBrowserMode.SalesInvoices));
+    private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab("صورتحساب‌های خرید", "purchase-invoices", page);
+    }
+    private void SalesInvoices_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.SalesInvoices);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab("صورتحساب‌های فروش", "sales-invoices", page);
+    }
+
+    private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber) =>
+        OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}",
+            new InvoiceWorkspacePage(invoiceId));
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
