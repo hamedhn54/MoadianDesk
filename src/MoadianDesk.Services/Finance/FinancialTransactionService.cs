@@ -107,8 +107,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 var clearedEvent = await _db.FinancialTransactionEvents
                     .Where(x => x.FinancialTransactionId == financialId &&
                         x.CheckInstrumentId == check.Id && x.EventType == FinancialEventType.Cleared)
+                    .ToListAsync(cancellationToken);
+                var clearedEvent = clearedEvents
                     .OrderByDescending(x => x.CreatedAtUtc)
-                    .FirstOrDefaultAsync(cancellationToken);
+                    .FirstOrDefault();
 
                 var allocations = await _db.PaymentAllocations
                     .Include(x => x.Invoice)
