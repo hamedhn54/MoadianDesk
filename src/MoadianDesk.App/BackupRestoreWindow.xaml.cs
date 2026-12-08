@@ -162,7 +162,7 @@ public partial class BackupRestoreWindow : WorkspacePage
             "MoadianDesk", "Backups");
         Directory.CreateDirectory(backupDirectory);
         var safetyBackup = Path.Combine(backupDirectory,
-            $"moadian-desk-before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+            $"moadian-desk-before-restore-{DateTime.Now:yyyyMMdd-HHmmss-fff}.db");
         CreateVerifiedBackup(databasePath, safetyBackup);
 
         var temporaryPath = Path.Combine(
