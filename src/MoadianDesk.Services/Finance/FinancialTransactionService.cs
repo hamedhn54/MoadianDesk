@@ -324,6 +324,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
         if (allocationAmountRial > input.AmountRial)
             throw new InvalidOperationException("مبلغ تخصیص نمی‌تواند از مبلغ کل عملیات بیشتر باشد.");
+        if (input.Allocations.Count != 0)
+            throw new InvalidOperationException("در ثبت یکپارچه، فقط تخصیص صورتحساب جاری پذیرفته می‌شود.");
 
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
