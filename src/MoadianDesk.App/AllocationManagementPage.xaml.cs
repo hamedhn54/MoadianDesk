@@ -105,7 +105,9 @@ public partial class AllocationManagementPage : WorkspacePage
             var allocations = await db.PaymentAllocations.AsNoTracking()
                 .Include(a => a.Invoice).ThenInclude(i => i.Person)
                 .Include(a => a.FinancialTransaction).ThenInclude(t => t.Person)
-                .OrderByDescending(a => a.CreatedAtUtc).ToListAsync();
+                .ToListAsync();
+            // SQLite cannot translate DateTimeOffset ordering; sort after materializing.
+            allocations = allocations.OrderByDescending(a => a.CreatedAtUtc).ToList();
 
             _allRows.Clear();
             foreach (var a in allocations)
