@@ -34,7 +34,10 @@
                     <StackPanel Grid.Column="2"><TextBlock Text="مانده سامانه با ۱۰٪ ارزش افزوده" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="SystemBalanceText" Text="—" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
                     <StackPanel Grid.Column="3"><TextBlock Text="مانده باز ثبت‌شده در برنامه" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="InternalBalanceText" Text="—" Foreground="{StaticResource Brush.Green}" FontWeight="Bold" FontSize="15" Margin="0,4,0,0"/></StackPanel>
                 </Grid>
-                <TextBlock x:Name="EligibilityText" Grid.Row="2" Grid.ColumnSpan="2" Foreground="{StaticResource Brush.Muted}" FontSize="10" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                <DockPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" LastChildFill="True">
+                    <Button DockPanel.Dock="Right" x:Name="CreateAllocatedTransactionButton" Content="ثبت عملیات و تخصیص" Click="CreateAllocatedTransaction_Click" Padding="16,8" Margin="12,0,0,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="EligibilityText" Foreground="{StaticResource Brush.Muted}" FontSize="10" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
             </Grid>
         </Border>
         <TabControl Grid.Row="1" Grid.RowSpan="2" x:Name="InvoiceTabs" Background="{StaticResource Brush.Canvas}" BorderThickness="0">
