@@ -81,7 +81,7 @@
                 <TabItem Header="سوابق پرداخت و دریافت">
                     <DockPanel Margin="4">
                         <TextBlock DockPanel.Dock="Top" Text="سوابق عملیات ثبت‌شده" Style="{StaticResource SectionTitle}" Margin="4,2,4,10"/>
-                        <DataGrid x:Name="RecentTransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                        <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecentTransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                   CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                   FlowDirection="RightToLeft" RowHeight="38" FontSize="12">
                             <DataGrid.Columns>
@@ -110,7 +110,7 @@
                             <Button Content="ثبت برگشت" Tag="Bounced" Click="CheckStatus_Click" Padding="12,5" Margin="0,0,6,0"/>
                             <Button Content="ابطال چک" Tag="Cancelled" Click="CheckStatus_Click" Padding="12,5"/>
                         </StackPanel>
-                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                        <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                   CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                   FlowDirection="RightToLeft" RowHeight="36" FontSize="12">
                             <DataGrid.Columns>
