@@ -11,17 +11,19 @@
             <TextBlock Text="وضعیت واکنش هر تخصیص را مستقل از سایر تخصیص‌های همان پرداخت یا دریافت ثبت و اصلاح کنید. فقط تخصیص تأییدشده بر مانده داخلی صورتحساب اثر دارد." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
         </StackPanel>
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-            <DockPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="فیلتر وضعیت:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource Brush.Text}"/>
-                <ComboBox x:Name="FilterStatusCombo" Width="220" Height="34" SelectionChanged="FilterStatusCombo_SelectionChanged">
+                <ComboBox x:Name="FilterStatusCombo" Width="190" Height="34" SelectionChanged="FilterStatusCombo_SelectionChanged">
                     <ComboBoxItem Content="همه وضعیت‌ها" Tag="All"/>
                     <ComboBoxItem Content="در انتظار واکنش" Tag="Pending"/>
                     <ComboBoxItem Content="تأییدشده" Tag="Confirmed"/>
                     <ComboBoxItem Content="ردشده" Tag="Rejected"/>
                     <ComboBoxItem Content="عدم امکان واکنش" Tag="NoResponse"/>
                 </ComboBox>
+                <TextBlock Text="یادداشت تغییر وضعیت:" VerticalAlignment="Center" Margin="18,0,8,0" Foreground="{StaticResource Brush.Text}"/>
+                <TextBox x:Name="StatusNoteTextBox" Width="300" Height="34" VerticalContentAlignment="Center" Padding="8,4" ToolTip="یادداشت اختیاری برای ثبت در سابقه وضعیت"/>
                 <Button Content="بازخوانی" Click="Refresh_Click" Padding="18,7" Margin="12,0,0,0" Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" Foreground="{StaticResource Brush.Text}"/>
-            </DockPanel>
+            </StackPanel>
         </Border>
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10">
             <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False"
