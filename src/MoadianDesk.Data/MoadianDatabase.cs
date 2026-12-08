@@ -287,15 +287,26 @@ public static class MoadianDatabase
             try
             {
                 if (!await HasColumnAsync(db, "PaymentAllocations", "SystemStatus", cancellationToken))
-                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "SystemStatus" INTEGER NOT NULL DEFAULT 2;""", cancellationToken);
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "SystemStatus" INTEGER NOT NULL DEFAULT 1;""", cancellationToken);
                 if (!await HasColumnAsync(db, "PaymentAllocations", "StatusChangedAtUtc", cancellationToken))
                     await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "StatusChangedAtUtc" TEXT NOT NULL DEFAULT '2000-01-01T00:00:00Z';""", cancellationToken);
                 if (!await HasColumnAsync(db, "PaymentAllocations", "IsFinanciallyReversed", cancellationToken))
                     await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PaymentAllocations" ADD COLUMN "IsFinanciallyReversed" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
                 await db.Database.ExecuteSqlRawAsync("""
+                    -- Historical allocations have no recorded system response. Restore their former
+                    -- balance deductions and move them to Pending so users can classify each one.
+                    UPDATE "Invoices"
+                    SET "InternalBalanceRial" = "InternalBalanceRial" + COALESCE((
+                        SELECT SUM(a."AmountRial") FROM "PaymentAllocations" a
+                        WHERE a."InvoiceId" = "Invoices"."Id" AND a."IsFinanciallyReversed" = 0
+                    ), 0)
+                    WHERE EXISTS (
+                        SELECT 1 FROM "PaymentAllocations" a
+                        WHERE a."InvoiceId" = "Invoices"."Id" AND a."IsFinanciallyReversed" = 0
+                    );
                     UPDATE "PaymentAllocations"
-                    SET "StatusChangedAtUtc" = "CreatedAtUtc", "SystemStatus" = 2
-                    WHERE "StatusChangedAtUtc" = '2000-01-01T00:00:00Z';
+                    SET "StatusChangedAtUtc" = "CreatedAtUtc", "SystemStatus" = 1;
+
                     DROP INDEX IF EXISTS "IX_PaymentAllocations_FinancialTransactionId_InvoiceId";
                     CREATE INDEX IF NOT EXISTS "IX_PaymentAllocations_FinancialTransactionId_InvoiceId"
                         ON "PaymentAllocations" ("FinancialTransactionId", "InvoiceId");
@@ -329,8 +340,8 @@ public static class MoadianDatabase
                         THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
                     END;
                     INSERT INTO "PaymentAllocationStatusHistory" ("Id", "PaymentAllocationId", "PreviousStatus", "NewStatus", "Notes", "ChangedAtUtc")
-                    SELECT lower(hex(randomblob(16))), "Id", NULL, 2,
-                        'وضعیت تخصیص‌های موجود هنگام ارتقای برنامه به تأییدشده منتقل شد.', "StatusChangedAtUtc"
+                    SELECT lower(hex(randomblob(16))), "Id", NULL, 1,
+                        'وضعیت واکنش این تخصیص از سوابق قبلی مشخص نیست؛ برای تعیین وضعیت توسط کاربر در انتظار واکنش قرار گرفت.', "StatusChangedAtUtc"
                     FROM "PaymentAllocations"
                     WHERE NOT EXISTS (SELECT 1 FROM "PaymentAllocationStatusHistory" h WHERE h."PaymentAllocationId" = "PaymentAllocations"."Id");
                     INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
