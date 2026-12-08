@@ -211,6 +211,9 @@ public sealed class FinancialTransactionServiceTests
         Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
         Assert.True((await database.Context.PaymentAllocations.SingleAsync()).IsFinanciallyReversed);
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Rejected, "اصلاح وضعیت سامانه پس از برگشت چک");
+        Assert.Equal(AllocationSystemStatus.Rejected, (await database.Context.PaymentAllocations.SingleAsync()).SystemStatus);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Equal(CheckStatus.Bounced, (await database.Context.CheckInstruments.SingleAsync()).Status);
         Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
             x => x == FinancialEventType.AllocationCreated);
