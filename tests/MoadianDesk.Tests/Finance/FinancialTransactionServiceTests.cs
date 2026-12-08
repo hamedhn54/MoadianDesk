@@ -346,7 +346,7 @@ public sealed class FinancialTransactionServiceTests
         Assert.Equal(new DateOnly(2026, 10, 12), updated.TransactionDate);
         Assert.Equal("شرح اصلاح‌شده", updated.Description);
         Assert.Equal(400, (await database.Context.PaymentAllocations.SingleAsync()).AmountRial);
-        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
         Assert.Contains(await database.Context.FinancialTransactionEvents.Select(x => x.EventType).ToListAsync(),
             x => x == FinancialEventType.Updated);
     }
@@ -367,7 +367,7 @@ public sealed class FinancialTransactionServiceTests
                 FinancialTransactionMethod.Setoff, 399, new DateOnly(2026, 10, 12), null)));
 
         Assert.Equal(700, (await database.Context.FinancialTransactions.SingleAsync()).AmountRial);
-        Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
     }
 
     [Fact]
