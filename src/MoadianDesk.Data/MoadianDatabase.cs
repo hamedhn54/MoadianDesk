@@ -261,6 +261,77 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 5)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await ReverseLegacyBouncedCheckAllocationsAsync(db, cancellationToken);
+                await db.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (5, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+    }
+
+    private static async Task ReverseLegacyBouncedCheckAllocationsAsync(
+        MoadianDbContext db, CancellationToken cancellationToken)
+    {
+        var bouncedChecks = await db.CheckInstruments
+            .Where(x => x.Status == CheckStatus.Bounced && x.FinancialTransactionId.HasValue)
+            .ToListAsync(cancellationToken);
+
+        foreach (var check in bouncedChecks)
+        {
+            var financialTransactionId = check.FinancialTransactionId!.Value;
+            var allocations = await db.PaymentAllocations
+                .Include(x => x.Invoice)
+                .Where(x => x.FinancialTransactionId == financialTransactionId)
+                .ToListAsync(cancellationToken);
+
+            foreach (var allocation in allocations)
+            {
+                allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+                db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    FinancialTransactionId = financialTransactionId,
+                    CheckInstrumentId = check.Id,
+                    EventType = FinancialEventType.AllocationReversed,
+                    AmountRial = allocation.AmountRial,
+                    EffectiveDate = check.ClearedDate,
+                    Notes = $"اصلاح خودکار تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} برای چک برگشتی"
+                });
+            }
+
+            if (allocations.Count > 0)
+                db.PaymentAllocations.RemoveRange(allocations);
+
+            var hasReversalEvent = await db.FinancialTransactionEvents.AnyAsync(x =>
+                x.CheckInstrumentId == check.Id && x.EventType == FinancialEventType.Reversed,
+                cancellationToken);
+            if (!hasReversalEvent)
+            {
+                db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    FinancialTransactionId = financialTransactionId,
+                    CheckInstrumentId = check.Id,
+                    EventType = FinancialEventType.Reversed,
+                    AmountRial = check.AmountRial,
+                    EffectiveDate = check.ClearedDate,
+                    Notes = "اصلاح خودکار اثر مالی چک برگشتی"
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task<bool> HasColumnAsync(

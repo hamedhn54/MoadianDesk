@@ -69,6 +69,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
         if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
             throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
+        var wasCleared = check.Status == CheckStatus.Cleared;
+        if (effectiveDate < check.InstrumentDate)
+            throw new InvalidOperationException("تاریخ اقدام نمی‌تواند قبل از تاریخ صدور چک باشد.");
+
         if (newStatus == CheckStatus.Cleared) {
             if (effectiveDate < check.DueDate) throw new InvalidOperationException("وصول قبل از سررسید مجاز نیست.");
             var financial = new FinancialTransaction {
@@ -94,18 +98,53 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 EventType = FinancialEventType.Bounced, AmountRial = check.AmountRial,
                 EffectiveDate = effectiveDate, Notes = Clean(notes)
             });
-            if (check.FinancialTransactionId.HasValue)
+
+            // A pending check has never affected invoice balances. A cleared check may
+            // already have allocations, so reverse those effects atomically and retain
+            // the allocation history as append-only audit events.
+            if (wasCleared && check.FinancialTransactionId.HasValue) {
+                var financialId = check.FinancialTransactionId.Value;
+                var clearedEvents = await _db.FinancialTransactionEvents
+                    .Where(x => x.FinancialTransactionId == financialId &&
+                        x.CheckInstrumentId == check.Id && x.EventType == FinancialEventType.Cleared)
+                    .ToListAsync(cancellationToken);
+                var clearedEvent = clearedEvents
+                    .OrderByDescending(x => x.CreatedAtUtc)
+                    .FirstOrDefault();
+
+                var allocations = await _db.PaymentAllocations
+                    .Include(x => x.Invoice)
+                    .Where(x => x.FinancialTransactionId == financialId)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var allocation in allocations) {
+                    allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+                    _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
+                        FinancialTransactionId = financialId, CheckInstrumentId = check.Id,
+                        EventType = FinancialEventType.AllocationReversed,
+                        AmountRial = allocation.AmountRial, EffectiveDate = effectiveDate,
+                        Notes = $"برگشت تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} به علت برگشت چک"
+                    });
+                }
+
+                if (allocations.Count > 0) {
+                    _db.PaymentAllocations.RemoveRange(allocations);
+                }
+
                 _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
-                    FinancialTransactionId = check.FinancialTransactionId, CheckInstrumentId = check.Id,
+                    FinancialTransactionId = financialId, CheckInstrumentId = check.Id,
+                    RelatedEventId = clearedEvent?.Id,
                     EventType = FinancialEventType.Reversed, AmountRial = check.AmountRial,
-                    EffectiveDate = effectiveDate, Notes = "معکوس‌سازی اثر وصول چک برگشتی"
+                    EffectiveDate = effectiveDate, Notes = "معکوس‌سازی اثر مالی وصول چک برگشتی"
                 });
+            }
         } else if (newStatus == CheckStatus.Cancelled) {
             if (check.Status == CheckStatus.Cleared) throw new InvalidOperationException("چک وصول‌شده قابل ابطال نیست.");
             check.Status = CheckStatus.Cancelled;
             _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent {
                 CheckInstrumentId = check.Id, EventType = FinancialEventType.Reversed,
-                AmountRial = check.AmountRial, EffectiveDate = effectiveDate, Notes = Clean(notes)
+                AmountRial = check.AmountRial, EffectiveDate = effectiveDate,
+                Notes = Clean(notes) ?? "ابطال چک پیش از وصول"
             });
         } else throw new InvalidOperationException("وضعیت درخواستی معتبر نیست.");
         await _db.SaveChangesAsync(cancellationToken);
