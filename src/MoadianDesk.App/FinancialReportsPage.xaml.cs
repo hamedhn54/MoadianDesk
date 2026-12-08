@@ -94,7 +94,7 @@ public partial class FinancialReportsPage : WorkspacePage
             {
                 var state = GetInvoiceState(invoice);
                 _invoiceRows.Add(new InvoiceReportRow(
-                    invoice.Id, invoice.TaxInvoiceNumber,
+                    invoice.Id, invoice.PersonId, invoice.TaxInvoiceNumber,
                     invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                     PersianDateFormatter.Format(invoice.IssueDate),
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
@@ -274,7 +274,7 @@ public partial class FinancialReportsPage : WorkspacePage
     private sealed record PersonChoice(Guid Id, string DisplayName);
 
     private sealed record InvoiceReportRow(
-        Guid Id, string TaxNumber, string DirectionLabel, string IssueDateLabel,
+        Guid Id, Guid PersonId, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
         long TotalAmountRial, long SystemBalanceRial, long InternalBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
