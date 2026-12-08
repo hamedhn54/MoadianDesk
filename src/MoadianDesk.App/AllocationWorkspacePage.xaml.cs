@@ -158,8 +158,8 @@ public partial class AllocationWorkspacePage : WorkspacePage
             AllocatedAmountText.Text = choice.AllocatedRial.ToString("N0");
             UnallocatedAmountText.Text = (choice.AmountRial - choice.AllocatedRial).ToString("N0");
         }
-        StatusText.Text = invoices.Count == 0 ? "برای این شخص صورتحساب باز و قابل تخصیصی وجود ندارد." :
-            $"{invoices.Count:N0} صورتحساب باز برای تخصیص در دسترس است.";
+        StatusText.Text = _rows.Count == 0 ? "صورتحساب بازی با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش وجود ندارد." :
+            $"{_rows.Count:N0} صورتحساب با مانده قابل تخصیص در دسترس است.";
     }
 
     private async void SaveAllocation_Click(object sender, RoutedEventArgs e)
