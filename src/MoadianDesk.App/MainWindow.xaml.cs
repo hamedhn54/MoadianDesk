@@ -1,13 +1,94 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow() { InitializeComponent(); WorkspaceTabs.SelectedIndex = 0; }
+    public MainWindow()
+    {
+        InitializeComponent();
+        WorkspaceTabs.SelectedIndex = 0;
+        Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+
+            var openPurchaseInvoices = db.Invoices.Where(x =>
+                x.Direction == InvoiceDirection.Purchase &&
+                x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
+                !x.IsAwaitingResponse && x.InternalBalanceRial > 0);
+            var openSalesInvoices = db.Invoices.Where(x =>
+                x.Direction == InvoiceDirection.Sales &&
+                x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
+                !x.IsAwaitingResponse && x.InternalBalanceRial > 0);
+
+            var purchaseBalance = await openPurchaseInvoices.SumAsync(x => (long?)x.InternalBalanceRial) ?? 0;
+            var salesBalance = await openSalesInvoices.SumAsync(x => (long?)x.InternalBalanceRial) ?? 0;
+            var purchaseCount = await openPurchaseInvoices.CountAsync();
+            var salesCount = await openSalesInvoices.CountAsync();
+
+            var pendingAllocations = db.PaymentAllocations.Where(x =>
+                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending);
+            var confirmedAllocations = db.PaymentAllocations.Where(x =>
+                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed);
+
+            var pendingCount = await pendingAllocations.CountAsync();
+            var pendingAmount = await pendingAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
+            var confirmedCount = await confirmedAllocations.CountAsync();
+            var confirmedAmount = await confirmedAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
+
+            var personCount = await db.Persons.CountAsync();
+            var paymentCount = await db.FinancialTransactions
+                .CountAsync(x => x.Direction == FinancialTransactionDirection.Payment);
+            var paymentAmount = await db.FinancialTransactions
+                .Where(x => x.Direction == FinancialTransactionDirection.Payment)
+                .SumAsync(x => (long?)x.AmountRial) ?? 0;
+            var receiptCount = await db.FinancialTransactions
+                .CountAsync(x => x.Direction == FinancialTransactionDirection.Receipt);
+            var receiptAmount = await db.FinancialTransactions
+                .Where(x => x.Direction == FinancialTransactionDirection.Receipt)
+                .SumAsync(x => (long?)x.AmountRial) ?? 0;
+
+            PurchaseBalanceText.Text = FormatRial(purchaseBalance);
+            PurchaseInvoiceCountText.Text = $"صورتحساب باز: {purchaseCount:N0}";
+            SalesBalanceText.Text = FormatRial(salesBalance);
+            SalesInvoiceCountText.Text = $"صورتحساب باز: {salesCount:N0}";
+            PendingAllocationsText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            PendingAllocationAmountText.Text = $"مبلغ: {FormatRial(pendingAmount)}";
+            ConfirmedAllocationsText.Text = confirmedCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            ConfirmedAllocationAmountText.Text = $"مبلغ: {FormatRial(confirmedAmount)}";
+            PersonsCountText.Text = personCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            PaymentsSummaryText.Text = $"{paymentCount:N0} مورد | {FormatRial(paymentAmount)}";
+            ReceiptsSummaryText.Text = $"{receiptCount:N0} مورد | {FormatRial(receiptAmount)}";
+        }
+        catch
+        {
+            PurchaseBalanceText.Text = "خطا در خواندن";
+            SalesBalanceText.Text = "خطا در خواندن";
+            PendingAllocationsText.Text = "—";
+            ConfirmedAllocationsText.Text = "—";
+            PendingAllocationAmountText.Text = "اطلاعات در دسترس نیست";
+            ConfirmedAllocationAmountText.Text = "اطلاعات در دسترس نیست";
+            PersonsCountText.Text = "—";
+            PaymentsSummaryText.Text = "—";
+            ReceiptsSummaryText.Text = "—";
+        }
+    }
+
+    private static string FormatRial(long amount) =>
+        $"{amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
+
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
     private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
@@ -35,14 +116,17 @@ public partial class MainWindow : Window
         WorkspaceTabs.Items.Add(tab);
         WorkspaceTabs.SelectedItem = tab;
     }
+
     private void CloseTab(TabItem tab)
     {
         if (WorkspaceTabs.Items.Contains(tab)) WorkspaceTabs.Items.Remove(tab);
         if (WorkspaceTabs.Items.Count > 0 && WorkspaceTabs.SelectedIndex < 0) WorkspaceTabs.SelectedIndex = 0;
     }
+
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || WorkspaceTabs.SelectedItem is not TabItem tab || WorkspaceTabs.SelectedIndex == 0) return;
-        CloseTab(tab); e.Handled = true;
+        CloseTab(tab);
+        e.Handled = true;
     }
 }
