@@ -39,7 +39,7 @@
                             Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" Cursor="Hand"/>
                 </Grid>
                 <StackPanel x:Name="InvoiceFilters" Orientation="Horizontal" Margin="0,12,0,0">
-                    <TextBlock Text="نوع صورتحساب" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="DirectionFilterLabel" Text="نوع صورتحساب" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
                     <ComboBox x:Name="DirectionFilter" Width="145" Height="34" SelectionChanged="Filter_SelectionChanged">
                         <ComboBoxItem Content="همه" Tag="All"/>
                         <ComboBoxItem Content="خرید" Tag="Purchase"/>
