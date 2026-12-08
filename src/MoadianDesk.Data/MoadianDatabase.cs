@@ -313,6 +313,26 @@ public static class MoadianDatabase
                     );
                     CREATE INDEX IF NOT EXISTS "IX_PaymentAllocationStatusHistory_PaymentAllocationId_ChangedAtUtc"
                         ON "PaymentAllocationStatusHistory" ("PaymentAllocationId", "ChangedAtUtc");
+                    DROP TRIGGER IF EXISTS "TR_PaymentAllocations_ValidateUpdate";
+                    CREATE TRIGGER "TR_PaymentAllocations_ValidateUpdate"
+                    BEFORE UPDATE ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                              AND i."IsEligibleForDefinitiveBalance" = 1 AND i."IsRejected" = 0
+                              AND i."IsVoided" = 0 AND i."IsAwaitingResponse" = 0
+                        ) THEN RAISE(ABORT, 'Allocation party, direction, or invoice status mismatch') END;
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId" AND "Id" <> NEW."Id"), 0) + NEW."AmountRial"
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+                        SELECT CASE WHEN NEW."SystemStatus" = 2 AND OLD."SystemStatus" <> 2 AND NEW."AmountRial" >
+                            (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId")
+                        THEN RAISE(ABORT, 'Confirmed allocation exceeds remaining invoice balance') END;
+                    END;
                     INSERT INTO "PaymentAllocationStatusHistory" ("Id", "PaymentAllocationId", "PreviousStatus", "NewStatus", "Notes", "ChangedAtUtc")
                     SELECT lower(hex(randomblob(16))), "Id", NULL, 2,
                         'وضعیت تخصیص‌های موجود هنگام ارتقای برنامه به تأییدشده منتقل شد.', "StatusChangedAtUtc"
