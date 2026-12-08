@@ -25,7 +25,23 @@ public sealed class PaymentAllocation
     public Guid InvoiceId { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public long AmountRial { get; set; }
+    public AllocationSystemStatus SystemStatus { get; set; } = AllocationSystemStatus.Pending;
+    public DateTimeOffset StatusChangedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public bool IsFinanciallyReversed { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public ICollection<PaymentAllocationStatusHistory> StatusHistory { get; set; } = new List<PaymentAllocationStatusHistory>();
+}
+
+/// <summary>Append-only history for system response status changes on an allocation.</summary>
+public sealed class PaymentAllocationStatusHistory
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PaymentAllocationId { get; set; }
+    public PaymentAllocation PaymentAllocation { get; set; } = null!;
+    public AllocationSystemStatus? PreviousStatus { get; set; }
+    public AllocationSystemStatus NewStatus { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset ChangedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>Check register. A check has no invoice-balance effect until it is cleared.</summary>
