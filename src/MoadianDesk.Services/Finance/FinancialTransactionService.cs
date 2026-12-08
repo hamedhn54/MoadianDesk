@@ -420,6 +420,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         if (allocation.IsFinanciallyReversed)
             throw new InvalidOperationException("تخصیص معکوس‌شده قابل ویرایش نیست؛ سابقه آن فقط برای مشاهده نگهداری می‌شود.");
+        if (input.AmountRial == allocation.AmountRial)
+            throw new InvalidOperationException("مبلغ جدید با مبلغ فعلی تفاوتی ندارد.");
         if (allocation.FinancialTransaction.Method == FinancialTransactionMethod.Check &&
             await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
                 x.Status != CheckStatus.Cleared, cancellationToken))
