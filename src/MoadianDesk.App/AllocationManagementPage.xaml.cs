@@ -43,7 +43,7 @@ public partial class AllocationManagementPage : WorkspacePage
             _loading = true;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            var query = db.PaymentAllocations.AsNoTracking()
+            IQueryable<PaymentAllocation> query = db.PaymentAllocations.AsNoTracking()
                 .Include(a => a.Invoice).ThenInclude(i => i.Person)
                 .Include(a => a.FinancialTransaction).ThenInclude(t => t.Person)
                 .Include(a => a.StatusHistory)
@@ -72,7 +72,7 @@ public partial class AllocationManagementPage : WorkspacePage
                     AmountLabel = a.AmountRial.ToString("N0"),
                     MethodLabel = MethodText(a.FinancialTransaction.Method),
                     Status = status,
-                    StatusLabel = StatusText(status),
+                    StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
                     CanChangeStatus = !a.IsFinanciallyReversed,
                     FinancialStateLabel = a.IsFinanciallyReversed ? "معکوس‌شده" :
@@ -99,8 +99,8 @@ public partial class AllocationManagementPage : WorkspacePage
             return;
         }
 
-        var oldText = StatusText(row.Status);
-        var newText = StatusText(row.SelectedStatus);
+        var oldText = GetStatusText(row.Status);
+        var newText = GetStatusText(row.SelectedStatus);
         var prompt = row.Status == AllocationSystemStatus.Confirmed && row.SelectedStatus != AllocationSystemStatus.Confirmed
             ? $"وضعیت از «{oldText}» به «{newText}» تغییر می‌کند و مبلغ {row.AmountLabel} ریال به مانده داخلی صورتحساب بازمی‌گردد. ادامه می‌دهید؟"
             : row.SelectedStatus == AllocationSystemStatus.Confirmed
@@ -134,13 +134,13 @@ public partial class AllocationManagementPage : WorkspacePage
             .Where(x => x.PaymentAllocationId == row.Id)
             .OrderBy(x => x.ChangedAtUtc).ToListAsync();
         var lines = history.Select(x =>
-            $"{x.ChangedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {(x.PreviousStatus.HasValue ? StatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {StatusText(x.NewStatus)}" +
+            $"{x.ChangedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {(x.PreviousStatus.HasValue ? GetStatusText(x.PreviousStatus.Value) : "ایجاد تخصیص")} ← {GetStatusText(x.NewStatus)}" +
             (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}"));
         MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, lines),
             "سابقه وضعیت تخصیص", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private static string StatusText(AllocationSystemStatus status) => status switch
+    private static string GetStatusText(AllocationSystemStatus status) => status switch
     {
         AllocationSystemStatus.Pending => "در انتظار واکنش",
         AllocationSystemStatus.Confirmed => "تأییدشده",
