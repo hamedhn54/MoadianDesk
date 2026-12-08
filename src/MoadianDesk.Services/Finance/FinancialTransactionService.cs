@@ -23,6 +23,21 @@ public sealed record UpdateFinancialTransactionInput(
     DateOnly TransactionDate,
     string? Description);
 
+public sealed record UpdateAllocationInput(long AmountRial, string? Notes = null);
+
+public sealed record UpdateCheckInput(
+    Guid PersonId,
+    FinancialTransactionDirection Direction,
+    string CheckNumber,
+    long AmountRial,
+    DateOnly IssueDate,
+    DateOnly DueDate,
+    string? SayadIdentifier,
+    string? BankName,
+    string? BranchName,
+    string? AccountHolder,
+    string? Notes);
+
 /// <summary>Records actual receipts/payments and allocates them to eligible credit invoices.</summary>
 public sealed class FinancialTransactionService(MoadianDbContext db)
 {
@@ -54,6 +69,50 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             EffectiveDate = issueDate, Notes = Clean(notes)
         });
         await _db.SaveChangesAsync(cancellationToken);
+        return check;
+    }
+
+    public async Task<CheckInstrument> UpdateCheckAsync(
+        Guid checkId, UpdateCheckInput input, CancellationToken cancellationToken = default)
+    {
+        if (input.AmountRial <= 0) throw new InvalidOperationException("مبلغ چک باید بیشتر از صفر باشد.");
+        if (string.IsNullOrWhiteSpace(input.CheckNumber)) throw new InvalidOperationException("شماره چک الزامی است.");
+        if (input.DueDate < input.IssueDate) throw new InvalidOperationException("تاریخ سررسید نمی‌تواند قبل از تاریخ صدور باشد.");
+        if (!Enum.IsDefined(input.Direction)) throw new InvalidOperationException("جهت چک معتبر نیست.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var check = await _db.CheckInstruments.SingleOrDefaultAsync(x => x.Id == checkId, cancellationToken)
+            ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
+        if (check.Status != CheckStatus.Pending || check.FinancialTransactionId.HasValue)
+            throw new InvalidOperationException("فقط چک ثبت‌شده و هنوز وصول‌نشده قابل ویرایش است؛ چک‌های وصول‌شده یا دارای سابقه چرخه باید از مسیر اصلاحات حسابرسی بررسی شوند.");
+        if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        var old = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}";
+        check.PersonId = input.PersonId;
+        check.Direction = input.Direction == FinancialTransactionDirection.Receipt ? CheckDirection.Received : CheckDirection.Issued;
+        check.CheckNumber = input.CheckNumber.Trim();
+        check.AmountRial = input.AmountRial;
+        check.InstrumentDate = input.IssueDate;
+        check.DueDate = input.DueDate;
+        check.SayadIdentifier = Clean(input.SayadIdentifier);
+        check.BankName = Clean(input.BankName);
+        check.BranchName = Clean(input.BranchName);
+        check.AccountHolder = Clean(input.AccountHolder);
+
+        var updated = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}";
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            CheckInstrumentId = check.Id,
+            EventType = FinancialEventType.Updated,
+            AmountRial = check.AmountRial,
+            EffectiveDate = check.InstrumentDate,
+            Notes = $"ویرایش مشخصات چک | قبل: {old} | بعد: {updated}" +
+                (string.IsNullOrWhiteSpace(input.Notes) ? "" : $" | {input.Notes.Trim()}")
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
         return check;
     }
 
@@ -341,6 +400,79 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 Notes = $"{invoice.TaxInvoiceNumber} | در انتظار واکنش"
             });
         }
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+    }
+
+    public async Task UpdateAllocationAsync(
+        Guid allocationId, UpdateAllocationInput input, CancellationToken cancellationToken = default)
+    {
+        if (input.AmountRial <= 0)
+            throw new InvalidOperationException("مبلغ تخصیص باید بیشتر از صفر باشد.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var allocation = await _db.PaymentAllocations
+            .Include(x => x.Invoice)
+            .Include(x => x.FinancialTransaction)
+            .SingleOrDefaultAsync(x => x.Id == allocationId, cancellationToken)
+            ?? throw new InvalidOperationException("تخصیص موردنظر پیدا نشد.");
+
+        if (allocation.IsFinanciallyReversed)
+            throw new InvalidOperationException("تخصیص معکوس‌شده قابل ویرایش نیست؛ سابقه آن فقط برای مشاهده نگهداری می‌شود.");
+        if (allocation.FinancialTransaction.Method == FinancialTransactionMethod.Check &&
+            await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                x.Status != CheckStatus.Cleared, cancellationToken))
+            throw new InvalidOperationException("تخصیص مرتبط با چک غیرقابل‌وصول قابل ویرایش نیست.");
+
+        var otherAllocated = await _db.PaymentAllocations
+            .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                x.Id != allocation.Id && !x.IsFinanciallyReversed)
+            .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+        if (input.AmountRial > allocation.FinancialTransaction.AmountRial - otherAllocated)
+            throw new InvalidOperationException("مبلغ تخصیص از مبلغ تخصیص‌نیافته عملیات بیشتر می‌شود.");
+
+        var delta = input.AmountRial - allocation.AmountRial;
+        var pendingReserved = await _db.PaymentAllocations
+            .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
+                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+            .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+
+        if (allocation.SystemStatus == AllocationSystemStatus.Confirmed)
+        {
+            if (delta > 0)
+            {
+                if (!allocation.Invoice.IsEligibleForDefinitiveBalance || allocation.Invoice.IsRejected ||
+                    allocation.Invoice.IsVoided || allocation.Invoice.IsAwaitingResponse)
+                    throw new InvalidOperationException("صورتحساب دیگر واجد شرایط اصلاح مبلغ تخصیص تأییدشده نیست.");
+                if (delta > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                    throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای افزایش مبلغ کافی نیست.");
+                allocation.Invoice.InternalBalanceRial -= delta;
+            }
+            else if (delta < 0)
+            {
+                allocation.Invoice.InternalBalanceRial += -delta;
+            }
+        }
+        else if (allocation.SystemStatus == AllocationSystemStatus.Pending &&
+            input.AmountRial > allocation.AmountRial &&
+            delta > allocation.Invoice.InternalBalanceRial - pendingReserved)
+        {
+            throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای افزایش رزرو تخصیص در انتظار واکنش کافی نیست.");
+        }
+
+        var oldAmount = allocation.AmountRial;
+        allocation.AmountRial = input.AmountRial;
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransactionId = allocation.FinancialTransactionId,
+            EventType = FinancialEventType.Updated,
+            AmountRial = input.AmountRial,
+            EffectiveDate = allocation.FinancialTransaction.TransactionDate,
+            Notes = $"ویرایش مبلغ تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} | مبلغ قبلی: {oldAmount:N0} ریال | مبلغ جدید: {input.AmountRial:N0} ریال" +
+                (string.IsNullOrWhiteSpace(input.Notes) ? "" : $" | {input.Notes.Trim()}")
+        });
+
         await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
