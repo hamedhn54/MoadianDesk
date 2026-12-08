@@ -109,6 +109,7 @@ public partial class MainWindow : Window
     private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationManagementPage());
     private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow());
+    private void FinancialReports_Click(object sender, RoutedEventArgs e) => OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage());
 
     private void OpenTab(string title, string key, WorkspacePage page)
     {
