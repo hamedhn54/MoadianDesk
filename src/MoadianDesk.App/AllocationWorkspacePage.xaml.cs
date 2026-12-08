@@ -131,15 +131,26 @@ public partial class AllocationWorkspacePage : WorkspacePage
             .Where(a => a.FinancialTransactionId == transactionId).ToListAsync();
         var existing = existingAllocations.Where(a => !a.IsFinanciallyReversed)
             .GroupBy(a => a.InvoiceId).ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
+        var invoiceIds = invoices.Select(i => i.Id).ToList();
+        var pendingAllocations = await db.PaymentAllocations.AsNoTracking()
+            .Where(a => invoiceIds.Contains(a.InvoiceId) && !a.IsFinanciallyReversed &&
+                a.SystemStatus == AllocationSystemStatus.Pending).ToListAsync();
+        var pendingReserved = pendingAllocations.GroupBy(a => a.InvoiceId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
         foreach (var invoice in invoices)
+        {
+            var available = invoice.InternalBalanceRial -
+                (pendingReserved.TryGetValue(invoice.Id, out var reserved) ? reserved : 0);
+            if (available <= 0) continue;
             _rows.Add(new InvoiceAllocationRow
             {
                 InvoiceId = invoice.Id, TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                 IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
-                RemainingBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
+                RemainingBalanceLabel = available.ToString("N0"),
                 ExistingAllocationLabel = existing.TryGetValue(invoice.Id, out var value) ? value.ToString("N0") : "۰",
                 AllocationAmountText = "0"
             });
+        }
         var choice = TransactionCombo.SelectedItem as TransactionChoice;
         if (choice is not null)
         {
