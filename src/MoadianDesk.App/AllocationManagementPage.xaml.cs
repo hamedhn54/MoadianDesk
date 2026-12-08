@@ -165,7 +165,7 @@ public partial class AllocationManagementPage : WorkspacePage
         if ((sender as FrameworkElement)?.Tag is not AllocationRow row) return;
         var owner = Window.GetWindow(this);
         if (owner is null) return;
-        var result = AmountEditDialog.Show(owner, row.AmountRial, "ویرایش مبلغ تخصیص");
+        var result = AmountEditDialog.ShowForAmount(owner, row.AmountRial, "ویرایش مبلغ تخصیص");
         if (result is null) return;
 
         try
