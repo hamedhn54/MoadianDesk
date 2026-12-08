@@ -119,7 +119,7 @@
                                 <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="140"/>
                                 <DataGridTextColumn Header="سررسید" Binding="{Binding DueDateLabel}" Width="110"/>
                                 <DataGridTextColumn Header="وضعیت" Binding="{Binding StatusLabel}" Width="120"/>
-                                <DataGridTemplateColumn Header="اقدام" Width="110"><DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="ویرایش" Tag="{Binding Id}" Click="EditCheck_Click" Padding="8,4" IsEnabled="{Binding CanEdit}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="اقدام" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Button Content="ویرایش" Tag="{Binding Id}" Click="EditCheck_Click" Padding="8,4" Margin="0,0,5,0" IsEnabled="{Binding CanEdit}"/><Button Content="سابقه" Tag="{Binding Id}" Click="CheckHistory_Click" Padding="8,4"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
