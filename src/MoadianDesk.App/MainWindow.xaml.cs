@@ -114,9 +114,12 @@ public partial class MainWindow : Window
         OpenTab("صورتحساب‌های فروش", "sales-invoices", page);
     }
 
-    private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber) =>
-        OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}",
-            new InvoiceWorkspacePage(invoiceId));
+    private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber)
+    {
+        var page = new InvoiceWorkspacePage(invoiceId);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
+    }
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
