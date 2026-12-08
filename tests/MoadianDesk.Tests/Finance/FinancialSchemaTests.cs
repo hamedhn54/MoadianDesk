@@ -61,6 +61,7 @@ public sealed class FinancialSchemaTests
                 """UPDATE "Invoices" SET "InternalBalanceRial" = 400 WHERE "Id" = {0}""", invoice.Id.ToString());
             await db.Database.ExecuteSqlRawAsync(
                 """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" = 6;""");
+            db.ChangeTracker.Clear();
             await MoadianDatabase.InitializeAsync(db);
 
             var migratedAllocation = await db.PaymentAllocations.SingleAsync();
@@ -149,7 +150,8 @@ public sealed class FinancialSchemaTests
     {
         Person = person, Direction = InvoiceDirection.Purchase,
         TaxInvoiceNumber = Guid.NewGuid().ToString("N"), TotalAmountRial = balance,
-        InternalBalanceRial = balance, SystemStatus = "تأیید شده"
+        InternalBalanceRial = balance, SystemStatus = "تأیید شده",
+        IsEligibleForDefinitiveBalance = true, SystemSettlementBalanceRial = balance
     };
     private static FinancialTransaction NewTransaction(Person person, long amount) => new()
     {
