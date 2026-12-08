@@ -370,8 +370,12 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         var oldStatus = allocation.SystemStatus;
         if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
         {
-            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial)
-                throw new InvalidOperationException("مانده فعلی صورتحساب برای تأیید این تخصیص کافی نیست.");
+            var pendingReserved = await _db.PaymentAllocations
+                .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
+                    !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+            if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
+                throw new InvalidOperationException("مانده قابل تخصیص صورتحساب پس از درنظرگرفتن تخصیص‌های در انتظار واکنش برای تأیید این مورد کافی نیست.");
             allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
         }
         else if (oldStatus == AllocationSystemStatus.Confirmed && newStatus != AllocationSystemStatus.Confirmed)
@@ -505,8 +509,6 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 Notes = $"{invoice.TaxInvoiceNumber} | در انتظار واکنش"
             });
         }
-        await _db.SaveChangesAsync(cancellationToken);
-
         await _db.SaveChangesAsync(cancellationToken);
         await dbTransaction.CommitAsync(cancellationToken);
         return transaction;
