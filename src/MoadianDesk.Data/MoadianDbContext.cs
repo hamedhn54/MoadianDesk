@@ -50,7 +50,7 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         var changedCheckIds = changedCheckEntries.Select(x => x.Entity.Id).ToHashSet();
         var checkTransactionIds = changedCheckEntries
             .Where(x => x.Property(c => c.Status).IsModified &&
-                        x.Entity.Status is CheckStatus.Cleared or CheckStatus.Bounced or CheckStatus.Cancelled &&
+                        (x.Entity.Status is CheckStatus.Cleared or CheckStatus.Bounced or CheckStatus.Cancelled) &&
                         x.Entity.FinancialTransactionId.HasValue)
             .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
 
@@ -111,7 +111,8 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
             {
                 PaymentAllocation => true,
                 PaymentAllocationStatusHistory history => allocationIds.Contains(history.PaymentAllocationId),
-                FinancialTransactionEvent transactionEvent => transactionEvent.FinancialTransactionId.HasValue &&
+                FinancialTransactionEvent transactionEvent => transactionEvent.EventType != FinancialEventType.Created &&
+                    transactionEvent.FinancialTransactionId.HasValue &&
                     allocationTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value),
                 Invoice invoice => isBalanceOnlyInvoiceChange && allocationInvoiceIds.Contains(invoice.Id),
                 _ => false
