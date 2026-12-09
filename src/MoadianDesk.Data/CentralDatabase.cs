@@ -527,6 +527,55 @@ public sealed class CentralDatabase
         await InsertAuditAsync(connection, null, actor.UserId, active ? "UserActivated" : "UserBlocked", userId.ToString("D"), cancellationToken);
     }
 
+    public async Task ChangeOwnPasswordAsync(
+        LocalUserSession actor, string currentPassword, string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePassword(newPassword);
+        await using var connection = await OpenAsync(cancellationToken);
+        string storedHash;
+        string storedSalt;
+        int iterations;
+        await using (var read = connection.CreateCommand())
+        {
+            read.CommandText = """
+                SELECT PasswordHash, PasswordSalt, PasswordIterations
+                FROM LocalUsers WHERE Id = $id AND IsActive = 1;
+                """;
+            read.Parameters.AddWithValue("$id", actor.UserId.ToString("D"));
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                throw new UnauthorizedAccessException("حساب کاربری فعال پیدا نشد.");
+            storedHash = reader.GetString(0);
+            storedSalt = reader.GetString(1);
+            iterations = reader.GetInt32(2);
+        }
+
+        if (!VerifyPassword(currentPassword, storedSalt, storedHash, iterations))
+        {
+            await InsertAuditAsync(connection, null, actor.UserId, "PasswordChangeFailed", null, cancellationToken);
+            throw new UnauthorizedAccessException("رمز عبور فعلی صحیح نیست.");
+        }
+
+        var (hash, salt) = HashPassword(newPassword);
+        await using (var update = connection.CreateCommand())
+        {
+            update.CommandText = """
+                UPDATE LocalUsers
+                SET PasswordHash = $hash, PasswordSalt = $salt, PasswordIterations = $iterations,
+                    FailedLoginCount = 0, LockedUntilUtc = NULL
+                WHERE Id = $id AND IsActive = 1;
+                """;
+            update.Parameters.AddWithValue("$hash", hash);
+            update.Parameters.AddWithValue("$salt", salt);
+            update.Parameters.AddWithValue("$iterations", PasswordIterations);
+            update.Parameters.AddWithValue("$id", actor.UserId.ToString("D"));
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new InvalidOperationException("تغییر رمز عبور انجام نشد.");
+        }
+        await InsertAuditAsync(connection, null, actor.UserId, "PasswordChangedByUser", null, cancellationToken);
+    }
+
     public async Task ChangePasswordAsync(
         LocalUserSession actor, Guid userId, string newPassword, CancellationToken cancellationToken = default)
     {
