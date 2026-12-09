@@ -37,8 +37,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     {
         var root = new Grid { Margin = new Thickness(28, 22, 28, 24) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var heading = new Grid { Margin = new Thickness(0, 0, 0, 18) };
         heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -236,6 +236,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var transactions = await db.FinancialTransactions.AsNoTracking()
+                .Where(x => !db.CheckInstruments.Any(c =>
+                    c.FinancialTransactionId == x.Id &&
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)))
                 .Select(x => new
                 {
                     x.Id, x.PersonId, x.Direction, x.Method, x.AmountRial, x.TransactionDate, x.CreatedAtUtc,
@@ -256,14 +259,14 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Where(x => !x.IsFinanciallyReversed &&
                     (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
                 .Select(x => new { x.AmountRial }).ToListAsync();
-            _pendingMetric.Text = $"{pending.Count.ToString("N0", PersianCulture())} مورد · {FormatRial(pending.Sum(x => x.AmountRial))}";
+            _pendingMetric.Text = $"{pending.Count.ToString("N0", PersianCulture())} مورد";
 
             var today = DateOnly.FromDateTime(DateTime.Today);
             var checkCount = await db.CheckInstruments.AsNoTracking()
                 .CountAsync(x => x.Status == CheckStatus.Pending && x.DueDate <= today.AddDays(7));
             _checksMetric.Text = checkCount.ToString("N0", PersianCulture());
 
-            _status.Text = $"آخرین به‌روزرسانی: {DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)} · داده‌ها مستقیماً از پایگاه داده برنامه خوانده شده‌اند.";
+            _status.Text = $"مبلغ تخصیص‌های نیازمند پیگیری: {FormatRial(pending.Sum(x => x.AmountRial))} · آخرین به‌روزرسانی: {DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)}";
         }
         catch (Exception ex)
         {
