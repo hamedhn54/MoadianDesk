@@ -152,9 +152,16 @@ public partial class MainWindow : Window
 
     private void OpenPersonWorkspace(Guid personId, PersonRoleType role)
     {
+        var key = $"person-{personId:N}-{role}";
+        var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
+        if (existing is not null)
+        {
+            WorkspaceTabs.SelectedItem = existing;
+            return;
+        }
+
         var page = new PersonWorkspacePage(personId, role);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
-        var key = $"person-{personId:N}-{role}";
         page.PersonNameLoaded += name => UpdateWorkspaceTabTitle(key, name);
         OpenTab("در حال بارگذاری پرونده...", key, page);
     }
