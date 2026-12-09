@@ -77,7 +77,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             SaveButton.Visibility = Visibility.Collapsed;
             StepTwoPanel.Visibility = Visibility.Collapsed;
             StepThreePanel.Visibility = Visibility.Collapsed;
-            StepOnePanel.IsEnabled = false;
             PersonCombo.IsEnabled = canViewOperations;
             PageHeading.Text = "سوابق عملیات مالی";
             PageSubtitle.Text = "مشاهده سوابق عملیات این شخص در شرکت فعال.";
@@ -469,7 +468,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
             .Select(e => e.FinancialTransactionId!.Value)
             .ToListAsync();
-        var transactionQuery = db.FinancialTransactions.AsNoTracking()
+        IQueryable<FinancialTransaction> transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person);
         if (_session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations))
             transactionQuery = transactionQuery.Include(transaction => transaction.Allocations);
