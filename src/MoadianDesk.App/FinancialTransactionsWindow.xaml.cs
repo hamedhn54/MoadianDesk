@@ -83,14 +83,16 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_suppressPersonFilter || _peopleView is null || PersonCombo.SelectedItem is PersonChoice)
+        if (_suppressPersonFilter || _peopleView is null)
             return;
+        if (PersonCombo.SelectedItem is PersonChoice selected && string.Equals(PersonCombo.Text, selected.DisplayName, StringComparison.CurrentCulture))
+            return;
+        PersonCombo.SelectedValue = null;
         var search = PersonCombo.Text?.Trim() ?? string.Empty;
         _peopleView.Filter = item => item is PersonChoice person &&
             (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
         _peopleView.Refresh();
         PersonCombo.IsDropDownOpen = true;
-        PersonCombo.CaretIndex = PersonCombo.Text.Length;
     }
 
     private void StepNext_Click(object sender, RoutedEventArgs e)
