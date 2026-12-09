@@ -18,7 +18,8 @@ public sealed class CompanyManagementWindow : Window
     private readonly PasswordBox _newPassword = new() { MinWidth = 220 };
     private readonly PasswordBox _resetPassword = new() { MinWidth = 220 };
     private readonly ComboBox _accessLevel = new() { MinWidth = 220 };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
+    private readonly TextBlock _companyStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
+    private readonly TextBlock _userStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
     private readonly Button _createCompany = new() { Content = "ایجاد شرکت", Padding = new Thickness(12, 7, 12, 7) };
     private readonly Button _createUser = new() { Content = "ایجاد کاربر", Padding = new Thickness(12, 7, 12, 7) };
     private readonly Button _saveAccess = new() { Content = "ذخیره دسترسی‌های کاربر انتخاب‌شده", Padding = new Thickness(12, 7, 12, 7) };
@@ -68,7 +69,7 @@ public sealed class CompanyManagementWindow : Window
         root.Children.Add(_createCompany);
         root.Children.Add(new TextBlock { Text = "شرکت‌های ثبت‌شده", FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 8) });
         root.Children.Add(_companyList);
-        root.Children.Add(_status);
+        root.Children.Add(_companyStatus);
         return new TabItem { Header = "شرکت‌ها", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
     }
 
@@ -99,7 +100,7 @@ public sealed class CompanyManagementWindow : Window
         actions.Children.Add(_changePassword);
         root.Children.Add(actions);
         root.Children.Add(_resetPassword);
-        root.Children.Add(_status);
+        root.Children.Add(_userStatus);
         return new TabItem { Header = "کاربران و مجوزها", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
     }
 
@@ -128,9 +129,9 @@ public sealed class CompanyManagementWindow : Window
             var users = await _central.GetUsersAsync(_actor);
             _users.ItemsSource = users.Select(x => new UserListItem(x,
                 $"{x.DisplayName}  |  {x.Username}  |  {(x.IsSuperAdmin ? "مدیر اصلی" : x.IsActive ? "فعال" : "مسدود")}")).ToList();
-            _status.Text = $"تعداد شرکت‌ها: {_companyItems.Count} | تعداد حساب‌ها: {users.Count}";
+            _companyStatus.Text = $"تعداد شرکت‌ها: {_companyItems.Count} | تعداد حساب‌ها: {users.Count}";
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _companyStatus.Text = ex.Message; }
     }
 
     private async void CreateCompany_Click(object sender, RoutedEventArgs e)
@@ -140,10 +141,10 @@ public sealed class CompanyManagementWindow : Window
             _createCompany.IsEnabled = false;
             var company = await _central.CreateCompanyAsync(_actor, _companyName.Text);
             _companyName.Clear();
-            _status.Text = $"شرکت «{company.Name}» ایجاد شد و پایگاه داده مستقل آن آماده است.";
+            _companyStatus.Text = $"شرکت «{company.Name}» ایجاد شد و پایگاه داده مستقل آن آماده است.";
             await RefreshAsync();
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _companyStatus.Text = ex.Message; }
         finally { _createCompany.IsEnabled = true; }
     }
 
@@ -159,10 +160,10 @@ public sealed class CompanyManagementWindow : Window
             _newUsername.Clear();
             _newDisplayName.Clear();
             _newPassword.Clear();
-            _status.Text = "کاربر و عضویت‌های انتخاب‌شده با موفقیت ایجاد شدند.";
+            _userStatus.Text = "کاربر و عضویت‌های انتخاب‌شده با موفقیت ایجاد شدند.";
             await RefreshAsync();
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _userStatus.Text = ex.Message; }
         finally { _createUser.IsEnabled = true; }
     }
 
@@ -177,10 +178,10 @@ public sealed class CompanyManagementWindow : Window
         {
             await _central.UpdateUserMembershipsAsync(_actor, _selectedUser.Id, SelectedCompanyIds(),
                 SelectedAccessLevel() == "Operational", SelectedPermissions());
-            _status.Text = "عضویت‌ها و مجوزهای کاربر به‌روزرسانی شد.";
+            _userStatus.Text = "عضویت‌ها و مجوزهای کاربر به‌روزرسانی شد.";
             await RefreshAsync();
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _userStatus.Text = ex.Message; }
     }
 
     private async void ToggleUser_Click(object sender, RoutedEventArgs e)
@@ -189,10 +190,10 @@ public sealed class CompanyManagementWindow : Window
         try
         {
             await _central.SetUserActiveAsync(_actor, _selectedUser.Id, !_selectedUser.IsActive);
-            _status.Text = _selectedUser.IsActive ? "حساب کاربر مسدود شد." : "حساب کاربر فعال شد.";
+            _userStatus.Text = _selectedUser.IsActive ? "حساب کاربر مسدود شد." : "حساب کاربر فعال شد.";
             await RefreshAsync();
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _userStatus.Text = ex.Message; }
     }
 
     private async void ChangePassword_Click(object sender, RoutedEventArgs e)
@@ -206,9 +207,9 @@ public sealed class CompanyManagementWindow : Window
         {
             await _central.ChangePasswordAsync(_actor, _selectedUser.Id, _resetPassword.Password);
             _resetPassword.Clear();
-            _status.Text = "رمز عبور کاربر تغییر کرد.";
+            _userStatus.Text = "رمز عبور کاربر تغییر کرد.";
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _userStatus.Text = ex.Message; }
     }
 
     private async void Users_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -227,7 +228,7 @@ public sealed class CompanyManagementWindow : Window
             foreach (var check in _permissionChecks.Children.OfType<CheckBox>())
                 check.IsChecked = check.Tag is string code && permissions.Contains(code);
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _userStatus.Text = ex.Message; }
     }
 
     private Guid[] SelectedCompanyIds() => _companyChecks.Children.OfType<CheckBox>()
