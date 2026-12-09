@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
@@ -23,6 +24,8 @@ public sealed class CompanyManagementWindow : Window
     private readonly ComboBox _accessLevel = new() { MinWidth = 220 };
     private readonly TextBlock _companyStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
     private readonly TextBlock _userStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
+    private readonly TextBlock _centralStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
+    private readonly DataGrid _auditGrid = new() { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, MinHeight = 260 };
     private readonly Button _createCompany = new() { Content = "ایجاد شرکت", Padding = new Thickness(12, 7, 12, 7) };
     private readonly Button _createUser = new() { Content = "ایجاد کاربر", Padding = new Thickness(12, 7, 12, 7) };
     private readonly Button _saveAccess = new() { Content = "ذخیره دسترسی‌های کاربر انتخاب‌شده", Padding = new Thickness(12, 7, 12, 7) };
@@ -51,6 +54,7 @@ public sealed class CompanyManagementWindow : Window
         var tabs = new TabControl { Margin = new Thickness(18) };
         tabs.Items.Add(BuildCompaniesTab());
         tabs.Items.Add(BuildUsersTab());
+        tabs.Items.Add(BuildCentralTab());
         Content = tabs;
 
         _createCompany.Click += CreateCompany_Click;
@@ -118,6 +122,90 @@ public sealed class CompanyManagementWindow : Window
         return new TabItem { Header = "کاربران و مجوزها", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
     }
 
+    private TabItem BuildCentralTab()
+    {
+        var root = new StackPanel { Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock { Text = "پشتیبان پایگاه مرکزی و رویدادهای امنیتی", FontSize = 19, FontWeight = FontWeights.Bold });
+        root.Children.Add(new TextBlock
+        {
+            Text = "پایگاه مرکزی شامل حساب‌ها، شرکت‌ها، عضویت‌ها و مجوزهاست. پشتیبان مرکزی جدا از پشتیبان هر شرکت تهیه می‌شود؛ هنگام بازیابی، فایل‌های پایگاه شرکت‌ها باید در پوشه داده موجود باشند.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 14), Foreground = System.Windows.Media.Brushes.DimGray
+        });
+        var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var backup = new Button { Content = "تهیه پشتیبان مرکزی", Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 0) };
+        backup.Click += CentralBackup_Click;
+        var restore = new Button { Content = "بازیابی پشتیبان مرکزی", Padding = new Thickness(12, 8, 12, 8) };
+        restore.Click += CentralRestore_Click;
+        var refresh = new Button { Content = "به‌روزرسانی سوابق", Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(8, 0, 0, 0) };
+        refresh.Click += async (_, _) => await LoadAuditAsync();
+        actions.Children.Add(backup);
+        actions.Children.Add(restore);
+        actions.Children.Add(refresh);
+        root.Children.Add(actions);
+        root.Children.Add(_centralStatus);
+        root.Children.Add(new TextBlock { Text = "آخرین رویدادهای مدیریتی و امنیتی", FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 16, 0, 8) });
+        root.Children.Add(_auditGrid);
+        return new TabItem { Header = "پایگاه مرکزی و سوابق", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
+    }
+
+    private async Task LoadAuditAsync()
+    {
+        try
+        {
+            _auditGrid.ItemsSource = await _central.GetSecurityAuditEventsAsync(_actor);
+            _centralStatus.Text = "سوابق امنیتی و مدیریتی به‌روزرسانی شد.";
+        }
+        catch (Exception ex) { _centralStatus.Text = ex.Message; }
+    }
+
+    private async void CentralBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "ذخیره پشتیبان پایگاه مرکزی",
+            Filter = "پشتیبان مرکزی MoadianDesk (*.mdcentral)|*.mdcentral",
+            DefaultExt = ".mdcentral",
+            AddExtension = true,
+            FileName = $"moadian-central-backup-{DateTime.Now:yyyyMMdd-HHmmss}.mdcentral",
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            await _central.CreateCentralBackupAsync(_actor, dialog.FileName);
+            _centralStatus.Text = $"پشتیبان مرکزی ذخیره شد: {dialog.FileName}";
+        }
+        catch (Exception ex) { _centralStatus.Text = ex.Message; }
+    }
+
+    private async void CentralRestore_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "انتخاب پشتیبان پایگاه مرکزی",
+            Filter = "پشتیبان مرکزی MoadianDesk (*.mdcentral)|*.mdcentral",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var answer = MessageBox.Show(this,
+            "با بازیابی پایگاه مرکزی، فهرست شرکت‌ها، کاربران، عضویت‌ها و مجوزها مطابق فایل پشتیبان جایگزین می‌شوند.\n\n" +
+            "پیش از جایگزینی، نسخه ایمنی از پایگاه مرکزی فعلی تهیه خواهد شد. پس از بازیابی، برنامه بسته می‌شود تا ورود مجدد انجام شود.\n\nآیا ادامه می‌دهید؟",
+            "تأیید بازیابی پایگاه مرکزی", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        try
+        {
+            var safety = await _central.RestoreCentralBackupAsync(_actor, dialog.FileName);
+            MessageBox.Show(this, $"بازیابی انجام شد. نسخه ایمنی پایگاه قبلی:\n{safety}\n\nبرنامه برای ورود مجدد بسته می‌شود.",
+                "بازیابی پایگاه مرکزی", MessageBoxButton.OK, MessageBoxImage.Information);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _centralStatus.Text = "بازیابی انجام نشد: " + ex.Message;
+        }
+    }
+
     private static void AddField(Panel panel, string label, Control control)
     {
         panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 7, 0, 4) });
@@ -143,6 +231,7 @@ public sealed class CompanyManagementWindow : Window
             _users.ItemsSource = users.Select(x => new UserListItem(x,
                 $"{x.DisplayName}  |  {x.Username}  |  {(x.IsSuperAdmin ? "مدیر اصلی" : x.IsActive ? "فعال" : "مسدود")}")).ToList();
             _companyStatus.Text = $"تعداد شرکت‌ها: {_companyItems.Count} | تعداد حساب‌ها: {users.Count}";
+            await LoadAuditAsync();
         }
         catch (Exception ex) { _companyStatus.Text = ex.Message; }
     }
