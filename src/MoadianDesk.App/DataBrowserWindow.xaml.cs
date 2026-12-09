@@ -26,6 +26,7 @@ public enum DataBrowserMode
 public partial class DataBrowserWindow : WorkspacePage
 {
     public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<Guid, PersonRoleType>? PersonOpenRequested;
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
     private readonly ObservableCollection<DetailItem> _details = [];
@@ -162,6 +163,7 @@ public partial class DataBrowserWindow : WorkspacePage
                     if (FixedPersonRole == PersonRoleType.Customer && !person.Roles.Any(role => role.Role == PersonRoleType.Customer)) continue;
                     _records.Add(new PersonListRow
                     {
+                        Id = person.Id,
                         DisplayName = person.DisplayName,
                         KindLabel = person.Kind switch
                         {
@@ -407,6 +409,8 @@ public partial class DataBrowserWindow : WorkspacePage
     {
         if (RecordsGrid.SelectedItem is InvoiceListRow invoice)
             InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+        else if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
+            PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
     }
 
     private void AddDetail(string label, string value)
@@ -464,6 +468,7 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private sealed class PersonListRow
     {
+        public Guid Id { get; init; }
         public string DisplayName { get; init; } = string.Empty;
         public string KindLabel { get; init; } = string.Empty;
         public string RolesLabel { get; init; } = string.Empty;
