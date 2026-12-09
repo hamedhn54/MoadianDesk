@@ -306,6 +306,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         grid.Columns.Add(TextColumn("روش", "Method", 125));
         grid.Columns.Add(TextColumn("مبلغ (ریال)", "Amount", 145));
         grid.Columns.Add(TextColumn("تخصیص‌یافته (ریال)", "Allocated", 150));
+        grid.Columns.Add(TextColumn("وضعیت", "Status", 95));
         Grid.SetRow(grid, 1); root.Children.Add(grid);
 
         async Task LoadRows()
@@ -313,6 +314,10 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var all = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
+            var voidedIds = (await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
             var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var personId = person.SelectedValue is Guid id && id != Guid.Empty ? id : (Guid?)null;
@@ -329,7 +334,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Select(x => new { Date = FormatDate(x.TransactionDate),
                     Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     Person = x.Person.DisplayName, Method = MethodLabel(x.Method), Amount = FormatRial(x.AmountRial),
-                    Allocated = FormatRial(x.Allocations.Sum(a => a.AmountRial)) }).ToList();
+                    Allocated = FormatRial(x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)),
+                    Status = voidedIds.Contains(x.Id) ? "باطل‌شده" : "ثبت‌شده" }).ToList();
             grid.ItemsSource = rows;
         }
 
@@ -379,7 +385,10 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Include(x => x.Allocations)
                 .Where(x => !db.CheckInstruments.Any(c =>
                     c.FinancialTransactionId == x.Id &&
-                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)))
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)) &&
+                    !db.FinancialTransactionEvents.Any(e => e.FinancialTransactionId == x.Id &&
+                        e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                        e.Notes.StartsWith("ابطال عملیات مالی")))
                 .ToListAsync();
 
             var freeAmounts = transactions.ToDictionary(x => x.Id, x =>
