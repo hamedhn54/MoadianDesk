@@ -12,6 +12,7 @@ namespace MoadianDesk.App;
 public partial class InvoiceWorkspacePage : WorkspacePage
 {
     public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<Guid, PersonRoleType>? PersonOpenRequested;
     private readonly Guid _invoiceId;
     private List<PaymentAllocation> _allocations = [];
     private Guid _personId;
@@ -24,6 +25,16 @@ public partial class InvoiceWorkspacePage : WorkspacePage
     {
         _invoiceId = invoiceId;
         InitializeComponent();
+    }
+
+
+    private void PersonNameText_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_personId == Guid.Empty) return;
+        var role = _transactionDirection == FinancialTransactionDirection.Payment
+            ? PersonRoleType.Supplier : PersonRoleType.Customer;
+        PersonOpenRequested?.Invoke(_personId, role);
+        e.Handled = true;
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e) => await LoadInvoiceAsync();
