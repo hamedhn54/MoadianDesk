@@ -70,3 +70,5 @@ public sealed class LocalUserSession
 }
 
 public sealed record LocalUserSummary(Guid Id, string Username, string DisplayName, bool IsSuperAdmin, bool IsActive);
+
+public sealed record LocalUserAccessProfile(bool IsOperational, IReadOnlyList<Guid> CompanyIds, IReadOnlyList<string> Permissions);
