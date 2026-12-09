@@ -445,9 +445,15 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         if (_spaces.SelectedItem is not TabItem tab) return;
         if (tab.Tag?.ToString() == "allocations" && tab.Content is not AllocationManagementPage)
             tab.Content = new AllocationManagementPage();
-        _status.Text = tab.Tag?.ToString() == "overview"
-            ? "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند."
-            : $"فضای کاری «{tab.Header}» · زیرساخت ناوبری آماده است و قابلیت‌های تخصصی آن در بسته مربوط پیاده‌سازی می‌شود.";
+        _status.Text = tab.Tag?.ToString() switch
+        {
+            "overview" => "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند.",
+            "transactions" => "ثبت دریافت و پرداخت · عملیات عادی و اطلاعات چک در فرم‌های مستقل ثبت می‌شوند.",
+            "allocations" => "مدیریت تخصیص · تخصیص‌ها، وضعیت واکنش و اثر آن‌ها بر مانده صورتحساب‌ها.",
+            "tracking" => "پیگیری و سوابق · فهرست جامع عملیات دریافت و پرداخت با فیلترهای کاربردی.",
+            "checks" => "مدیریت چک‌ها · نمای چرخه عمر چک‌ها در بسته توسعه مربوط تکمیل می‌شود.",
+            _ => $"فضای کاری «{tab.Header}»"
+        };
         if (tab.Tag?.ToString() == "overview" && _loaded)
             _ = LoadDashboardAsync();
     }
