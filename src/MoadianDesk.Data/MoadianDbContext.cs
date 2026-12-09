@@ -52,6 +52,12 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         var checkIds = changedChecks.Select(x => x.Entity.Id).ToHashSet();
         var checkTransactionIds = changedChecks.Where(x => x.Entity.FinancialTransactionId.HasValue)
             .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
+        var voidTransactionIds = ChangeTracker.Entries<FinancialTransactionEvent>()
+            .Where(x => x.State is EntityState.Added or EntityState.Modified &&
+                        x.Entity.EventType == FinancialEventType.Reversed &&
+                        x.Entity.Notes != null && x.Entity.Notes.StartsWith("ابطال عملیات مالی") &&
+                        x.Entity.FinancialTransactionId.HasValue)
+            .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
 
         foreach (var entry in ChangeTracker.Entries()
                      .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -70,7 +76,17 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
                      checkIds.Contains(transactionEvent.CheckInstrumentId.Value)),
                 _ => false
             };
-            AccessControlContext.DemandForEntity(entry.Entity, entry.State, isCheckLifecycleMutation);
+            var isVoidLifecycleMutation = entry.Entity switch
+            {
+                PaymentAllocation allocation => voidTransactionIds.Contains(allocation.FinancialTransactionId),
+                PaymentAllocationStatusHistory history => ChangeTracker.Entries<PaymentAllocation>()
+                    .Any(x => x.Entity.Id == history.PaymentAllocationId &&
+                              voidTransactionIds.Contains(x.Entity.FinancialTransactionId)),
+                FinancialTransactionEvent transactionEvent => transactionEvent.FinancialTransactionId.HasValue &&
+                    voidTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value),
+                _ => false
+            };
+            AccessControlContext.DemandForEntity(entry.Entity, entry.State, isCheckLifecycleMutation, isVoidLifecycleMutation);
         }
     }
 
