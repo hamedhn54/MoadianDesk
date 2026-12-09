@@ -130,7 +130,7 @@ public partial class MainWindow : Window
             tab.MinWidth = 90;
             tab.MaxWidth = 180;
             tab.Width = tabWidth;
-            header.Width = tabWidth - 16;
+            header.Width = tabWidth - 18;
             title.Width = Math.Max(24, header.Width - 25);
         }
     }
