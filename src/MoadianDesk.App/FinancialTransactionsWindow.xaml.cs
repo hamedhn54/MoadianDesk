@@ -69,7 +69,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         AmountText.IsEnabled = !isCheck;
     }
 
-    private void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PersonCombo.SelectedItem is PersonChoice selected)
         {
@@ -78,6 +78,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             PersonCombo.Text = selected.DisplayName;
             _suppressPersonFilter = false;
         }
+        await LoadRecentTransactionsAsync();
     }
 
     private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
@@ -240,6 +241,11 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         PersonCombo.ItemsSource = _peopleView;
         PersonCombo.SelectedIndex = -1;
         PersonCombo.Text = string.Empty;
+        RecentTransactionsGrid.ItemsSource = null;
+        RecentTransactionsGrid.Visibility = Visibility.Collapsed;
+        RecentHistoryEmptyText.Visibility = Visibility.Visible;
+        RecentHistoryEmptyText.Text = "برای مشاهده سوابق، ابتدا شخص یا شرکت را انتخاب کنید.";
+        RecentHistoryTitle.Text = _fixedDirection == FinancialTransactionDirection.Payment ? "سوابق پرداخت" : "سوابق دریافت";
         if (people.Count == 0)
             StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
                 ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
@@ -381,6 +387,15 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async Task LoadRecentTransactionsAsync()
     {
+        if (PersonCombo.SelectedValue is not Guid selectedPersonId)
+        {
+            RecentTransactionsGrid.ItemsSource = null;
+            RecentTransactionsGrid.Visibility = Visibility.Collapsed;
+            RecentHistoryEmptyText.Visibility = Visibility.Visible;
+            RecentHistoryEmptyText.Text = "برای مشاهده سوابق، ابتدا شخص یا شرکت را انتخاب کنید.";
+            return;
+        }
+
         await using var db = MoadianDatabase.CreateContext();
         await MoadianDatabase.InitializeAsync(db);
         var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
@@ -391,6 +406,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .Include(transaction => transaction.Person)
             .Include(transaction => transaction.Allocations)
             .Where(transaction => transaction.Direction == _fixedDirection &&
+                transaction.PersonId == selectedPersonId &&
                 !reversedCheckTransactionIds.Contains(transaction.Id))
             .OrderByDescending(transaction => transaction.TransactionDate)
             .ToListAsync();
@@ -401,6 +417,11 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .ThenByDescending(transaction => transaction.CreatedAtUtc)
             .Take(50)
             .ToList();
+        RecentHistoryTitle.Text = _fixedDirection == FinancialTransactionDirection.Payment ? "سوابق پرداخت" : "سوابق دریافت";
+        RecentHistoryTitle.Text += " · " + PersonCombo.Text;
+        RecentHistoryEmptyText.Visibility = transactions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecentHistoryEmptyText.Text = "برای این شخص هنوز عملیاتی ثبت نشده است.";
+        RecentTransactionsGrid.Visibility = transactions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
         {
             Id = transaction.Id,
