@@ -281,7 +281,7 @@ public partial class MainWindow : Window
     }
     private void FinancialOperations_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is not null && !new[] { CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt, CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations, CompanyPermission.ViewAllocations, CompanyPermission.ManageAllocations, CompanyPermission.ManageChecks }.Any(_session.HasPermission))
+        if (_session is not null && !new[] { CompanyPermission.ViewFinancialOperations, CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt, CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations, CompanyPermission.ViewAllocations, CompanyPermission.ManageAllocations, CompanyPermission.ManageChecks }.Any(_session.HasPermission))
             throw new UnauthorizedAccessException("دسترسی به مرکز عملیات مالی برای این کاربر فعال نیست.");
         OpenTab("مرکز عملیات مالی", "financial-operations", new FinancialOperationsWorkspacePage());
     }
