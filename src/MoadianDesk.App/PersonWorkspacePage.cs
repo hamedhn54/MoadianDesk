@@ -145,8 +145,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private TabItem CreateOverviewTab()
     {
         var panel = new StackPanel { Margin = new Thickness(4, 12, 4, 10) };
-        var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "تخصیص تأییدشده", "تخصیص در انتظار واکنش" })
+        var metrics = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 12) };
+        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "تعداد عملیات مالی", "مجموع عملیات مالی", "تخصیص تأییدشده", "تخصیص در انتظار واکنش" })
         {
             var value = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 8, 0, 0) };
             var box = Card(); box.Padding = new Thickness(13); box.Margin = new Thickness(0, 0, 7, 0);
@@ -159,6 +159,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         var recent = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 35, FontSize = 11, MinHeight = 190, ItemsSource = _transactions };
         AddColumn(recent, "تاریخ", "Date", 120); AddColumn(recent, "نوع عملیات", "Direction", 110);
         AddColumn(recent, "روش", "Method", 130); AddColumn(recent, "مبلغ (ریال)", "Amount", 150);
+        recent.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(recent.SelectedItem as TransactionRow);
         panel.Children.Add(recent);
         return new TabItem { Header = "نمای کلی", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel } };
     }
@@ -294,8 +295,11 @@ public sealed class PersonWorkspacePage : WorkspacePage
             var total = validInvoices.Sum(x => x.TotalAmountRial);
             _overviewMetricTexts[0].Text = _personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             _overviewMetricTexts[1].Text = FormatRial(total);
-            _overviewMetricTexts[2].Text = FormatRial(confirmed);
-            _overviewMetricTexts[3].Text = FormatRial(pending);
+            _overviewMetricTexts[2].Text = _personTransactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            _overviewMetricTexts[3].Text = FormatRial(_personTransactions.Sum(x => x.AmountRial));
+            _overviewMetricTexts[4].Text = FormatRial(confirmed);
+            _overviewMetricTexts[5].Text = FormatRial(pending);
+            _transactionGrid.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(_transactionGrid.SelectedItem as TransactionRow);
 
             var allEvents = new List<HistoryRow>();
             var invoiceChanges = await db.InvoiceChangeHistory.AsNoTracking().Include(x => x.Invoice)
@@ -324,6 +328,38 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _status.Text = "بارگذاری پرونده با خطا مواجه شد: " + ex.Message;
         }
     }
+
+    private async Task ShowTransactionDetailsAsync(TransactionRow? row)
+    {
+        if (row is null) return;
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transaction = await db.FinancialTransactions.AsNoTracking()
+                .Include(x => x.Allocations).ThenInclude(x => x.Invoice)
+                .SingleOrDefaultAsync(x => x.Id == row.Id);
+            if (transaction is null) return;
+            var lines = transaction.Allocations.OrderBy(x => x.Invoice.TaxInvoiceNumber)
+                .Select(x => $"{x.Invoice.TaxInvoiceNumber} | {x.AmountRial:N0} ریال | {(x.IsFinanciallyReversed ? "اثر معکوس‌شده" : AllocationStatusLabel(x.SystemStatus))}")
+                .ToList();
+            var body = lines.Count == 0 ? "این عملیات هنوز به صورتحسابی تخصیص نیافته است." : string.Join(Environment.NewLine, lines);
+            MessageBox.Show(Window.GetWindow(this), $"مبلغ عملیات: {transaction.AmountRial:N0} ریال{Environment.NewLine}{Environment.NewLine}صورتحساب‌های مرتبط:{Environment.NewLine}{body}",
+                "جزئیات عملیات مالی", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "خواندن جزئیات عملیات ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string AllocationStatusLabel(AllocationSystemStatus status) => status switch
+    {
+        AllocationSystemStatus.Confirmed => "تأییدشده",
+        AllocationSystemStatus.Pending => "در انتظار واکنش",
+        AllocationSystemStatus.Rejected => "ردشده",
+        _ => "بدون پاسخ"
+    };
 
     private void ApplyInvoiceFilter()
     {
@@ -395,9 +431,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
             x.InternalBalanceRial.ToString("N0"), x.SystemStatus,
             $"{x.TaxInvoiceNumber} {x.SystemStatus} {x.FiscalYearJalaliYear}") { }
     }
-    private sealed record TransactionRow(string Date, string Direction, string Method, string Amount, string Allocated, string Description)
+    private sealed record TransactionRow(Guid Id, string Date, string Direction, string Method, string Amount, string Allocated, string Description)
     {
-        public TransactionRow(FinancialTransaction x) : this(PersianDateFormatter.Format(x.TransactionDate),
+        public TransactionRow(FinancialTransaction x) : this(x.Id, PersianDateFormatter.Format(x.TransactionDate),
             x.Direction == FinancialTransactionDirection.Receipt ? "دریافت" : "پرداخت",
             x.Method switch { FinancialTransactionMethod.Check => "چک", FinancialTransactionMethod.Setoff => "تهاتر", FinancialTransactionMethod.BankTransfer => "حواله بانکی", FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی", _ => "—" },
             x.AmountRial.ToString("N0"), x.Allocations.Sum(a => a.AmountRial).ToString("N0"), x.Description ?? "—") { }
