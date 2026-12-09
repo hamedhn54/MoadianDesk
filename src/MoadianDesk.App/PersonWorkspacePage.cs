@@ -44,6 +44,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private string _invoiceSearch = string.Empty;
 
     public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<string>? PersonNameLoaded;
 
     public PersonWorkspacePage(Guid personId, PersonRoleType role)
     {
@@ -323,12 +324,15 @@ public sealed class PersonWorkspacePage : WorkspacePage
                 .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection)
                 .ToListAsync();
             _personTransactions = _personTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).ToList();
-            _personAllocations = await db.PaymentAllocations.AsNoTracking()
+            _personAllocations = (await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.Invoice).Include(x => x.FinancialTransaction)
                 .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
-                .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+                .ToListAsync())
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ToList();
 
             _name.Text = _person.DisplayName;
+            PersonNameLoaded?.Invoke(_person.DisplayName);
             _identity.Text = $"{(_person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" : _person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع نامشخص")}  ·  شناسه: {PrimaryIdentifier(_person)}";
             _identityDetails.Child = BuildIdentityDetails(_person);
             var validInvoices = _personInvoices.Where(IsOperationalInvoice).ToList();
