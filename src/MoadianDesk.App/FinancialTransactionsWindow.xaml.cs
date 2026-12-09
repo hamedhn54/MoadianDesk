@@ -15,6 +15,7 @@ namespace MoadianDesk.App;
 public partial class FinancialTransactionsWindow : WorkspacePage
 {
     private readonly FinancialTransactionDirection _fixedDirection;
+    private readonly LocalUserSession? _session;
     private Guid? _editingTransactionId;
     private Guid? _editingCheckId;
     private ICollectionView? _peopleView;
@@ -24,10 +25,14 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     public event EventHandler? AllocationRequested;
     public event EventHandler? OverviewRequested;
 
-    public FinancialTransactionsWindow(FinancialTransactionDirection direction)
+    public FinancialTransactionsWindow(FinancialTransactionDirection direction) : this(direction, AccessControlContext.Current) { }
+
+    public FinancialTransactionsWindow(FinancialTransactionDirection direction, LocalUserSession? session)
     {
         _fixedDirection = direction;
+        _session = session;
         InitializeComponent();
+        ApplyPermissions();
         PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
         UpdateWizardStep(1);
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
@@ -44,13 +49,58 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         MethodCombo.SelectedIndex = 0;
     }
 
+    private void ApplyPermissions()
+    {
+        if (_session is null) return;
+        var createPermission = _fixedDirection == FinancialTransactionDirection.Payment
+            ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt;
+        var canCreate = _session.HasPermission(createPermission);
+        var canViewOperations = _session.HasPermission(CompanyPermission.ViewFinancialOperations);
+        var canManageChecks = _session.HasPermission(CompanyPermission.ManageChecks);
+        var canEdit = _session.HasPermission(CompanyPermission.EditFinancialOperations);
+        var canVoid = _session.HasPermission(CompanyPermission.VoidFinancialOperations);
+
+        OperationFormCard.Visibility = canCreate || canViewOperations ? Visibility.Visible : Visibility.Collapsed;
+        RecentOperationsTab.Visibility = canViewOperations ? Visibility.Visible : Visibility.Collapsed;
+        ChecksTab.Visibility = canManageChecks ? Visibility.Visible : Visibility.Collapsed;
+        HistoryCard.Visibility = canViewOperations || canManageChecks ? Visibility.Visible : Visibility.Collapsed;
+        RecentHistoryTitle.Visibility = canViewOperations ? Visibility.Visible : Visibility.Collapsed;
+        RecentHistoryEmptyText.Visibility = canViewOperations ? Visibility.Visible : Visibility.Collapsed;
+        if (!canCreate)
+        {
+            AmountText.IsEnabled = false;
+            DateText.IsEnabled = false;
+            DescriptionText.IsEnabled = false;
+            MethodCombo.IsEnabled = false;
+            StepNextButton.Visibility = Visibility.Collapsed;
+            StepBackButton.Visibility = Visibility.Collapsed;
+            SaveButton.Visibility = Visibility.Collapsed;
+            StepTwoPanel.Visibility = Visibility.Collapsed;
+            StepThreePanel.Visibility = Visibility.Collapsed;
+            StepOnePanel.IsEnabled = false;
+            PersonCombo.IsEnabled = canViewOperations;
+            PageHeading.Text = "سوابق عملیات مالی";
+            PageSubtitle.Text = "مشاهده سوابق عملیات این شخص در شرکت فعال.";
+        }
+        if (!canManageChecks)
+        {
+            CheckActionsPanel.Visibility = Visibility.Collapsed;
+            if (ChecksGrid.Columns.Count > 5) ChecksGrid.Columns[5].Visibility = Visibility.Collapsed;
+        }
+        if (!canEdit && !canVoid && RecentTransactionsGrid.Columns.Count > 5)
+            RecentTransactionsGrid.Columns[5].Visibility = Visibility.Collapsed;
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
         {
-            await LoadPeopleAsync();
-            await LoadRecentTransactionsAsync();
-            await LoadChecksAsync();
+            if (_session is null || _session.HasPermission(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt) || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadPeopleAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadRecentTransactionsAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+                await LoadChecksAsync();
         }
         catch (Exception exception)
         {
@@ -78,7 +128,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             PersonCombo.Text = selected.DisplayName;
             _suppressPersonFilter = false;
         }
-        await LoadRecentTransactionsAsync();
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+            await LoadRecentTransactionsAsync();
     }
 
     private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
@@ -222,7 +273,12 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         UpdateWizardStep(1);
     }
 
-    private void GoAllocations_Click(object sender, RoutedEventArgs e) => AllocationRequested?.Invoke(this, EventArgs.Empty);
+    private void GoAllocations_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageAllocations) && !_session.HasPermission(CompanyPermission.ViewAllocations))
+            throw new UnauthorizedAccessException("دسترسی به مدیریت تخصیص‌ها فعال نیست.");
+        AllocationRequested?.Invoke(this, EventArgs.Empty);
+    }
     private void BackToOverview_Click(object sender, RoutedEventArgs e) => OverviewRequested?.Invoke(this, EventArgs.Empty);
 
     private async Task LoadPeopleAsync()
@@ -254,6 +310,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async Task LoadChecksAsync()
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
         await using var db = MoadianDatabase.CreateContext();
         await MoadianDatabase.InitializeAsync(db);
         var checkDirection = _fixedDirection == FinancialTransactionDirection.Payment
@@ -283,6 +340,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void EditCheck_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
         try
         {
             if (sender is not Button { Tag: Guid checkId })
@@ -325,6 +383,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void CheckHistory_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
         try
         {
             if (sender is not Button { Tag: Guid checkId })
@@ -362,6 +421,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void CheckStatus_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
         try
         {
             if (ChecksGrid.SelectedItem is not CheckRow selected)
@@ -387,6 +447,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async Task LoadRecentTransactionsAsync()
     {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
         if (PersonCombo.SelectedValue is not Guid selectedPersonId)
         {
             RecentTransactionsGrid.ItemsSource = null;
@@ -398,18 +459,21 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
         await using var db = MoadianDatabase.CreateContext();
         await MoadianDatabase.InitializeAsync(db);
-        var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+        var reversedCheckTransactionIds = _session is null || _session.HasPermission(CompanyPermission.ManageChecks)
+            ? await db.CheckInstruments.AsNoTracking()
             .Where(check => check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue)
             .Select(check => check.FinancialTransactionId!.Value)
-            .ToListAsync();
+            .ToListAsync() : [];
         var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
             .Select(e => e.FinancialTransactionId!.Value)
             .ToListAsync();
-        var transactions = await db.FinancialTransactions.AsNoTracking()
-            .Include(transaction => transaction.Person)
-            .Include(transaction => transaction.Allocations)
+        var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(transaction => transaction.Person);
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations))
+            transactionQuery = transactionQuery.Include(transaction => transaction.Allocations);
+        var transactions = await transactionQuery
             .Where(transaction => transaction.Direction == _fixedDirection &&
                 transaction.PersonId == selectedPersonId &&
                 !reversedCheckTransactionIds.Contains(transaction.Id) &&
@@ -431,18 +495,20 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         RecentTransactionsGrid.ItemsSource = transactions.Select(transaction => new RecentTransactionRow
         {
             Id = transaction.Id,
-            CanEdit = transaction.Method != FinancialTransactionMethod.Check,
-            CanDelete = transaction.Method != FinancialTransactionMethod.Check,
+            CanEdit = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.EditFinancialOperations)),
+            CanDelete = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.VoidFinancialOperations)),
             DateLabel = FormatJalali(transaction.TransactionDate),
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
             AmountLabel = transaction.AmountRial.ToString("N0"),
-            AllocatedLabel = transaction.Allocations.Sum(allocation => allocation.AmountRial).ToString("N0")
+            AllocatedLabel = _session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations)
+                ? transaction.Allocations.Sum(allocation => allocation.AmountRial).ToString("N0") : "—"
         }).ToList();
     }
 
     private async void EditTransaction_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.EditFinancialOperations);
         try
         {
             if (sender is not Button { Tag: Guid transactionId })
@@ -484,6 +550,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void DeleteTransaction_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.VoidFinancialOperations);
         try
         {
             if (sender is not Button { Tag: Guid transactionId })
@@ -529,6 +596,18 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            if (_editingCheckId.HasValue) AccessControlContext.Demand(CompanyPermission.ManageChecks);
+            else if (_editingTransactionId.HasValue) AccessControlContext.Demand(CompanyPermission.EditFinancialOperations);
+            else AccessControlContext.Demand(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "دسترسی ثبت عملیات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         try
         {
             if (PersonCombo.SelectedValue is not Guid personId)
