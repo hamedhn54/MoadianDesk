@@ -1,0 +1,605 @@
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+using MoadianDesk.Core.Entities;
+
+namespace MoadianDesk.Data;
+
+public sealed class CentralDatabase
+{
+    private const int PasswordIterations = 600_000;
+    private const int MaximumFailedLogins = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    public static string RootDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoadianDesk");
+    public static string CentralDatabasePath => Path.Combine(RootDirectory, "central.db");
+    public static string CompaniesDirectory => Path.Combine(RootDirectory, "Companies");
+    public static string BackupsDirectory => Path.Combine(RootDirectory, "Backups");
+
+    private static string ConnectionString => new SqliteConnectionStringBuilder
+    {
+        DataSource = CentralDatabasePath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        ForeignKeys = true,
+        Pooling = false
+    }.ToString();
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(RootDirectory);
+        Directory.CreateDirectory(CompaniesDirectory);
+        Directory.CreateDirectory(BackupsDirectory);
+
+        await using var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            PRAGMA journal_mode = WAL;
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE IF NOT EXISTS LocalUsers (
+                Id TEXT NOT NULL PRIMARY KEY,
+                Username TEXT NOT NULL,
+                NormalizedUsername TEXT NOT NULL UNIQUE,
+                DisplayName TEXT NOT NULL,
+                PasswordHash TEXT NOT NULL,
+                PasswordSalt TEXT NOT NULL,
+                PasswordIterations INTEGER NOT NULL,
+                IsSuperAdmin INTEGER NOT NULL DEFAULT 0,
+                IsActive INTEGER NOT NULL DEFAULT 1,
+                FailedLoginCount INTEGER NOT NULL DEFAULT 0,
+                LockedUntilUtc TEXT NULL,
+                CreatedAtUtc TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS Companies (
+                Id TEXT NOT NULL PRIMARY KEY,
+                Name TEXT NOT NULL,
+                DatabaseFileName TEXT NOT NULL UNIQUE,
+                IsActive INTEGER NOT NULL DEFAULT 1,
+                CreatedAtUtc TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS UserCompanyAccess (
+                UserId TEXT NOT NULL,
+                CompanyId TEXT NOT NULL,
+                AccessLevel TEXT NOT NULL,
+                IsActive INTEGER NOT NULL DEFAULT 1,
+                CreatedAtUtc TEXT NOT NULL,
+                PRIMARY KEY (UserId, CompanyId),
+                FOREIGN KEY (UserId) REFERENCES LocalUsers(Id) ON DELETE RESTRICT,
+                FOREIGN KEY (CompanyId) REFERENCES Companies(Id) ON DELETE RESTRICT
+            );
+            CREATE TABLE IF NOT EXISTS UserCompanyPermissions (
+                UserId TEXT NOT NULL,
+                CompanyId TEXT NOT NULL,
+                PermissionCode TEXT NOT NULL,
+                PRIMARY KEY (UserId, CompanyId, PermissionCode),
+                FOREIGN KEY (UserId, CompanyId) REFERENCES UserCompanyAccess(UserId, CompanyId) ON DELETE RESTRICT
+            );
+            CREATE TABLE IF NOT EXISTS SecurityAuditEvents (
+                Id TEXT NOT NULL PRIMARY KEY,
+                ActorUserId TEXT NULL,
+                EventType TEXT NOT NULL,
+                Details TEXT NULL,
+                CreatedAtUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_UserCompanyAccess_CompanyId ON UserCompanyAccess(CompanyId, IsActive);
+            CREATE INDEX IF NOT EXISTS IX_SecurityAuditEvents_CreatedAtUtc ON SecurityAuditEvents(CreatedAtUtc);
+            """;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasAnyUserAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM LocalUsers);";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) == 1;
+    }
+
+    public async Task BootstrapAsync(
+        string username, string displayName, string password, string companyName,
+        CancellationToken cancellationToken = default)
+    {
+        username = NormalizeRequired(username, "نام کاربری");
+        displayName = NormalizeRequired(displayName, "نام نمایشی");
+        companyName = NormalizeRequired(companyName, "نام شرکت");
+        ValidatePassword(password);
+
+        if (await HasAnyUserAsync(cancellationToken))
+            throw new InvalidOperationException("حساب مدیر اصلی قبلاً ایجاد شده است.");
+
+        var companyId = Guid.NewGuid();
+        var databaseFileName = $"company-{companyId:N}.db";
+        var companyPath = Path.Combine(CompaniesDirectory, databaseFileName);
+        var legacyPath = MoadianDatabase.GetLegacyDatabasePath();
+        var legacyExists = File.Exists(legacyPath);
+
+        if (legacyExists)
+        {
+            var migrationBackup = Path.Combine(BackupsDirectory,
+                $"pre-multicompany-migration-{DateTime.UtcNow:yyyyMMdd-HHmmss}.db");
+            CopySqliteDatabase(legacyPath, migrationBackup);
+            CopySqliteDatabase(legacyPath, companyPath);
+        }
+
+        try
+        {
+            await using (var companyDb = MoadianDatabase.CreateContext(companyPath))
+                await MoadianDatabase.InitializeAsync(companyDb, cancellationToken);
+
+            var (hash, salt) = HashPassword(password);
+            var userId = Guid.NewGuid();
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            await using (var userCommand = connection.CreateCommand())
+            {
+                userCommand.Transaction = (SqliteTransaction)transaction;
+                userCommand.CommandText = """
+                    INSERT INTO LocalUsers
+                    (Id, Username, NormalizedUsername, DisplayName, PasswordHash, PasswordSalt,
+                     PasswordIterations, IsSuperAdmin, IsActive, CreatedAtUtc)
+                    VALUES ($id, $username, $normalized, $display, $hash, $salt, $iterations, 1, 1, $created);
+                    """;
+                userCommand.Parameters.AddWithValue("$id", userId.ToString("D"));
+                userCommand.Parameters.AddWithValue("$username", username);
+                userCommand.Parameters.AddWithValue("$normalized", username.ToUpperInvariant());
+                userCommand.Parameters.AddWithValue("$display", displayName);
+                userCommand.Parameters.AddWithValue("$hash", hash);
+                userCommand.Parameters.AddWithValue("$salt", salt);
+                userCommand.Parameters.AddWithValue("$iterations", PasswordIterations);
+                userCommand.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+                await userCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await InsertCompanyAsync(connection, (SqliteTransaction)transaction, companyId, companyName, databaseFileName, cancellationToken);
+            await InsertAuditAsync(connection, (SqliteTransaction)transaction, userId, "InitialAdministratorCreated",
+                legacyExists ? "Existing local database copied to the first company; source file retained." : "Initial local administrator and company created.", cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            TryDelete(companyPath);
+            throw;
+        }
+    }
+
+    public async Task<LocalUserSession?> AuthenticateAsync(
+        string username, string password, CancellationToken cancellationToken = default)
+    {
+        var normalized = (username ?? string.Empty).Trim().ToUpperInvariant();
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Username, PasswordHash, PasswordSalt, PasswordIterations, IsSuperAdmin,
+                   IsActive, FailedLoginCount, LockedUntilUtc
+            FROM LocalUsers WHERE NormalizedUsername = $username LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$username", normalized);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        var id = Guid.Parse(reader.GetString(0));
+        var storedUsername = reader.GetString(1);
+        var hash = reader.GetString(2);
+        var salt = reader.GetString(3);
+        var iterations = reader.GetInt32(4);
+        var isAdmin = reader.GetInt32(5) == 1;
+        var isActive = reader.GetInt32(6) == 1;
+        var failedCount = reader.GetInt32(7);
+        var lockedUntil = reader.IsDBNull(8) ? (DateTime?)null : DateTime.Parse(reader.GetString(8)).ToUniversalTime();
+        await reader.CloseAsync();
+
+        if (!isActive || (lockedUntil.HasValue && lockedUntil.Value > DateTime.UtcNow))
+            return null;
+
+        if (!VerifyPassword(password, salt, hash, iterations))
+        {
+            await using var failCommand = connection.CreateCommand();
+            failCommand.CommandText = """
+                UPDATE LocalUsers
+                SET FailedLoginCount = FailedLoginCount + 1,
+                    LockedUntilUtc = CASE WHEN FailedLoginCount + 1 >= $limit THEN $locked ELSE LockedUntilUtc END
+                WHERE Id = $id;
+                """;
+            failCommand.Parameters.AddWithValue("$limit", MaximumFailedLogins);
+            failCommand.Parameters.AddWithValue("$locked", DateTime.UtcNow.Add(LockoutDuration).ToString("O"));
+            failCommand.Parameters.AddWithValue("$id", id.ToString("D"));
+            await failCommand.ExecuteNonQueryAsync(cancellationToken);
+            return null;
+        }
+
+        await using (var resetCommand = connection.CreateCommand())
+        {
+            resetCommand.CommandText = "UPDATE LocalUsers SET FailedLoginCount = 0, LockedUntilUtc = NULL WHERE Id = $id;";
+            resetCommand.Parameters.AddWithValue("$id", id.ToString("D"));
+            await resetCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await InsertAuditAsync(connection, null, id, "LoginSucceeded", null, cancellationToken);
+        return new LocalUserSession
+        {
+            UserId = id,
+            Username = storedUsername,
+            IsSuperAdmin = isAdmin,
+            IsOperational = isAdmin
+        };
+    }
+
+    public async Task<IReadOnlyList<LocalCompany>> GetCompaniesAsync(
+        LocalUserSession session, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = session.IsSuperAdmin
+            ? "SELECT Id, Name, DatabaseFileName FROM Companies WHERE IsActive = 1 ORDER BY Name;"
+            : """
+              SELECT c.Id, c.Name, c.DatabaseFileName
+              FROM Companies c
+              INNER JOIN UserCompanyAccess a ON a.CompanyId = c.Id
+              WHERE a.UserId = $user AND a.IsActive = 1 AND c.IsActive = 1
+              ORDER BY c.Name;
+              """;
+        if (!session.IsSuperAdmin) command.Parameters.AddWithValue("$user", session.UserId.ToString("D"));
+
+        var companies = new List<LocalCompany>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var id = Guid.Parse(reader.GetString(0));
+            companies.Add(new LocalCompany(id, reader.GetString(1), Path.Combine(CompaniesDirectory, reader.GetString(2))));
+        }
+        return companies;
+    }
+
+    public async Task<LocalUserSession> SelectCompanyAsync(
+        LocalUserSession session, LocalCompany company, CancellationToken cancellationToken = default)
+    {
+        if (!session.IsSuperAdmin)
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var access = connection.CreateCommand();
+            access.CommandText = """
+                SELECT AccessLevel FROM UserCompanyAccess
+                WHERE UserId = $user AND CompanyId = $company AND IsActive = 1;
+                """;
+            access.Parameters.AddWithValue("$user", session.UserId.ToString("D"));
+            access.Parameters.AddWithValue("$company", company.Id.ToString("D"));
+            var accessLevel = Convert.ToString(await access.ExecuteScalarAsync(cancellationToken));
+            if (accessLevel is null) throw new UnauthorizedAccessException("دسترسی به شرکت انتخاب‌شده مجاز نیست.");
+
+            var permissions = new List<string>();
+            if (string.Equals(accessLevel, "Limited", StringComparison.Ordinal))
+            {
+                await using var permissionCommand = connection.CreateCommand();
+                permissionCommand.CommandText = """
+                    SELECT PermissionCode FROM UserCompanyPermissions
+                    WHERE UserId = $user AND CompanyId = $company;
+                    """;
+                permissionCommand.Parameters.AddWithValue("$user", session.UserId.ToString("D"));
+                permissionCommand.Parameters.AddWithValue("$company", company.Id.ToString("D"));
+                await using var reader = await permissionCommand.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken)) permissions.Add(reader.GetString(0));
+            }
+
+            return session.ForCompany(company, permissions, string.Equals(accessLevel, "Operational", StringComparison.Ordinal));
+        }
+
+        return session.ForCompany(company, CompanyPermission.Catalog.Keys, true);
+    }
+
+    public async Task<LocalCompany> CreateCompanyAsync(
+        LocalUserSession actor, string name, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        name = NormalizeRequired(name, "نام شرکت");
+        var id = Guid.NewGuid();
+        var fileName = $"company-{id:N}.db";
+        var path = Path.Combine(CompaniesDirectory, fileName);
+        await using (var db = MoadianDatabase.CreateContext(path))
+            await MoadianDatabase.InitializeAsync(db, cancellationToken);
+
+        try
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await InsertCompanyAsync(connection, (SqliteTransaction)transaction, id, name, fileName, cancellationToken);
+            await InsertAuditAsync(connection, (SqliteTransaction)transaction, actor.UserId, "CompanyCreated", name, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            TryDelete(path);
+            throw;
+        }
+        return new LocalCompany(id, name, path);
+    }
+
+    public async Task CreateUserAsync(
+        LocalUserSession actor, string username, string displayName, string password,
+        bool operational, IReadOnlyCollection<Guid> companyIds, IReadOnlyCollection<string> permissions,
+        CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        username = NormalizeRequired(username, "نام کاربری");
+        displayName = NormalizeRequired(displayName, "نام نمایشی");
+        ValidatePassword(password);
+        if (companyIds.Count == 0) throw new InvalidOperationException("حداقل یک شرکت باید برای کاربر انتخاب شود.");
+        if (!operational && permissions.Count == 0) throw new InvalidOperationException("برای کاربر محدود، حداقل یک مجوز لازم است.");
+
+        var (hash, salt) = HashPassword(password);
+        var id = Guid.NewGuid();
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var userCommand = connection.CreateCommand())
+        {
+            userCommand.Transaction = (SqliteTransaction)transaction;
+            userCommand.CommandText = """
+                INSERT INTO LocalUsers
+                (Id, Username, NormalizedUsername, DisplayName, PasswordHash, PasswordSalt,
+                 PasswordIterations, IsSuperAdmin, IsActive, CreatedAtUtc)
+                VALUES ($id, $username, $normalized, $display, $hash, $salt, $iterations, 0, 1, $created);
+                """;
+            userCommand.Parameters.AddWithValue("$id", id.ToString("D"));
+            userCommand.Parameters.AddWithValue("$username", username);
+            userCommand.Parameters.AddWithValue("$normalized", username.ToUpperInvariant());
+            userCommand.Parameters.AddWithValue("$display", displayName);
+            userCommand.Parameters.AddWithValue("$hash", hash);
+            userCommand.Parameters.AddWithValue("$salt", salt);
+            userCommand.Parameters.AddWithValue("$iterations", PasswordIterations);
+            userCommand.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+            await userCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var companyId in companyIds.Distinct())
+        {
+            await using var accessCommand = connection.CreateCommand();
+            accessCommand.Transaction = (SqliteTransaction)transaction;
+            accessCommand.CommandText = """
+                INSERT INTO UserCompanyAccess (UserId, CompanyId, AccessLevel, IsActive, CreatedAtUtc)
+                VALUES ($user, $company, $level, 1, $created);
+                """;
+            accessCommand.Parameters.AddWithValue("$user", id.ToString("D"));
+            accessCommand.Parameters.AddWithValue("$company", companyId.ToString("D"));
+            accessCommand.Parameters.AddWithValue("$level", operational ? "Operational" : "Limited");
+            accessCommand.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+            await accessCommand.ExecuteNonQueryAsync(cancellationToken);
+
+            if (!operational)
+            {
+                foreach (var permission in permissions.Distinct().Where(CompanyPermission.Catalog.ContainsKey))
+                {
+                    await using var permissionCommand = connection.CreateCommand();
+                    permissionCommand.Transaction = (SqliteTransaction)transaction;
+                    permissionCommand.CommandText = """
+                        INSERT INTO UserCompanyPermissions (UserId, CompanyId, PermissionCode)
+                        VALUES ($user, $company, $permission);
+                        """;
+                    permissionCommand.Parameters.AddWithValue("$user", id.ToString("D"));
+                    permissionCommand.Parameters.AddWithValue("$company", companyId.ToString("D"));
+                    permissionCommand.Parameters.AddWithValue("$permission", permission);
+                    await permissionCommand.ExecuteNonQueryAsync(cancellationToken);
+                }
+            }
+        }
+
+        await InsertAuditAsync(connection, (SqliteTransaction)transaction, actor.UserId, "UserCreated",
+            $"User={username}; Level={(operational ? "Operational" : "Limited")}; Companies={companyIds.Count}", cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LocalUserSummary>> GetUsersAsync(
+        LocalUserSession actor, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Username, DisplayName, IsSuperAdmin, IsActive
+            FROM LocalUsers ORDER BY IsSuperAdmin DESC, Username;
+            """;
+        var users = new List<LocalUserSummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            users.Add(new LocalUserSummary(Guid.Parse(reader.GetString(0)), reader.GetString(1),
+                reader.GetString(2), reader.GetInt32(3) == 1, reader.GetInt32(4) == 1));
+        return users;
+    }
+
+    public async Task SetUserActiveAsync(
+        LocalUserSession actor, Guid userId, bool active, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        if (userId == actor.UserId && !active)
+            throw new InvalidOperationException("مدیر اصلی نمی‌تواند حساب جاری خود را مسدود کند.");
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE LocalUsers SET IsActive = $active, FailedLoginCount = 0, LockedUntilUtc = NULL WHERE Id = $id AND IsSuperAdmin = 0;";
+        command.Parameters.AddWithValue("$active", active ? 1 : 0);
+        command.Parameters.AddWithValue("$id", userId.ToString("D"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await InsertAuditAsync(connection, null, actor.UserId, active ? "UserActivated" : "UserBlocked", userId.ToString("D"), cancellationToken);
+    }
+
+    public async Task ChangePasswordAsync(
+        LocalUserSession actor, Guid userId, string newPassword, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        ValidatePassword(newPassword);
+        var (hash, salt) = HashPassword(newPassword);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE LocalUsers SET PasswordHash = $hash, PasswordSalt = $salt,
+                PasswordIterations = $iterations, FailedLoginCount = 0, LockedUntilUtc = NULL
+            WHERE Id = $id AND IsSuperAdmin = 0;
+            """;
+        command.Parameters.AddWithValue("$hash", hash);
+        command.Parameters.AddWithValue("$salt", salt);
+        command.Parameters.AddWithValue("$iterations", PasswordIterations);
+        command.Parameters.AddWithValue("$id", userId.ToString("D"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await InsertAuditAsync(connection, null, actor.UserId, "UserPasswordChanged", userId.ToString("D"), cancellationToken);
+    }
+
+    public async Task UpdateUserMembershipsAsync(
+        LocalUserSession actor, Guid userId, IReadOnlyCollection<Guid> companyIds,
+        bool operational, IReadOnlyCollection<string> permissions,
+        CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        if (companyIds.Count == 0) throw new InvalidOperationException("حداقل یک شرکت باید انتخاب شود.");
+        if (!operational && permissions.Count == 0) throw new InvalidOperationException("برای کاربر محدود حداقل یک مجوز لازم است.");
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = (SqliteTransaction)transaction;
+            delete.CommandText = "DELETE FROM UserCompanyAccess WHERE UserId = $user AND UserId IN (SELECT Id FROM LocalUsers WHERE IsSuperAdmin = 0);";
+            delete.Parameters.AddWithValue("$user", userId.ToString("D"));
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var companyId in companyIds.Distinct())
+        {
+            await using var access = connection.CreateCommand();
+            access.Transaction = (SqliteTransaction)transaction;
+            access.CommandText = """
+                INSERT INTO UserCompanyAccess (UserId, CompanyId, AccessLevel, IsActive, CreatedAtUtc)
+                VALUES ($user, $company, $level, 1, $created);
+                """;
+            access.Parameters.AddWithValue("$user", userId.ToString("D"));
+            access.Parameters.AddWithValue("$company", companyId.ToString("D"));
+            access.Parameters.AddWithValue("$level", operational ? "Operational" : "Limited");
+            access.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+            await access.ExecuteNonQueryAsync(cancellationToken);
+            if (!operational)
+            {
+                foreach (var permission in permissions.Distinct().Where(CompanyPermission.Catalog.ContainsKey))
+                {
+                    await using var p = connection.CreateCommand();
+                    p.Transaction = (SqliteTransaction)transaction;
+                    p.CommandText = "INSERT INTO UserCompanyPermissions (UserId, CompanyId, PermissionCode) VALUES ($user, $company, $permission);";
+                    p.Parameters.AddWithValue("$user", userId.ToString("D"));
+                    p.Parameters.AddWithValue("$company", companyId.ToString("D"));
+                    p.Parameters.AddWithValue("$permission", permission);
+                    await p.ExecuteNonQueryAsync(cancellationToken);
+                }
+            }
+        }
+        await InsertAuditAsync(connection, (SqliteTransaction)transaction, actor.UserId, "UserMembershipsChanged", userId.ToString("D"), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<(int Users, int Companies)> GetCentralCountsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT (SELECT COUNT(*) FROM LocalUsers), (SELECT COUNT(*) FROM Companies WHERE IsActive = 1);";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        return (reader.GetInt32(0), reader.GetInt32(1));
+    }
+
+    private static async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    private static async Task InsertCompanyAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Guid id, string name,
+        string fileName, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO Companies (Id, Name, DatabaseFileName, IsActive, CreatedAtUtc)
+            VALUES ($id, $name, $file, 1, $created);
+            """;
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$file", fileName);
+        command.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task InsertAuditAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, Guid? actorId,
+        string eventType, string? details, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO SecurityAuditEvents (Id, ActorUserId, EventType, Details, CreatedAtUtc)
+            VALUES ($id, $actor, $type, $details, $created);
+            """;
+        command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$actor", actorId?.ToString("D") is { } actor ? actor : DBNull.Value);
+        command.Parameters.AddWithValue("$type", eventType);
+        command.Parameters.AddWithValue("$details", details is null ? DBNull.Value : details);
+        command.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static void CopySqliteDatabase(string sourcePath, string destinationPath)
+    {
+        if (!File.Exists(sourcePath)) throw new FileNotFoundException("پایگاه داده مبدأ پیدا نشد.", sourcePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+        }.ToString());
+        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = destinationPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false
+        }.ToString());
+        source.Open();
+        destination.Open();
+        source.BackupDatabase(destination);
+    }
+
+    private static (string Hash, string Salt) HashPassword(string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(32);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, PasswordIterations, HashAlgorithmName.SHA256, 32);
+        return (Convert.ToBase64String(hash), Convert.ToBase64String(salt));
+    }
+
+    private static bool VerifyPassword(string password, string salt, string expectedHash, int iterations)
+    {
+        try
+        {
+            var saltBytes = Convert.FromBase64String(salt);
+            var expected = Convert.FromBase64String(expectedHash);
+            var actual = Rfc2898DeriveBytes.Pbkdf2(password ?? string.Empty, saltBytes, iterations, HashAlgorithmName.SHA256, expected.Length);
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
+        }
+        catch (FormatException) { return false; }
+    }
+
+    private static void ValidatePassword(string password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < 10)
+            throw new ArgumentException("رمز عبور باید حداقل ۱۰ نویسه داشته باشد.");
+    }
+
+    private static string NormalizeRequired(string value, string label)
+    {
+        var normalized = (value ?? string.Empty).Trim();
+        if (normalized.Length == 0) throw new ArgumentException($"{label} الزامی است.");
+        if (normalized.Length > 200) throw new ArgumentException($"{label} بیش از حد طولانی است.");
+        return normalized;
+    }
+
+    private static void DemandAdministrator(LocalUserSession actor)
+    {
+        if (!actor.IsSuperAdmin) throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند این عملیات مدیریتی را انجام دهد.");
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+}
