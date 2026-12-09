@@ -6,15 +6,32 @@ public static class AccessControlContext
 {
     private static LocalUserSession? _session;
     private static int _enforced;
+    private static int _suspended;
 
     public static LocalUserSession? Current => Volatile.Read(ref _session);
-    public static bool IsEnforced => Volatile.Read(ref _enforced) == 1;
+    public static bool IsEnforced => Volatile.Read(ref _enforced) == 1 && Volatile.Read(ref _suspended) == 0;
 
     public static void SetSession(LocalUserSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
         Volatile.Write(ref _session, session);
         Volatile.Write(ref _enforced, 1);
+    }
+
+    public static IDisposable Suspend()
+    {
+        Interlocked.Increment(ref _suspended);
+        return new EnforcementSuspension();
+    }
+
+    private sealed class EnforcementSuspension : IDisposable
+    {
+        private int _disposed;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                Interlocked.Decrement(ref _suspended);
+        }
     }
 
     public static void Clear()
@@ -30,19 +47,25 @@ public static class AccessControlContext
         session.Demand(permission);
     }
 
-    public static void DemandForEntity(object entity, Microsoft.EntityFrameworkCore.EntityState state, bool isCheckLifecycleMutation = false, bool isVoidLifecycleMutation = false)
+    public static void DemandForEntity(object entity, Microsoft.EntityFrameworkCore.EntityState state, bool isCheckLifecycleMutation = false, bool isVoidLifecycleMutation = false, bool isAllocationMutation = false)
     {
         if (!IsEnforced) return;
         var session = Current ?? throw new UnauthorizedAccessException("نشست کاربری معتبر نیست.");
 
-        if (isCheckLifecycleMutation && entity is FinancialTransaction or PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent)
+        if (isCheckLifecycleMutation && entity is FinancialTransaction or PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent or Invoice)
         {
             session.Demand(CompanyPermission.ManageChecks);
             return;
         }
-        if (isVoidLifecycleMutation && entity is PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent)
+        if (isVoidLifecycleMutation && entity is PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent or Invoice)
         {
             session.Demand(CompanyPermission.VoidFinancialOperations);
+            return;
+        }
+
+        if (isAllocationMutation && entity is PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent or Invoice)
+        {
+            session.Demand(CompanyPermission.ManageAllocations);
             return;
         }
 
