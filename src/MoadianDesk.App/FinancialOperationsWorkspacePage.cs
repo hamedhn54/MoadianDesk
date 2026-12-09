@@ -53,7 +53,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             Children =
             {
                 new TextBlock { Text = "نمای عملیاتی", FontSize = 10, Foreground = Brush("#8290A3"), HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = "اطلاعات واقعی برنامه", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brush("#26364D"), Margin = new Thickness(0, 3, 0, 0) }
+                new TextBlock { Text = "اطلاعات برنامه", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brush("#26364D"), Margin = new Thickness(0, 3, 0, 0) }
             }
         };
         Grid.SetColumn(dateCard, 1);
@@ -65,7 +65,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Background = Brushes.Transparent;
         _spaces.SelectionChanged += (_, _) => UpdateWorkspaceStatus();
         _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
-        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildPlaceholder("دریافت و پرداخت", "ثبت عملیات واقعی دریافت و پرداخت در یک فرم مرحله‌ای انجام می‌شود. انتخاب شخص از فهرست اشخاص موجود، تعیین مبلغ و تاریخ، انتخاب روش و ورود جزئیات اختصاصی همان روش در همین فضا قرار می‌گیرد.", "در بسته دوم، فرم مرحله‌ای و ثبت عملیات واقعی به این بخش متصل می‌شود."), "transactions"));
+        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildPlaceholder("دریافت و پرداخت", "ثبت عملیات دریافت و پرداخت در یک فرم مرحله‌ای انجام می‌شود. انتخاب شخص از فهرست اشخاص موجود، تعیین مبلغ و تاریخ، انتخاب روش و ورود جزئیات اختصاصی همان روش در همین فضا قرار می‌گیرد.", "در بسته دوم، فرم مرحله‌ای و ثبت عملیات به این بخش متصل می‌شود."), "transactions"));
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildPlaceholder("پیگیری و سوابق", "جست‌وجوی یکپارچه عملیات و تخصیص‌ها، فیلتر سال مالی و وضعیت، مشاهده ارتباط عملیات با صورتحساب‌ها و دسترسی به تاریخچه رویدادهای مالی.", "در بسته چهارم، فهرست‌های پیگیری و تاریخچه قابل جست‌وجو در این بخش پیاده‌سازی می‌شوند."), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
@@ -97,7 +97,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         panel.Children.Add(new TextBlock { Text = "وضعیت لحظه‌ای عملیات ثبت‌شده، ظرفیت تخصیص و موارد نیازمند پیگیری", FontSize = 11, Foreground = Brush("#7B8798"), Margin = new Thickness(0, 0, 0, 15) });
 
         var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
-        metrics.Children.Add(MetricCard("عملیات مالی ثبت‌شده", _operationsMetric, "تعداد عملیات واقعی", "#4775B8"));
+        metrics.Children.Add(MetricCard("عملیات مالی ثبت‌شده", _operationsMetric, "تعداد عملیات", "#4775B8"));
         metrics.Children.Add(MetricCard("مبلغ آزاد برای تخصیص", _freeMetric, "پس از کسر تخصیص‌های ثبت‌شده", "#299477"));
         metrics.Children.Add(MetricCard("تخصیص‌های نیازمند پیگیری", _pendingMetric, "در انتظار واکنش و بدون پاسخ", "#D18B37"));
         metrics.Children.Add(MetricCard("چک‌های نزدیک سررسید", _checksMetric, "چک‌های وصول‌نشده تا ۷ روز آینده یا معوق", "#B66A61"));
@@ -133,7 +133,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         var recentCard = Card();
         var recentPanel = new StackPanel();
         recentPanel.Children.Add(SectionTitle("آخرین عملیات مالی"));
-        recentPanel.Children.Add(new TextBlock { Text = "آخرین عملیات واقعی ثبت‌شده در برنامه؛ بدون احتساب پرداخت‌های سامانه‌ای مستقل", FontSize = 10, Foreground = Brush("#8290A3"), Margin = new Thickness(0, -4, 0, 10) });
+        recentPanel.Children.Add(new TextBlock { Text = "آخرین عملیات ثبت‌شده در برنامه؛ بدون احتساب پرداخت‌های سامانه‌ای مستقل", FontSize = 10, Foreground = Brush("#8290A3"), Margin = new Thickness(0, -4, 0, 10) });
         _recentGrid.AutoGenerateColumns = false;
         _recentGrid.IsReadOnly = true;
         _recentGrid.CanUserAddRows = false;
@@ -279,7 +279,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     {
         if (_spaces.SelectedItem is not TabItem tab) return;
         _status.Text = tab.Tag?.ToString() == "overview"
-            ? "نمای کلی مرکز مالی · شاخص‌ها از داده واقعی برنامه محاسبه می‌شوند."
+            ? "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند."
             : $"فضای کاری «{tab.Header}» · زیرساخت ناوبری آماده است و قابلیت‌های تخصصی آن در بسته مربوط پیاده‌سازی می‌شود.";
         if (tab.Tag?.ToString() == "overview" && _loaded)
             _ = LoadDashboardAsync();
