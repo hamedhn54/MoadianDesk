@@ -24,6 +24,7 @@ public sealed class FinancialSchemaTests
             Assert.Contains(2, versions);
             Assert.Contains(4, versions);
             Assert.Contains(6, versions);
+            Assert.Contains(7, versions);
             Assert.False(await db.PaymentAllocationStatusHistory.AnyAsync());
             Assert.Equal(0, await db.FiscalYears.CountAsync());
             Assert.Equal(0, await db.FinancialTransactions.CountAsync());
