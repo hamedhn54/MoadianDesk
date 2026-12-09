@@ -129,6 +129,19 @@ public sealed class CompanyBackupService
                 throw new InvalidDataException("روابط داده‌ای پایگاه شرکت ناسازگار است.");
         }
 
+        using (var requiredTables = connection.CreateCommand())
+        {
+            requiredTables.CommandText = """
+                SELECT COUNT(*) FROM sqlite_master
+                WHERE type = 'table' AND name IN (
+                    'SchemaVersions', 'Persons', 'Invoices',
+                    'FinancialTransactions', 'PaymentAllocations', 'CheckInstruments'
+                );
+                """;
+            if (Convert.ToInt32(requiredTables.ExecuteScalar()) != 6)
+                throw new InvalidDataException("ساختار فایل با پایگاه داده MoadianDesk مطابقت ندارد یا ناقص است.");
+        }
+
         using var version = connection.CreateCommand();
         version.CommandText = "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersions\";";
         var schemaVersion = Convert.ToInt32(version.ExecuteScalar());
