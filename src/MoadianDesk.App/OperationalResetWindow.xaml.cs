@@ -12,6 +12,8 @@ public partial class OperationalResetWindow : WorkspacePage
 
     public OperationalResetWindow()
     {
+        if (AccessControlContext.IsEnforced && AccessControlContext.Current?.IsSuperAdmin != true)
+            throw new UnauthorizedAccessException("بازنشانی اطلاعات فقط برای مدیر اصلی مجاز است.");
         InitializeComponent();
         ConfirmationText.TextChanged += (_, _) =>
             ResetButton.IsEnabled = !_isRunning &&
@@ -20,6 +22,8 @@ public partial class OperationalResetWindow : WorkspacePage
 
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
+        if (AccessControlContext.IsEnforced && AccessControlContext.Current?.IsSuperAdmin != true)
+            throw new UnauthorizedAccessException("بازنشانی اطلاعات فقط برای مدیر اصلی مجاز است.");
         if (_isRunning || !string.Equals(ConfirmationText.Text.Trim(), RequiredConfirmation, StringComparison.Ordinal))
             return;
 
