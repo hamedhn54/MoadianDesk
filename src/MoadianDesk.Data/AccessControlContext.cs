@@ -30,7 +30,7 @@ public static class AccessControlContext
         session.Demand(permission);
     }
 
-    public static void DemandForEntity(object entity, Microsoft.EntityFrameworkCore.EntityState state, bool isCheckLifecycleMutation = false)
+    public static void DemandForEntity(object entity, Microsoft.EntityFrameworkCore.EntityState state, bool isCheckLifecycleMutation = false, bool isVoidLifecycleMutation = false)
     {
         if (!IsEnforced) return;
         var session = Current ?? throw new UnauthorizedAccessException("نشست کاربری معتبر نیست.");
@@ -38,6 +38,11 @@ public static class AccessControlContext
         if (isCheckLifecycleMutation && entity is FinancialTransaction or PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent)
         {
             session.Demand(CompanyPermission.ManageChecks);
+            return;
+        }
+        if (isVoidLifecycleMutation && entity is PaymentAllocation or PaymentAllocationStatusHistory or FinancialTransactionEvent)
+        {
+            session.Demand(CompanyPermission.VoidFinancialOperations);
             return;
         }
 
