@@ -220,6 +220,10 @@ public sealed class PersonWorkspacePage : WorkspacePage
         ConfigureTransactionGrid();
         var panel = Card(); panel.Padding = new Thickness(10); panel.Margin = new Thickness(4, 12, 4, 10);
         panel.Child = _transactionGrid;
+        if (AccessControlContext.Current is { } session &&
+            !session.HasPermission(CompanyPermission.ViewAllocations) &&
+            !session.HasPermission(CompanyPermission.ManageAllocations) && _transactionGrid.Columns.Count > 4)
+            _transactionGrid.Columns[4].Visibility = Visibility.Collapsed;
         return new TabItem { Header = "عملیات مالی", Content = panel };
     }
 
@@ -293,10 +297,10 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _personInvoices = canViewInvoices ? await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == _personId && x.Direction == Direction)
                 .OrderByDescending(x => x.IssueDate).ToListAsync() : [];
-            _personTransactions = canViewOperations ? await db.FinancialTransactions.AsNoTracking()
-                .Include(x => x.Allocations)
-                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection)
-                .ToListAsync() : [];
+            var transactionQuery = db.FinancialTransactions.AsNoTracking()
+                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection);
+            if (canViewAllocations) transactionQuery = transactionQuery.Include(x => x.Allocations);
+            _personTransactions = canViewOperations ? await transactionQuery.ToListAsync() : [];
             _personTransactions = _personTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).ToList();
             _personAllocations = canViewAllocations ? (await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.Invoice).Include(x => x.FinancialTransaction)
@@ -379,6 +383,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private async Task ShowTransactionDetailsAsync(TransactionRow? row)
     {
         AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        if (AccessControlContext.Current is { } session &&
+            !session.HasPermission(CompanyPermission.ViewAllocations) &&
+            !session.HasPermission(CompanyPermission.ManageAllocations)) return;
         if (row is null) return;
         try
         {
