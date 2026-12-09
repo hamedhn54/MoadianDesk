@@ -710,13 +710,14 @@ public sealed class CentralDatabase
             if (File.Exists(CentralDatabasePath)) CopySqliteDatabase(CentralDatabasePath, safetyPath);
             var stagedPath = Path.Combine(RootDirectory, $"central-restore-{Guid.NewGuid():N}.db");
             CopySqliteDatabase(restoredPath, stagedPath);
-            SqliteConnection.ClearAllPools();
             try
             {
+                PrepareCentralDatabaseForReplacement();
                 if (File.Exists(CentralDatabasePath))
                     File.Replace(stagedPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
                 else
                     File.Move(stagedPath, CentralDatabasePath);
+                await InitializeAsync(cancellationToken);
                 ValidateCentralDatabase(CentralDatabasePath, validateCompanyFiles: true);
             }
             catch
@@ -726,7 +727,7 @@ public sealed class CentralDatabase
                 {
                     var rollbackPath = Path.Combine(RootDirectory, $"central-rollback-{Guid.NewGuid():N}.db");
                     CopySqliteDatabase(safetyPath, rollbackPath);
-                    SqliteConnection.ClearAllPools();
+                    PrepareCentralDatabaseForReplacement();
                     if (File.Exists(CentralDatabasePath))
                         File.Replace(rollbackPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
                     else
@@ -870,6 +871,25 @@ public sealed class CentralDatabase
         command.Parameters.AddWithValue("$details", detailsValue);
         command.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private void PrepareCentralDatabaseForReplacement()
+    {
+        if (File.Exists(CentralDatabasePath))
+        {
+            try
+            {
+                using var connection = new SqliteConnection(ConnectionString);
+                connection.Open();
+                using var checkpoint = connection.CreateCommand();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                checkpoint.ExecuteNonQuery();
+            }
+            catch { }
+        }
+        SqliteConnection.ClearAllPools();
+        TryDelete(CentralDatabasePath + "-wal");
+        TryDelete(CentralDatabasePath + "-shm");
     }
 
     private static void ValidateCompanyDatabase(string path)
