@@ -166,7 +166,6 @@ public partial class DataBrowserWindow : WorkspacePage
                     _records.Add(new PersonListRow
                     {
                         Id = person.Id,
-                        Id = person.Id,
                         DisplayName = person.DisplayName,
                         KindLabel = person.Kind switch
                         {
