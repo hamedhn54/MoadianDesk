@@ -89,11 +89,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
         _roleBadge.Background = _role == PersonRoleType.Customer ? BrushResource("Brush.Blue") : BrushResource("Brush.Green");
         _roleBadge.Padding = new Thickness(13, 7, 13, 7);
         var detailsButton = new Button { Content = "جزئیات بیشتر  ﹀", Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(12, 7, 12, 7) };
-        var deleteButton = new Button { Content = "حذف پرونده", Margin = new Thickness(7, 0, 0, 0), Padding = new Thickness(11, 7, 11, 7), Foreground = BrushResource("Brush.Red") };
-        deleteButton.Click += async (_, _) => await DeleteRoleAsync();
         detailsButton.Click += (_, _) => _identityDetails.Visibility =
             _identityDetails.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        rolePanel.Children.Add(_roleBadge); rolePanel.Children.Add(detailsButton); rolePanel.Children.Add(deleteButton);
+        rolePanel.Children.Add(_roleBadge); rolePanel.Children.Add(detailsButton);
         Grid.SetColumn(rolePanel, 1); headerGrid.Children.Add(rolePanel);
 
         _identityDetails = new Border
@@ -252,58 +250,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
         AddColumn(_historyGrid, "تاریخ و زمان", "Date", 160); AddColumn(_historyGrid, "رویداد", "Event", 160);
         AddColumn(_historyGrid, "شماره مالیاتی / مرجع", "Reference", 220); AddColumn(_historyGrid, "مبلغ (ریال)", "Amount", 145);
         AddColumn(_historyGrid, "شرح", "Description", 320);
-    }
-
-    private async Task DeleteRoleAsync()
-    {
-        if (MessageBox.Show(Window.GetWindow(this),
-            $"پرونده {RoleTitle} فقط در صورت نداشتن هرگونه سابقه مالی قابل حذف است. ادامه می‌دهید؟",
-            "تأیید حذف پرونده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return;
-
-        try
-        {
-            await using var db = MoadianDatabase.CreateContext();
-            await MoadianDatabase.InitializeAsync(db);
-            var hasInvoices = await db.Invoices.AnyAsync(x => x.PersonId == _personId && x.Direction == Direction);
-            var hasTransactions = await db.FinancialTransactions.AnyAsync(x =>
-                x.PersonId == _personId && x.Direction == TransactionDirection);
-            var checkDirection = _role == PersonRoleType.Customer ? CheckDirection.Received : CheckDirection.Issued;
-            var hasChecks = await db.CheckInstruments.AnyAsync(x => x.PersonId == _personId && x.Direction == checkDirection);
-            if (hasInvoices || hasTransactions || hasChecks)
-            {
-                MessageBox.Show(Window.GetWindow(this),
-                    "این پرونده دارای سابقه مالی است و امکان حذف آن وجود ندارد. اطلاعات و سوابق آن حفظ می‌شود.",
-                    "حذف مجاز نیست", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var role = await db.PersonRoles.SingleOrDefaultAsync(x => x.PersonId == _personId && x.Role == _role);
-            if (role is null) { RequestClose(); return; }
-            db.PersonRoles.Remove(role);
-            var hasOtherRole = await db.PersonRoles.AnyAsync(x => x.PersonId == _personId && x.Role != _role);
-            if (!hasOtherRole)
-            {
-                var hasAnyFinancialHistory =
-                    await db.Invoices.AnyAsync(x => x.PersonId == _personId) ||
-                    await db.FinancialTransactions.AnyAsync(x => x.PersonId == _personId) ||
-                    await db.CheckInstruments.AnyAsync(x => x.PersonId == _personId);
-                if (!hasAnyFinancialHistory)
-                {
-                    var person = await db.Persons.SingleAsync(x => x.Id == _personId);
-                    db.Persons.Remove(person);
-                }
-            }
-            await db.SaveChangesAsync();
-            MessageBox.Show(Window.GetWindow(this), $"پرونده {RoleTitle} حذف شد.",
-                "حذف موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            RequestClose();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "حذف پرونده ناموفق بود",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
     }
 
     private async Task LoadAsync()
