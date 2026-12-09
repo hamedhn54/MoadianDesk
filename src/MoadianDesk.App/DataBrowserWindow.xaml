@@ -91,7 +91,7 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-        <Grid Grid.Row="2">
+        <Grid x:Name="RecordsContentGrid" Grid.Row="2">
             <Grid.RowDefinitions><RowDefinition Height="1.85*"/><RowDefinition Height="1.25*"/></Grid.RowDefinitions>
             <Grid Grid.Row="0">
                 <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
@@ -134,7 +134,7 @@
                     </ListBox>
                 </Border>
             </Grid>
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">
+            <Border x:Name="PersonDetailsBorder" Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">
                 <Grid FlowDirection="RightToLeft">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Text="جزئیات رکورد انتخاب‌شده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
