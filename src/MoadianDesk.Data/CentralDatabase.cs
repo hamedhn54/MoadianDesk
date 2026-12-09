@@ -803,9 +803,11 @@ public sealed class CentralDatabase
             VALUES ($id, $actor, $type, $details, $created);
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
-        command.Parameters.AddWithValue("$actor", actorId?.ToString("D") is { } actor ? actor : DBNull.Value);
+        object actorValue = actorId.HasValue ? actorId.Value.ToString("D") : DBNull.Value;
+        command.Parameters.AddWithValue("$actor", actorValue);
         command.Parameters.AddWithValue("$type", eventType);
-        command.Parameters.AddWithValue("$details", details is null ? DBNull.Value : details);
+        object detailsValue = details is null ? DBNull.Value : details;
+        command.Parameters.AddWithValue("$details", detailsValue);
         command.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -889,6 +891,11 @@ public sealed class CentralDatabase
     private static void DemandAdministrator(LocalUserSession actor)
     {
         if (!actor.IsSuperAdmin) throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند این عملیات مدیریتی را انجام دهد.");
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch { }
     }
 
     private static void TryDelete(string path)
