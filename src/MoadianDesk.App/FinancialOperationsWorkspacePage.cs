@@ -47,7 +47,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         titles.Children.Add(new TextBlock { Text = "مرکز هوشمند مدیریت عملیات مالی", FontSize = 23, FontWeight = FontWeights.Bold, Foreground = Brush("#17243A") });
         titles.Children.Add(new TextBlock { Text = "مدیریت یکپارچه دریافت، پرداخت، تخصیص‌ها و چرخه چک", FontSize = 12, Foreground = Brush("#718096"), Margin = new Thickness(0, 6, 0, 0) });
         heading.Children.Add(titles);
-        var dateCard = new Border { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 9), VerticalAlignment = VerticalAlignment.Center };
+        var dateCard = new Border { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 9, 14, 9), VerticalAlignment = VerticalAlignment.Center };
         dateCard.Child = new StackPanel
         {
             Children =
@@ -72,7 +72,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
 
-        var footer = new Border { Background = Brushes.White, BorderBrush = Brush("#E2E8F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10), VerticalAlignment = VerticalAlignment.Bottom };
+        var footer = new Border { Background = Brushes.White, BorderBrush = Brush("#E2E8F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 10), VerticalAlignment = VerticalAlignment.Bottom };
         footer.Child = _status;
         _status.Text = "نمای کلی مرکز مالی";
         _status.FontSize = 11;
@@ -198,7 +198,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
     private UIElement ActionRow(string title, string subtitle, int targetTab)
     {
-        var button = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(2, 7), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
+        var button = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(2, 7, 2, 7), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -216,7 +216,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
     private UIElement QuickAction(string title, string subtitle, int targetTab)
     {
-        var button = new Button { Background = Brush("#F7F9FC"), BorderBrush = Brush("#E6EBF2"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
+        var button = new Button { Background = Brush("#F7F9FC"), BorderBrush = Brush("#E6EBF2"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
         button.Content = new StackPanel
         {
             Children =
