@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Input;
 using MoadianDesk.Core.Formatting;
 
 namespace MoadianDesk.App;
@@ -124,7 +125,9 @@ public sealed class CalendarWorkspacePage : WorkspacePage
 
     private void RenderMonth()
     {
-        _monthTitle.Text = $"{MonthNames[_month - 1]} {_year.ToString("0000", CultureInfo.InvariantCulture)}";
+        var monthStart = DateOnly.FromDateTime(Calendar.ToDateTime(_year, _month, 1, 0, 0, 0, 0));
+        var jalaliYear = PersianDateFormatter.Format(monthStart).Split('/')[0];
+        _monthTitle.Text = $"{MonthNames[_month - 1]} {jalaliYear}";
         _daysGrid.Children.Clear();
         _daysGrid.RowDefinitions.Clear();
         for (var i = 0; i < 7; i++)
