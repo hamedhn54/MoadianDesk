@@ -366,9 +366,13 @@ public sealed class PersonWorkspacePage : WorkspacePage
                 .Where(x => x.PaymentAllocation.Invoice.PersonId == _personId && x.PaymentAllocation.Invoice.Direction == Direction)
                 .ToListAsync();
             allEvents.AddRange(allocationHistory.Select(x => new HistoryRow(PersianDateFormatter.Format(x.ChangedAtUtc), "تغییر وضعیت تخصیص", x.PaymentAllocation.Invoice.TaxInvoiceNumber, x.PaymentAllocation.AmountRial, $"{x.PreviousStatus?.ToString() ?? "—"} ← {x.NewStatus}؛ {x.Notes}")));
+            var checkDirectionForRole = _role == PersonRoleType.Customer ? CheckDirection.Received : CheckDirection.Issued;
             var financialEvents = await db.FinancialTransactionEvents.AsNoTracking()
-                .Where(x => x.FinancialTransaction != null && x.FinancialTransaction.PersonId == _personId ||
-                            x.CheckInstrument != null && x.CheckInstrument.PersonId == _personId)
+                .Where(x =>
+                    (x.FinancialTransaction != null && x.FinancialTransaction.PersonId == _personId &&
+                     x.FinancialTransaction.Direction == TransactionDirection) ||
+                    (x.CheckInstrument != null && x.CheckInstrument.PersonId == _personId &&
+                     x.CheckInstrument.Direction == checkDirectionForRole))
                 .ToListAsync();
             allEvents.AddRange(financialEvents.Select(x => new HistoryRow(PersianDateFormatter.Format(x.CreatedAtUtc), "رویداد مالی", x.CheckInstrumentId?.ToString() ?? x.FinancialTransactionId?.ToString() ?? "—", x.AmountRial, x.Notes ?? x.EventType.ToString())));
             foreach (var item in allEvents.OrderByDescending(x => x.SortKey)) _history.Add(item);
