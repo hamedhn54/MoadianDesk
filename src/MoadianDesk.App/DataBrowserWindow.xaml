@@ -35,8 +35,14 @@
                     <TextBox x:Name="SearchBox" Height="38" Padding="12,8" VerticalContentAlignment="Center"
                              BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Background="#FAFBFD"
                              FontSize="13" TextChanged="SearchBox_TextChanged"/>
-                    <Button Grid.Column="1" Content="بروزرسانی" Click="Refresh_Click" Padding="18,9" Margin="10,0,0,0"
-                            Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TableViewButton" Content="جدول" Click="TableView_Click" Padding="13,9" Margin="8,0,0,0"
+                                Background="#DCEFEB" Foreground="#174C48" BorderThickness="1" BorderBrush="#4C8D83" Cursor="Hand"/>
+                        <Button x:Name="CardViewButton" Content="کارت" Click="CardView_Click" Padding="13,9" Margin="5,0,0,0"
+                                Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderThickness="1" BorderBrush="{StaticResource Brush.Border}" Cursor="Hand"/>
+                        <Button Content="بروزرسانی" Click="Refresh_Click" Padding="18,9" Margin="8,0,0,0"
+                                Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    </StackPanel>
                 </Grid>
                 <StackPanel x:Name="InvoiceFilters" Orientation="Horizontal" Margin="0,12,0,0">
                     <TextBlock x:Name="DirectionFilterLabel" Text="نوع صورتحساب" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
@@ -87,16 +93,47 @@
         </Border>
         <Grid Grid.Row="2">
             <Grid.RowDefinitions><RowDefinition Height="1.85*"/><RowDefinition Height="1.25*"/></Grid.RowDefinitions>
-            <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
-                <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                          CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                          SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                          BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#F7F8FB"
-                          FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
-                          HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
-                          SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp" MouseDoubleClick="RecordsGrid_MouseDoubleClick">
-                </DataGrid>
-            </Border>
+            <Grid Grid.Row="0">
+                <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
+                    <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
+                              SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#F7F8FB"
+                              FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
+                              HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
+                              SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp" MouseDoubleClick="RecordsGrid_MouseDoubleClick">
+                    </DataGrid>
+                </Border>
+                <Border x:Name="PersonCardsBorder" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
+                    <ListBox x:Name="PersonCardsList" BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" MouseDoubleClick="PersonCardsList_MouseDoubleClick">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="300" Background="#F8FAFC" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                                        CornerRadius="10" Padding="14" Margin="5">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding PrimaryIdentifier}" FontSize="10" Foreground="{StaticResource Brush.Muted}" Margin="0,5,0,10"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="مانده داخلی" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
+                                                <TextBlock Text="{Binding InternalBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="مانده سامانه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
+                                                <TextBlock Text="{Binding SystemBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Text="{Binding SummaryLabel}" FontSize="10" Foreground="{StaticResource Brush.Muted}" Margin="0,10,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </Grid>
             <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">
                 <Grid FlowDirection="RightToLeft">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
