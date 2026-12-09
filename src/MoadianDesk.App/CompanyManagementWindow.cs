@@ -67,6 +67,7 @@ public sealed class CompanyManagementWindow : Window
         _changePassword.Click += ChangePassword_Click;
         _users.SelectionChanged += Users_SelectionChanged;
         _accessLevel.SelectionChanged += (_, _) => UpdatePermissionEditorVisibility();
+        UpdatePermissionEditorVisibility();
         Loaded += async (_, _) => await RefreshAsync();
     }
 
