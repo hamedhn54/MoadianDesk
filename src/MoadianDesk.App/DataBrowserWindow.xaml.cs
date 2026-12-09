@@ -253,8 +253,12 @@ public partial class DataBrowserWindow : WorkspacePage
             _details.Clear();
             DetailsItems.Visibility = Visibility.Collapsed;
             PersonCardsList.ItemsSource = _records;
-            PersonCardsBorder.Visibility = _showCards && IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
-            RecordsGrid.Visibility = _showCards && IsPersonMode ? Visibility.Collapsed : Visibility.Visible;
+            var cardMode = _showCards && IsPersonMode;
+            PersonCardsBorder.Visibility = cardMode ? Visibility.Visible : Visibility.Collapsed;
+            RecordsGrid.Visibility = cardMode ? Visibility.Collapsed : Visibility.Visible;
+            PersonDetailsBorder.Visibility = cardMode ? Visibility.Collapsed : Visibility.Visible;
+            RecordsContentGrid.RowDefinitions[0].Height = cardMode ? new GridLength(1, GridUnitType.Star) : new GridLength(1.85, GridUnitType.Star);
+            RecordsContentGrid.RowDefinitions[1].Height = cardMode ? new GridLength(0) : new GridLength(1.25, GridUnitType.Star);
             DetailsPlaceholder.Text = _records.Count == 0
                 ? (IsPersonMode
                     ? "هنوز شخصی در پایگاه داده ثبت نشده است. پس از ورود اکسل نسیه معتبر، اشخاص شناسایی‌شده در این بخش نمایش داده می‌شوند."
@@ -416,6 +420,9 @@ public partial class DataBrowserWindow : WorkspacePage
         _showCards = false;
         RecordsGrid.Visibility = Visibility.Visible;
         PersonCardsBorder.Visibility = Visibility.Collapsed;
+        PersonDetailsBorder.Visibility = Visibility.Visible;
+        RecordsContentGrid.RowDefinitions[0].Height = new GridLength(1.85, GridUnitType.Star);
+        RecordsContentGrid.RowDefinitions[1].Height = new GridLength(1.25, GridUnitType.Star);
         TableViewButton.Background = new SolidColorBrush(Color.FromRgb(220, 239, 235));
         CardViewButton.Background = Brushes.White;
     }
@@ -426,6 +433,9 @@ public partial class DataBrowserWindow : WorkspacePage
         _showCards = true;
         RecordsGrid.Visibility = Visibility.Collapsed;
         PersonCardsBorder.Visibility = Visibility.Visible;
+        PersonDetailsBorder.Visibility = Visibility.Collapsed;
+        RecordsContentGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+        RecordsContentGrid.RowDefinitions[1].Height = new GridLength(0);
         TableViewButton.Background = Brushes.White;
         CardViewButton.Background = new SolidColorBrush(Color.FromRgb(220, 239, 235));
     }
