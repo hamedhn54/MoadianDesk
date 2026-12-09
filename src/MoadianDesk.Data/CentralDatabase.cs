@@ -10,19 +10,26 @@ public sealed class CentralDatabase
     private const int MaximumFailedLogins = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
-    public static string RootDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoadianDesk");
-    public static string CentralDatabasePath => Path.Combine(RootDirectory, "central.db");
-    public static string CompaniesDirectory => Path.Combine(RootDirectory, "Companies");
-    public static string BackupsDirectory => Path.Combine(RootDirectory, "Backups");
+    private readonly string _rootDirectory;
 
-    private static string ConnectionString => new SqliteConnectionStringBuilder
+    public string RootDirectory => _rootDirectory;
+    public string CentralDatabasePath => Path.Combine(RootDirectory, "central.db");
+    public string CompaniesDirectory => Path.Combine(RootDirectory, "Companies");
+    public string BackupsDirectory => Path.Combine(RootDirectory, "Backups");
+
+    private string ConnectionString => new SqliteConnectionStringBuilder
     {
         DataSource = CentralDatabasePath,
         Mode = SqliteOpenMode.ReadWriteCreate,
         ForeignKeys = true,
         Pooling = false
     }.ToString();
+
+    public CentralDatabase(string? rootDirectory = null)
+    {
+        _rootDirectory = Path.GetFullPath(rootDirectory ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoadianDesk"));
+    }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -97,7 +104,7 @@ public sealed class CentralDatabase
 
     public async Task BootstrapAsync(
         string username, string displayName, string password, string companyName,
-        CancellationToken cancellationToken = default)
+        string? legacyDatabasePath = null, CancellationToken cancellationToken = default)
     {
         username = NormalizeRequired(username, "نام کاربری");
         displayName = NormalizeRequired(displayName, "نام نمایشی");
@@ -110,7 +117,7 @@ public sealed class CentralDatabase
         var companyId = Guid.NewGuid();
         var databaseFileName = $"company-{companyId:N}.db";
         var companyPath = Path.Combine(CompaniesDirectory, databaseFileName);
-        var legacyPath = MoadianDatabase.GetLegacyDatabasePath();
+        var legacyPath = legacyDatabasePath ?? MoadianDatabase.GetLegacyDatabasePath();
         var legacyExists = File.Exists(legacyPath);
 
         if (legacyExists)
@@ -543,7 +550,7 @@ public sealed class CentralDatabase
         return (reader.GetInt32(0), reader.GetInt32(1));
     }
 
-    private static async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
+    private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(ConnectionString);
         await connection.OpenAsync(cancellationToken);
