@@ -45,10 +45,32 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
 
     private void EnforceWritePermissions()
     {
+        var changedChecks = ChangeTracker.Entries<CheckInstrument>()
+            .Where(x => x.State == EntityState.Modified &&
+                        x.Entity.Status is CheckStatus.Cleared or CheckStatus.Bounced or CheckStatus.Cancelled)
+            .ToList();
+        var checkIds = changedChecks.Select(x => x.Entity.Id).ToHashSet();
+        var checkTransactionIds = changedChecks.Where(x => x.Entity.FinancialTransactionId.HasValue)
+            .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
+
         foreach (var entry in ChangeTracker.Entries()
                      .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
-            AccessControlContext.DemandForEntity(entry.Entity, entry.State);
+            var isCheckLifecycleMutation = entry.Entity switch
+            {
+                FinancialTransaction transaction => checkTransactionIds.Contains(transaction.Id),
+                PaymentAllocation allocation => checkTransactionIds.Contains(allocation.FinancialTransactionId),
+                PaymentAllocationStatusHistory history => ChangeTracker.Entries<PaymentAllocation>()
+                    .Any(x => x.Entity.Id == history.PaymentAllocationId &&
+                              checkTransactionIds.Contains(x.Entity.FinancialTransactionId)),
+                FinancialTransactionEvent transactionEvent =>
+                    (transactionEvent.FinancialTransactionId.HasValue &&
+                     checkTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value)) ||
+                    (transactionEvent.CheckInstrumentId.HasValue &&
+                     checkIds.Contains(transactionEvent.CheckInstrumentId.Value)),
+                _ => false
+            };
+            AccessControlContext.DemandForEntity(entry.Entity, entry.State, isCheckLifecycleMutation);
         }
     }
 
