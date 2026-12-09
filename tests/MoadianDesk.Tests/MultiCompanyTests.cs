@@ -1,0 +1,242 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
+using Xunit;
+
+namespace MoadianDesk.Tests.MultiCompany;
+
+public sealed class MultiCompanyTests
+{
+    [Fact]
+    public async Task Bootstrap_creates_admin_and_first_company_with_hashed_password()
+    {
+        var root = NewRoot();
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت نخست");
+
+            var session = await central.AuthenticateAsync("ADMIN", "Strong-Pass-123!");
+            Assert.NotNull(session);
+            Assert.True(session.IsSuperAdmin);
+            Assert.Null(await central.AuthenticateAsync("admin", "wrong-password"));
+
+            var companies = await central.GetCompaniesAsync(session!);
+            var company = Assert.Single(companies);
+            Assert.Equal("شرکت نخست", company.Name);
+            Assert.True(File.Exists(company.DatabasePath));
+
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = central.CentralDatabasePath,
+                Mode = SqliteOpenMode.ReadOnly
+            }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT PasswordHash FROM LocalUsers WHERE Username = 'admin';";
+            var storedHash = Convert.ToString(command.ExecuteScalar());
+            Assert.NotEqual("Strong-Pass-123!", storedHash);
+            Assert.False(string.IsNullOrWhiteSpace(storedHash));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task Existing_database_is_copied_to_first_company_and_source_is_retained()
+    {
+        var root = NewRoot();
+        var legacyPath = Path.Combine(root, "legacy", MoadianDatabase.DatabaseFileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+        try
+        {
+            await using (var legacy = MoadianDatabase.CreateContext(legacyPath))
+            {
+                await MoadianDatabase.InitializeAsync(legacy);
+                legacy.Persons.Add(new Person { DisplayName = "شرکت انتقال‌یافته" });
+                await legacy.SaveChangesAsync();
+            }
+
+            var central = new CentralDatabase(Path.Combine(root, "new-root"));
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت نخست", legacyPath);
+
+            var admin = await central.AuthenticateAsync("admin", "Strong-Pass-123!");
+            var company = Assert.Single(await central.GetCompaniesAsync(admin!));
+            Assert.True(File.Exists(legacyPath));
+            Assert.True(Directory.GetFiles(central.BackupsDirectory, "pre-multicompany-migration-*.db").Length == 1);
+
+            await using var migrated = MoadianDatabase.CreateContext(company.DatabasePath);
+            await MoadianDatabase.InitializeAsync(migrated);
+            Assert.Equal("شرکت انتقال‌یافته", await migrated.Persons.Select(x => x.DisplayName).SingleAsync());
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task Company_databases_are_independent_and_users_only_see_assigned_companies()
+    {
+        var root = NewRoot();
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت الف");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var companyA = Assert.Single(await central.GetCompaniesAsync(admin));
+            var companyB = await central.CreateCompanyAsync(admin, "شرکت ب");
+
+            await using (var dbA = MoadianDatabase.CreateContext(companyA.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbA);
+                dbA.Persons.Add(new Person { DisplayName = "شخص شرکت الف" });
+                await dbA.SaveChangesAsync();
+            }
+            await using (var dbB = MoadianDatabase.CreateContext(companyB.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbB);
+                dbB.Persons.Add(new Person { DisplayName = "شخص شرکت ب" });
+                await dbB.SaveChangesAsync();
+            }
+
+            await central.CreateUserAsync(admin, "limited", "کاربر محدود", "Limited-Pass-123!",
+                operational: false, [companyA.Id], [CompanyPermission.ViewInvoices]);
+
+            var limited = (await central.AuthenticateAsync("limited", "Limited-Pass-123!"))!;
+            var visibleCompanies = await central.GetCompaniesAsync(limited);
+            Assert.Single(visibleCompanies);
+            Assert.Equal(companyA.Id, visibleCompanies[0].Id);
+
+            var scoped = await central.SelectCompanyAsync(limited, companyA);
+            Assert.True(scoped.HasPermission(CompanyPermission.ViewInvoices));
+            Assert.False(scoped.HasPermission(CompanyPermission.ImportExcel));
+            Assert.False(scoped.HasPermission(CompanyPermission.ManageAllocations));
+
+            await using var readA = MoadianDatabase.CreateContext(companyA.DatabasePath);
+            await using var readB = MoadianDatabase.CreateContext(companyB.DatabasePath);
+            Assert.Equal("شخص شرکت الف", await readA.Persons.Select(x => x.DisplayName).SingleAsync());
+            Assert.Equal("شخص شرکت ب", await readB.Persons.Select(x => x.DisplayName).SingleAsync());
+        }
+        finally
+        {
+            AccessControlContext.Clear();
+            DeleteRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task Limited_user_cannot_write_invoice_or_person_data_without_import_permission()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext(path);
+            await MoadianDatabase.InitializeAsync(db);
+            AccessControlContext.SetSession(new LocalUserSession
+            {
+                UserId = Guid.NewGuid(),
+                Username = "limited",
+                IsSuperAdmin = false,
+                IsOperational = false,
+                Permissions = [CompanyPermission.ViewInvoices]
+            });
+
+            db.Persons.Add(new Person { DisplayName = "نباید ثبت شود" });
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => db.SaveChangesAsync());
+            Assert.Empty(await db.Persons.ToListAsync());
+        }
+        finally
+        {
+            AccessControlContext.Clear();
+            DeleteDatabase(path);
+        }
+    }
+
+    [Fact]
+    public async Task Payment_creation_permission_does_not_grant_receipt_creation()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext(path);
+            await MoadianDatabase.InitializeAsync(db);
+            var person = new Person { DisplayName = "طرف حساب" };
+            db.Persons.Add(person);
+            await db.SaveChangesAsync();
+
+            AccessControlContext.SetSession(new LocalUserSession
+            {
+                UserId = Guid.NewGuid(),
+                Username = "payment-user",
+                IsSuperAdmin = false,
+                IsOperational = false,
+                Permissions = [CompanyPermission.CreatePayment]
+            });
+
+            db.FinancialTransactions.Add(new FinancialTransaction
+            {
+                PersonId = person.Id,
+                Direction = FinancialTransactionDirection.Payment,
+                Method = FinancialTransactionMethod.BankTransfer,
+                AmountRial = 100,
+                TransactionDate = new DateOnly(2026, 12, 9)
+            });
+            await db.SaveChangesAsync();
+
+            db.FinancialTransactions.Add(new FinancialTransaction
+            {
+                PersonId = person.Id,
+                Direction = FinancialTransactionDirection.Receipt,
+                Method = FinancialTransactionMethod.BankTransfer,
+                AmountRial = 100,
+                TransactionDate = new DateOnly(2026, 12, 9)
+            });
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => db.SaveChangesAsync());
+        }
+        finally
+        {
+            AccessControlContext.Clear();
+            DeleteDatabase(path);
+        }
+    }
+
+    [Fact]
+    public async Task Central_backup_restore_is_separate_and_keeps_company_files()
+    {
+        var root = NewRoot();
+        var backupPath = Path.Combine(root, "central-backup.mdcentral");
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت نخست");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var firstCompany = Assert.Single(await central.GetCompaniesAsync(admin));
+            await central.CreateCentralBackupAsync(admin, backupPath);
+            await central.CreateCompanyAsync(admin, "شرکت دوم");
+
+            var safetyBackup = await central.RestoreCentralBackupAsync(admin, backupPath);
+            Assert.True(File.Exists(safetyBackup));
+            Assert.True(File.Exists(firstCompany.DatabasePath));
+            Assert.Single(await central.GetCompaniesAsync(admin));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static string NewRoot() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}");
+    private static string NewDatabasePath() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}.db");
+
+    private static void DeleteRoot(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch { }
+    }
+
+    private static void DeleteDatabase(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        foreach (var file in new[] { path, path + "-shm", path + "-wal" })
+            try { if (File.Exists(file)) File.Delete(file); } catch { }
+    }
+}
