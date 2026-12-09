@@ -32,7 +32,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         _fixedDirection = direction;
         _session = session;
         InitializeComponent();
-        ApplyPermissions();
         PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
         UpdateWizardStep(1);
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
@@ -47,6 +46,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             : "ثبت دریافت مستقل از پرداخت‌های سامانه‌ای؛ تخصیص به صورتحساب‌های فروش باز.";
         LetterOfCreditItem.IsEnabled = direction != FinancialTransactionDirection.Receipt;
         MethodCombo.SelectedIndex = 0;
+        ApplyPermissions();
     }
 
     private void ApplyPermissions()
