@@ -9,6 +9,7 @@ public sealed class CompanyManagementWindow : Window
     private readonly CentralDatabase _central;
     private readonly LocalUserSession _actor;
     private readonly TextBox _companyName = new() { MinWidth = 250 };
+    private readonly StackPanel _companyList = new();
     private readonly StackPanel _companyChecks = new();
     private readonly StackPanel _permissionChecks = new();
     private readonly ListBox _users = new() { MinHeight = 170, DisplayMemberPath = nameof(UserListItem.Label) };
@@ -66,7 +67,7 @@ public sealed class CompanyManagementWindow : Window
         _createCompany.Margin = new Thickness(0, 12, 0, 20);
         root.Children.Add(_createCompany);
         root.Children.Add(new TextBlock { Text = "شرکت‌های ثبت‌شده", FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 8) });
-        root.Children.Add(_companyChecks);
+        root.Children.Add(_companyList);
         root.Children.Add(_status);
         return new TabItem { Header = "شرکت‌ها", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
     }
@@ -113,10 +114,14 @@ public sealed class CompanyManagementWindow : Window
         try
         {
             _companyItems = (await _central.GetCompaniesAsync(_actor)).ToList();
+            _companyList.Children.Clear();
             _companyChecks.Children.Clear();
             _permissionChecks.Children.Clear();
             foreach (var company in _companyItems)
+            {
+                _companyList.Children.Add(new TextBlock { Text = company.Name, Margin = new Thickness(0, 3, 0, 3) });
                 _companyChecks.Children.Add(new CheckBox { Content = company.Name, Tag = company.Id, IsChecked = false, Margin = new Thickness(0, 3, 0, 3) });
+            }
             foreach (var permission in CompanyPermission.Catalog)
                 _permissionChecks.Children.Add(new CheckBox { Content = permission.Value, Tag = permission.Key, IsChecked = true, Margin = new Thickness(0, 3, 0, 3) });
 
