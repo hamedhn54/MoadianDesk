@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -205,7 +206,7 @@ public partial class MainWindow : Window
     private void OpenTab(string title, string key, WorkspacePage page)
     {
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
-        if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
         var tab = new TabItem { Tag = key, Content = page, MinWidth = 90, MaxWidth = 180 };
         var header = new Grid { Width = 134, MinWidth = 64 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -246,7 +247,19 @@ public partial class MainWindow : Window
         page.CloseRequested += (_, _) => CloseTab(tab);
         WorkspaceTabs.Items.Add(tab);
         UpdateWorkspaceTabWidths();
+        ActivateWorkspaceTab(tab);
+    }
+
+    private void ActivateWorkspaceTab(TabItem tab)
+    {
         WorkspaceTabs.SelectedItem = tab;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!WorkspaceTabs.Items.Contains(tab)) return;
+            WorkspaceTabs.SelectedItem = tab;
+            tab.Focus();
+            if (tab.Content is UIElement content) Keyboard.Focus(content);
+        }));
     }
 
     private void CloseTab(TabItem tab)
