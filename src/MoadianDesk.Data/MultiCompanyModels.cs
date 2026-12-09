@@ -6,6 +6,7 @@ public static class CompanyPermission
     public const string ViewInvoices = "view.invoices";
     public const string ImportExcel = "import.excel";
     public const string ViewPeople = "view.people";
+    public const string ViewFinancialOperations = "finance.operations.view";
     public const string CreatePayment = "finance.payment.create";
     public const string CreateReceipt = "finance.receipt.create";
     public const string EditFinancialOperations = "finance.operations.edit";
@@ -24,6 +25,7 @@ public static class CompanyPermission
             [ViewInvoices] = "مشاهده صورتحساب‌ها",
             [ImportExcel] = "ورود و به‌روزرسانی اکسل",
             [ViewPeople] = "مشاهده مشتریان و تأمین‌کنندگان",
+            [ViewFinancialOperations] = "مشاهده عملیات مالی",
             [CreatePayment] = "ثبت پرداخت",
             [CreateReceipt] = "ثبت دریافت",
             [EditFinancialOperations] = "ویرایش عملیات مالی",
