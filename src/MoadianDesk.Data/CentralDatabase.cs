@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.IO.Compression;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using MoadianDesk.Core.Entities;
 
@@ -6,6 +8,7 @@ namespace MoadianDesk.Data;
 
 public sealed class CentralDatabase
 {
+    private sealed record CentralBackupManifest(int FormatVersion, DateTime CreatedAtUtc);
     private const int PasswordIterations = 600_000;
     private const int MaximumFailedLogins = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -585,6 +588,131 @@ public sealed class CentralDatabase
         }
         await InsertAuditAsync(connection, (SqliteTransaction)transaction, actor.UserId, "UserMembershipsChanged", userId.ToString("D"), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<string> CreateCentralBackupAsync(
+        LocalUserSession actor, string destinationPath, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        if (!File.Exists(CentralDatabasePath)) throw new FileNotFoundException("پایگاه مرکزی پیدا نشد.", CentralDatabasePath);
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"moadian-central-backup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var snapshot = Path.Combine(tempRoot, "central.db");
+            CopySqliteDatabase(CentralDatabasePath, snapshot);
+            ValidateCentralDatabase(snapshot, validateCompanyFiles: false);
+            File.WriteAllText(Path.Combine(tempRoot, "manifest.json"),
+                JsonSerializer.Serialize(new CentralBackupManifest(1, DateTime.UtcNow)));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath))!);
+            if (File.Exists(destinationPath)) File.Delete(destinationPath);
+            ZipFile.CreateFromDirectory(tempRoot, destinationPath, CompressionLevel.Optimal, includeBaseDirectory: false);
+            await using var connection = await OpenAsync(cancellationToken);
+            await InsertAuditAsync(connection, null, actor.UserId, "CentralBackupCreated", Path.GetFileName(destinationPath), cancellationToken);
+            return destinationPath;
+        }
+        finally { TryDeleteDirectory(tempRoot); }
+    }
+
+    public async Task<string> RestoreCentralBackupAsync(
+        LocalUserSession actor, string archivePath, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"moadian-central-restore-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        var safetyPath = Path.Combine(BackupsDirectory, $"central-before-restore-{DateTime.UtcNow:yyyyMMdd-HHmmss}.db");
+        try
+        {
+            using (var archive = ZipFile.OpenRead(archivePath))
+            {
+                if (archive.Entries.Count != 2 || archive.GetEntry("central.db") is null || archive.GetEntry("manifest.json") is null)
+                    throw new InvalidDataException("ساختار بسته پشتیبان مرکزی معتبر نیست.");
+                foreach (var entry in archive.Entries)
+                {
+                    var target = entry.FullName == "central.db" ? Path.Combine(tempRoot, "central.db")
+                        : entry.FullName == "manifest.json" ? Path.Combine(tempRoot, "manifest.json")
+                        : throw new InvalidDataException("فایل اضافی در بسته پشتیبان مرکزی وجود دارد.");
+                    entry.ExtractToFile(target, overwrite: false);
+                }
+            }
+
+            var manifest = JsonSerializer.Deserialize<CentralBackupManifest>(File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))
+                ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی قابل خواندن نیست.");
+            if (manifest.FormatVersion != 1) throw new InvalidDataException("نسخه بسته پشتیبان مرکزی پشتیبانی نمی‌شود.");
+            var restoredPath = Path.Combine(tempRoot, "central.db");
+            ValidateCentralDatabase(restoredPath, validateCompanyFiles: true);
+
+            Directory.CreateDirectory(BackupsDirectory);
+            if (File.Exists(CentralDatabasePath)) CopySqliteDatabase(CentralDatabasePath, safetyPath);
+            var stagedPath = Path.Combine(RootDirectory, $"central-restore-{Guid.NewGuid():N}.db");
+            CopySqliteDatabase(restoredPath, stagedPath);
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                if (File.Exists(CentralDatabasePath))
+                    File.Replace(stagedPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
+                else
+                    File.Move(stagedPath, CentralDatabasePath);
+                ValidateCentralDatabase(CentralDatabasePath, validateCompanyFiles: true);
+            }
+            catch
+            {
+                TryDelete(stagedPath);
+                if (File.Exists(safetyPath))
+                {
+                    var rollbackPath = Path.Combine(RootDirectory, $"central-rollback-{Guid.NewGuid():N}.db");
+                    CopySqliteDatabase(safetyPath, rollbackPath);
+                    SqliteConnection.ClearAllPools();
+                    if (File.Exists(CentralDatabasePath))
+                        File.Replace(rollbackPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
+                    else
+                        File.Move(rollbackPath, CentralDatabasePath);
+                }
+                throw;
+            }
+
+            await using var connection = await OpenAsync(cancellationToken);
+            await InsertAuditAsync(connection, null, actor.UserId, "CentralBackupRestored",
+                Path.GetFileName(archivePath), cancellationToken);
+            return safetyPath;
+        }
+        finally { TryDeleteDirectory(tempRoot); }
+    }
+
+    private void ValidateCentralDatabase(string path, bool validateCompanyFiles)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("فایل پایگاه مرکزی پیدا نشد.", path);
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadOnly, ForeignKeys = true, Pooling = false
+        }.ToString());
+        connection.Open();
+        using (var integrity = connection.CreateCommand())
+        {
+            integrity.CommandText = "PRAGMA integrity_check;";
+            if (!string.Equals(Convert.ToString(integrity.ExecuteScalar()), "ok", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("بررسی سلامت پایگاه مرکزی ناموفق بود.");
+        }
+        using (var schema = connection.CreateCommand())
+        {
+            schema.CommandText = """
+                SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+                AND name IN ('LocalUsers','Companies','UserCompanyAccess','UserCompanyPermissions','SecurityAuditEvents');
+                """;
+            if (Convert.ToInt32(schema.ExecuteScalar()) != 5)
+                throw new InvalidDataException("ساختار پایگاه مرکزی ناقص است.");
+        }
+        if (!validateCompanyFiles) return;
+        using var companies = connection.CreateCommand();
+        companies.CommandText = "SELECT DatabaseFileName FROM Companies;";
+        using var reader = companies.ExecuteReader();
+        while (reader.Read())
+        {
+            var fileName = reader.GetString(0);
+            if (!string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+                !File.Exists(Path.Combine(CompaniesDirectory, fileName)))
+                throw new InvalidDataException("پایگاه داده یکی از شرکت‌های ثبت‌شده در بسته مرکزی موجود نیست؛ بازیابی متوقف شد.");
+        }
     }
 
     public async Task<(int Users, int Companies)> GetCentralCountsAsync(CancellationToken cancellationToken = default)
