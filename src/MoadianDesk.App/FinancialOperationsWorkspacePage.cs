@@ -22,6 +22,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private TabItem? _paymentTab;
     private TabItem? _receiptTab;
     private bool _loaded;
+    private readonly LocalUserSession? _session = AccessControlContext.Current;
 
     public FinancialOperationsWorkspacePage()
     {
@@ -72,6 +73,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
+        ApplySessionPermissions();
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
 
@@ -84,6 +86,43 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         root.Children.Add(footer);
         return root;
     }
+
+    private void ApplySessionPermissions()
+    {
+        if (_session is null) return;
+        var canViewDashboard = _session.HasPermission(CompanyPermission.ViewDashboard);
+        var canCreateOrEditTransactions = new[]
+        {
+            CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt,
+            CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations
+        }.Any(_session.HasPermission);
+        var canViewOperations = _session.HasPermission(CompanyPermission.ViewFinancialOperations) || canCreateOrEditTransactions;
+        var canViewAllocations = _session.HasPermission(CompanyPermission.ViewAllocations) ||
+                                 _session.HasPermission(CompanyPermission.ManageAllocations);
+        foreach (var tab in _spaces.Items.OfType<TabItem>())
+        {
+            var allowed = tab.Tag?.ToString() switch
+            {
+                "overview" => canViewDashboard,
+                "transactions" => canCreateOrEditTransactions || _session.HasPermission(CompanyPermission.ManageChecks),
+                "allocations" => canViewAllocations,
+                "tracking" => canViewOperations,
+                "checks" => _session.HasPermission(CompanyPermission.ManageChecks),
+                _ => false
+            };
+            tab.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        var firstAllowed = _spaces.Items.OfType<TabItem>().FirstOrDefault(x => x.Visibility == Visibility.Visible);
+        if (firstAllowed is not null) _spaces.SelectedItem = firstAllowed;
+        else
+        {
+            _spaces.Visibility = Visibility.Collapsed;
+            _status.Text = "برای هیچ‌یک از فضاهای کاری مرکز عملیات مالی مجوزی صادر نشده است.";
+        }
+    }
+
+    private void Demand(string permission) => AccessControlContext.Demand(permission);
 
     private TabItem CreateTab(string title, UIElement content, string key)
     {
@@ -184,6 +223,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
     private void OpenTransactionForm(FinancialTransactionDirection direction)
     {
+        Demand(direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
         _spaces.SelectedIndex = 1;
         if (_transactionTabs is not null)
             _transactionTabs.SelectedItem = direction == FinancialTransactionDirection.Payment ? _paymentTab : _receiptTab;
@@ -191,6 +231,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
     private void OpenAllocationWorkspace()
     {
+        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageAllocations) && !_session.HasPermission(CompanyPermission.ViewAllocations))
+            throw new UnauthorizedAccessException("دسترسی به مدیریت تخصیص‌ها فعال نیست.");
         if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
             return;
         if (tab.Content is not AllocationManagementPage)
