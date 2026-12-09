@@ -62,7 +62,7 @@ public sealed class FinancialSchemaTests
             invoice.InternalBalanceRial = 400;
             await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync(
-                """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" = 6;""");
+                """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" IN (6, 7);""");
             db.ChangeTracker.Clear();
             await MoadianDatabase.InitializeAsync(db);
 
