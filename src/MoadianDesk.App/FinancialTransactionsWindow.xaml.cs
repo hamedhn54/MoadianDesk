@@ -85,10 +85,14 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         if (_suppressPersonFilter || _peopleView is null)
             return;
-        if (PersonCombo.SelectedItem is PersonChoice selected && string.Equals(PersonCombo.Text, selected.DisplayName, StringComparison.CurrentCulture))
-            return;
-        PersonCombo.SelectedValue = null;
         var search = PersonCombo.Text?.Trim() ?? string.Empty;
+        if (PersonCombo.SelectedItem is PersonChoice selected && !string.Equals(search, selected.DisplayName, StringComparison.CurrentCulture))
+        {
+            _suppressPersonFilter = true;
+            PersonCombo.SelectedIndex = -1;
+            PersonCombo.Text = search;
+            _suppressPersonFilter = false;
+        }
         _peopleView.Filter = item => item is PersonChoice person &&
             (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
         _peopleView.Refresh();
