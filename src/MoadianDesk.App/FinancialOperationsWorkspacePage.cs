@@ -378,6 +378,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
         async Task LoadRows()
         {
+            if (_session is not null && !_session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                return;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             IQueryable<FinancialTransaction> query = db.FinancialTransactions.AsNoTracking().Include(x => x.Person);
@@ -427,6 +429,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         apply.Click += async (_, _) => await LoadRows();
         root.Loaded += async (_, _) =>
         {
+            if (_session is not null && !_session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                return;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var people = await db.Persons.AsNoTracking().OrderBy(x => x.DisplayName)
