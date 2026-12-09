@@ -53,6 +53,10 @@ public static class AccessControlContext
             case CheckInstrument:
                 session.Demand(CompanyPermission.ManageChecks);
                 break;
+            case FinancialTransactionEvent transactionEvent when transactionEvent.EventType == FinancialEventType.Created:
+                if (!session.HasPermission(CompanyPermission.CreatePayment) && !session.HasPermission(CompanyPermission.CreateReceipt))
+                    throw new UnauthorizedAccessException("مجوز ثبت عملیات مالی به کاربر داده نشده است.");
+                break;
             case FinancialTransactionEvent transactionEvent:
                 session.Demand(transactionEvent.EventType switch
                 {
