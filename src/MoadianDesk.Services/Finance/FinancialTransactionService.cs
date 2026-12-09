@@ -42,6 +42,7 @@ public sealed record UpdateCheckInput(
 public sealed class FinancialTransactionService(MoadianDbContext db)
 {
     private readonly MoadianDbContext _db = db;
+    private const string VoidedTransactionNotePrefix = "ابطال عملیات مالی";
 
 
     public async Task<CheckInstrument> CreateCheckAsync(Guid personId, FinancialTransactionDirection direction,
@@ -56,6 +57,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         if (!await _db.Persons.AnyAsync(x => x.Id == personId, cancellationToken))
             throw new InvalidOperationException("شخص انتخاب‌شده پیدا نشد.");
+        var normalizedCheckNumber = NormalizeCheckNumber(checkNumber);
+        var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+            .Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+        if (existingNumbers.Any(x => NormalizeCheckNumber(x) == normalizedCheckNumber))
+            throw new InvalidOperationException("این شماره چک قبلاً در دفتر چک‌ها ثبت شده است.");
         var check = new CheckInstrument {
             PersonId = personId,
             Direction = direction == FinancialTransactionDirection.Receipt ? CheckDirection.Received : CheckDirection.Issued,
@@ -88,6 +94,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("فقط چک ثبت‌شده و هنوز وصول‌نشده قابل ویرایش است؛ چک‌های وصول‌شده یا دارای سابقه چرخه باید از مسیر اصلاحات حسابرسی بررسی شوند.");
         if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
             throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+        var normalizedCheckNumber = NormalizeCheckNumber(input.CheckNumber);
+        var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+            .Where(x => x.Id != checkId).Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+        if (existingNumbers.Any(x => NormalizeCheckNumber(x) == normalizedCheckNumber))
+            throw new InvalidOperationException("این شماره چک قبلاً در دفتر چک‌ها ثبت شده است.");
 
         var old = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}، صیادی: {check.SayadIdentifier}، بانک: {check.BankName}، شعبه: {check.BranchName}، صاحب حساب: {check.AccountHolder}";
         check.PersonId = input.PersonId;
@@ -231,13 +242,17 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
             ?? throw new InvalidOperationException("عملیات مالی موردنظر پیدا نشد.");
 
+        if (await IsVoidedTransactionAsync(transaction.Id, cancellationToken))
+            throw new InvalidOperationException("عملیات ابطال‌شده قابل ویرایش نیست؛ سابقه آن فقط برای مشاهده نگهداری می‌شود.");
         if (transaction.Method == FinancialTransactionMethod.Check ||
             await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == transaction.Id, cancellationToken))
             throw new InvalidOperationException("اطلاعات عملیات مرتبط با چک باید از بخش مدیریت چرخه چک اصلاح شود.");
 
-        var activeAllocated = transaction.Allocations.Sum(x => x.AmountRial);
+        var activeAllocated = transaction.Allocations
+            .Where(x => !x.IsFinanciallyReversed && x.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(x => x.AmountRial);
         if (input.AmountRial < activeAllocated)
-            throw new InvalidOperationException("مبلغ جدید نمی‌تواند از مجموع تخصیص‌های فعلی کمتر باشد.");
+            throw new InvalidOperationException("مبلغ جدید نمی‌تواند از مجموع تخصیص‌های فعال فعلی کمتر باشد.");
 
         if (transaction.Allocations.Count > 0 &&
             (transaction.PersonId != input.PersonId || transaction.Direction != input.Direction))
@@ -270,6 +285,54 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await tx.CommitAsync(cancellationToken);
         return transaction;
     }
+
+    public async Task DeleteAsync(Guid financialTransactionId, string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var transaction = await _db.FinancialTransactions
+            .Include(x => x.Allocations).ThenInclude(x => x.Invoice)
+            .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
+            ?? throw new InvalidOperationException("عملیات مالی موردنظر پیدا نشد.");
+
+        if (transaction.Method == FinancialTransactionMethod.Check ||
+            await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == transaction.Id, cancellationToken))
+            throw new InvalidOperationException("عملیات مرتبط با چک از این مسیر قابل حذف نیست؛ چرخه چک را از بخش مدیریت چک پیگیری کنید.");
+        if (await IsVoidedTransactionAsync(transaction.Id, cancellationToken))
+            throw new InvalidOperationException("این عملیات قبلاً باطل شده است.");
+
+        foreach (var allocation in transaction.Allocations.Where(x => !x.IsFinanciallyReversed))
+        {
+            if (allocation.SystemStatus == AllocationSystemStatus.Confirmed)
+                allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+            allocation.IsFinanciallyReversed = true;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+            {
+                FinancialTransactionId = transaction.Id,
+                EventType = FinancialEventType.AllocationReversed,
+                AmountRial = allocation.AmountRial,
+                EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
+                Notes = $"برگشت تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} به علت ابطال عملیات مالی؛ وضعیت سامانه‌ای: {allocation.SystemStatus}"
+            });
+        }
+
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransactionId = transaction.Id,
+            EventType = FinancialEventType.Reversed,
+            AmountRial = transaction.AmountRial,
+            EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
+            Notes = $"{VoidedTransactionNotePrefix} | علت: {Clean(reason) ?? "درخواست کاربر"} | رکورد و تاریخچه برای حسابرسی حفظ شد."
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+    }
+
+    private Task<bool> IsVoidedTransactionAsync(Guid transactionId, CancellationToken cancellationToken) =>
+        _db.FinancialTransactionEvents.AsNoTracking().AnyAsync(x =>
+            x.FinancialTransactionId == transactionId && x.EventType == FinancialEventType.Reversed &&
+            x.Notes != null && x.Notes.StartsWith(VoidedTransactionNotePrefix), cancellationToken);
 
     private static string? Clean(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
 
@@ -418,6 +481,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
             ?? throw new InvalidOperationException("عملیات مالی انتخاب‌شده پیدا نشد.");
 
+        if (await IsVoidedTransactionAsync(transaction.Id, cancellationToken))
+            throw new InvalidOperationException("برای عملیات ابطال‌شده امکان ثبت تخصیص جدید وجود ندارد.");
+
         if (transaction.Method == FinancialTransactionMethod.Check)
         {
             var cleared = await _db.CheckInstruments.AnyAsync(x =>
@@ -429,7 +495,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             (x.Status == CheckStatus.Bounced || x.Status == CheckStatus.Cancelled), cancellationToken);
         if (reversedCheck) throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تخصیص نیست.");
 
-        var alreadyAllocated = transaction.Allocations.Where(x => !x.IsFinanciallyReversed).Sum(x => x.AmountRial);
+        var alreadyAllocated = transaction.Allocations
+            .Where(x => !x.IsFinanciallyReversed && x.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(x => x.AmountRial);
         var requestedTotal = requestedAllocations.Sum(x => x.AmountRial);
         if (requestedTotal > transaction.AmountRial - alreadyAllocated)
             throw new InvalidOperationException("مجموع تخصیص جدید از مبلغ تخصیص‌نیافته عملیات بیشتر است.");
@@ -511,6 +579,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         if (allocation.IsFinanciallyReversed)
             throw new InvalidOperationException("تخصیص معکوس‌شده قابل ویرایش نیست؛ سابقه آن فقط برای مشاهده نگهداری می‌شود.");
+        if (await IsVoidedTransactionAsync(allocation.FinancialTransactionId, cancellationToken))
+            throw new InvalidOperationException("عملیات ابطال‌شده قابل تغییر تخصیص نیست.");
         if (input.AmountRial == allocation.AmountRial)
             throw new InvalidOperationException("مبلغ جدید با مبلغ فعلی تفاوتی ندارد.");
         if (allocation.FinancialTransaction.Method == FinancialTransactionMethod.Check &&
@@ -520,9 +590,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         var otherAllocated = await _db.PaymentAllocations
             .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
-                x.Id != allocation.Id && !x.IsFinanciallyReversed)
+                x.Id != allocation.Id && !x.IsFinanciallyReversed &&
+                x.SystemStatus != AllocationSystemStatus.Rejected)
             .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
-        if (input.AmountRial > allocation.FinancialTransaction.AmountRial - otherAllocated)
+        if (allocation.SystemStatus != AllocationSystemStatus.Rejected &&
+            input.AmountRial > allocation.FinancialTransaction.AmountRial - otherAllocated)
             throw new InvalidOperationException("مبلغ تخصیص از مبلغ تخصیص‌نیافته عملیات بیشتر می‌شود.");
 
         var delta = input.AmountRial - allocation.AmountRial;
@@ -591,8 +663,21 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         if (allocation.SystemStatus == newStatus)
             throw new InvalidOperationException("تخصیص از قبل در همین وضعیت قرار دارد.");
+        if (await IsVoidedTransactionAsync(allocation.FinancialTransactionId, cancellationToken))
+            throw new InvalidOperationException("وضعیت تخصیص عملیات ابطال‌شده قابل تغییر نیست.");
 
         var oldStatus = allocation.SystemStatus;
+        if (!allocation.IsFinanciallyReversed && newStatus != AllocationSystemStatus.Rejected)
+        {
+            var otherReserved = await _db.PaymentAllocations
+                .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                    x.Id != allocation.Id && !x.IsFinanciallyReversed &&
+                    x.SystemStatus != AllocationSystemStatus.Rejected)
+                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+            if (allocation.AmountRial > allocation.FinancialTransaction.AmountRial - otherReserved)
+                throw new InvalidOperationException("با توجه به تخصیص‌های فعال دیگر، ظرفیت آزاد عملیات برای فعال‌کردن این تخصیص کافی نیست.");
+        }
+
         if (!allocation.IsFinanciallyReversed)
         {
             if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
@@ -758,4 +843,16 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await dbTransaction.CommitAsync(cancellationToken);
         return transaction;
     }
+    private static string NormalizeCheckNumber(string value)
+    {
+        var normalized = value.Trim().ToUpperInvariant();
+        return normalized
+            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3")
+            .Replace("۴", "4").Replace("۵", "5").Replace("۶", "6").Replace("۷", "7")
+            .Replace("۸", "8").Replace("۹", "9")
+            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3")
+            .Replace("٤", "4").Replace("٥", "5").Replace("٦", "6").Replace("٧", "7")
+            .Replace("٨", "8").Replace("٩", "9");
+    }
+
 }

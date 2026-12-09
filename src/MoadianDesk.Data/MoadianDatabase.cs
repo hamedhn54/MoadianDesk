@@ -355,6 +355,85 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 7)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    DROP TRIGGER IF EXISTS "TR_PaymentAllocations_Validate";
+                    CREATE TRIGGER "TR_PaymentAllocations_Validate"
+                    BEFORE INSERT ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                              AND i."IsEligibleForDefinitiveBalance" = 1 AND i."IsRejected" = 0
+                              AND i."IsVoided" = 0 AND i."IsAwaitingResponse" = 0
+                        ) THEN RAISE(ABORT, 'Allocation party, direction, or invoice status mismatch') END;
+
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"
+                                        AND "SystemStatus" <> 3 AND "IsFinanciallyReversed" = 0), 0)
+                            + CASE WHEN NEW."SystemStatus" <> 3 AND NEW."IsFinanciallyReversed" = 0
+                                   THEN NEW."AmountRial" ELSE 0 END
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+
+                        SELECT CASE WHEN NEW."SystemStatus" = 1 AND NEW."IsFinanciallyReversed" = 0 AND
+                            NEW."AmountRial" > (
+                                (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId") -
+                                COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                          WHERE "InvoiceId" = NEW."InvoiceId" AND "SystemStatus" = 1
+                                            AND "IsFinanciallyReversed" = 0), 0)
+                            )
+                        THEN RAISE(ABORT, 'Allocation exceeds remaining invoice balance') END;
+                    END;
+
+                    DROP TRIGGER IF EXISTS "TR_PaymentAllocations_ValidateUpdate";
+                    CREATE TRIGGER "TR_PaymentAllocations_ValidateUpdate"
+                    BEFORE UPDATE ON "PaymentAllocations"
+                    BEGIN
+                        SELECT CASE WHEN NOT EXISTS (
+                            SELECT 1 FROM "FinancialTransactions" t JOIN "Invoices" i ON i."Id" = NEW."InvoiceId"
+                            WHERE t."Id" = NEW."FinancialTransactionId" AND t."PersonId" = i."PersonId"
+                              AND ((t."Direction" = 1 AND i."Direction" = 1) OR (t."Direction" = 2 AND i."Direction" = 2))
+                        ) THEN RAISE(ABORT, 'Allocation party or direction mismatch') END;
+
+                        SELECT CASE WHEN (
+                            COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                      WHERE "FinancialTransactionId" = NEW."FinancialTransactionId"
+                                        AND "Id" <> NEW."Id" AND "SystemStatus" <> 3
+                                        AND "IsFinanciallyReversed" = 0), 0)
+                            + CASE WHEN NEW."SystemStatus" <> 3 AND NEW."IsFinanciallyReversed" = 0
+                                   THEN NEW."AmountRial" ELSE 0 END
+                        ) > (SELECT "AmountRial" FROM "FinancialTransactions" WHERE "Id" = NEW."FinancialTransactionId")
+                        THEN RAISE(ABORT, 'Allocation exceeds transaction amount') END;
+
+                        SELECT CASE WHEN NEW."SystemStatus" = 1 AND NEW."IsFinanciallyReversed" = 0 AND
+                            NEW."AmountRial" > (
+                                (SELECT "InternalBalanceRial" FROM "Invoices" WHERE "Id" = NEW."InvoiceId") -
+                                COALESCE((SELECT SUM("AmountRial") FROM "PaymentAllocations"
+                                          WHERE "InvoiceId" = NEW."InvoiceId" AND "Id" <> NEW."Id"
+                                            AND "SystemStatus" = 1 AND "IsFinanciallyReversed" = 0), 0)
+                            )
+                        THEN RAISE(ABORT, 'Allocation exceeds remaining invoice balance') END;
+                    END;
+
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (7, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 
     private static async Task ReverseLegacyBouncedCheckAllocationsAsync(

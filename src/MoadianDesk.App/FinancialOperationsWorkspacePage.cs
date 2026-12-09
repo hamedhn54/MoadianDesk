@@ -18,6 +18,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private readonly TextBlock _pendingMetric = new();
     private readonly TextBlock _checksMetric = new();
     private readonly DataGrid _recentGrid = new();
+    private TabControl? _transactionTabs;
+    private TabItem? _paymentTab;
+    private TabItem? _receiptTab;
     private bool _loaded;
 
     public FinancialOperationsWorkspacePage()
@@ -65,9 +68,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Background = Brushes.Transparent;
         _spaces.SelectionChanged += (_, _) => UpdateWorkspaceStatus();
         _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
-        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildPlaceholder("دریافت و پرداخت", "ثبت عملیات دریافت و پرداخت در یک فرم مرحله‌ای انجام می‌شود. انتخاب شخص از فهرست اشخاص موجود، تعیین مبلغ و تاریخ، انتخاب روش و ورود جزئیات اختصاصی همان روش در همین فضا قرار می‌گیرد.", "در بسته دوم، فرم مرحله‌ای و ثبت عملیات به این بخش متصل می‌شود."), "transactions"));
+        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildTransactionsWorkspace(), "transactions"));
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
-        _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildPlaceholder("پیگیری و سوابق", "جست‌وجوی یکپارچه عملیات و تخصیص‌ها، فیلتر سال مالی و وضعیت، مشاهده ارتباط عملیات با صورتحساب‌ها و دسترسی به تاریخچه رویدادهای مالی.", "در بسته چهارم، فهرست‌های پیگیری و تاریخچه قابل جست‌وجو در این بخش پیاده‌سازی می‌شوند."), "tracking"));
+        _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
@@ -109,7 +112,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         var attention = Card();
         var attentionPanel = new StackPanel();
         attentionPanel.Children.Add(SectionTitle("اقدام‌های موردنیاز"));
-        attentionPanel.Children.Add(ActionRow("بررسی تخصیص‌های در انتظار واکنش", "مشاهده وضعیت تخصیص‌ها و پاسخ‌های ثبت‌نشده", 1));
+        attentionPanel.Children.Add(ActionRow("بررسی تخصیص‌های در انتظار واکنش", "مشاهده وضعیت تخصیص‌ها و پاسخ‌های ثبت‌نشده", 2));
         attentionPanel.Children.Add(Separator());
         attentionPanel.Children.Add(ActionRow("پیگیری چک‌های نزدیک سررسید", "کنترل چک‌های معوق و سررسیدشونده", 4));
         attentionPanel.Children.Add(Separator());
@@ -121,9 +124,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         quick.Margin = new Thickness(12, 0, 0, 0);
         var quickPanel = new StackPanel();
         quickPanel.Children.Add(SectionTitle("دسترسی سریع"));
-        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فضای دریافت و پرداخت", 1));
-        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فضای دریافت و پرداخت", 1));
-        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2));
+        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فرم دریافت از مشتریان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Receipt)));
+        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فرم پرداخت به تأمین‌کنندگان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Payment)));
+        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2, () => OpenAllocationWorkspace()));
         quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
         quick.Child = quickPanel;
         Grid.SetColumn(quick, 1);
@@ -155,6 +158,44 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         panel.Children.Add(recentCard);
         scroll.Content = panel;
         return scroll;
+    }
+
+    private UIElement BuildTransactionsWorkspace()
+    {
+        var tabs = new TabControl
+        {
+            Margin = new Thickness(0, 4, 0, 0),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent
+        };
+        var payment = new FinancialTransactionsWindow(FinancialTransactionDirection.Payment);
+        var receipt = new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt);
+        payment.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+        receipt.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+        payment.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+        receipt.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+        _paymentTab = new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment };
+        _receiptTab = new TabItem { Header = "دریافت از مشتریان", Content = receipt };
+        tabs.Items.Add(_paymentTab);
+        tabs.Items.Add(_receiptTab);
+        _transactionTabs = tabs;
+        return tabs;
+    }
+
+    private void OpenTransactionForm(FinancialTransactionDirection direction)
+    {
+        _spaces.SelectedIndex = 1;
+        if (_transactionTabs is not null)
+            _transactionTabs.SelectedItem = direction == FinancialTransactionDirection.Payment ? _paymentTab : _receiptTab;
+    }
+
+    private void OpenAllocationWorkspace()
+    {
+        if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
+            return;
+        if (tab.Content is not AllocationManagementPage)
+            tab.Content = new AllocationManagementPage();
+        _spaces.SelectedItem = tab;
     }
 
     private UIElement BuildPlaceholder(string title, string description, string nextStep)
@@ -210,11 +251,15 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Grid.SetColumn(arrow, 1);
         grid.Children.Add(arrow);
         button.Content = grid;
-        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        button.Click += (_, _) =>
+        {
+            if (targetTab == 2) OpenAllocationWorkspace();
+            else _spaces.SelectedIndex = targetTab;
+        };
         return button;
     }
 
-    private UIElement QuickAction(string title, string subtitle, int targetTab)
+    private UIElement QuickAction(string title, string subtitle, int targetTab, Action? action = null)
     {
         var button = new Button { Background = Brush("#F7F9FC"), BorderBrush = Brush("#E6EBF2"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
         button.Content = new StackPanel
@@ -225,8 +270,125 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 new TextBlock { Text = subtitle, FontSize = 9, Foreground = Brush("#8491A2"), Margin = new Thickness(0, 3, 0, 0) }
             }
         };
-        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        button.Click += (_, _) =>
+        {
+            if (action is not null) action();
+            else _spaces.SelectedIndex = targetTab;
+        };
         return button;
+    }
+
+    private UIElement BuildGlobalHistory()
+    {
+        var root = new Grid { Margin = new Thickness(4, 8, 4, 8) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), VerticalAlignment = VerticalAlignment.Center };
+        ComboBox direction = FilterCombo("همه دریافت و پرداخت");
+        ((ComboBoxItem)direction.Items[0]).Tag = "All";
+        direction.Items.Add(new ComboBoxItem { Content = "فقط پرداخت", Tag = "Payment" });
+        direction.Items.Add(new ComboBoxItem { Content = "فقط دریافت", Tag = "Receipt" });
+        ComboBox method = FilterCombo("همه روش‌ها");
+        ((ComboBoxItem)method.Items[0]).Tag = "All";
+        method.Items.Add(new ComboBoxItem { Content = "حواله / انتقال بانکی", Tag = "BankTransfer" });
+        method.Items.Add(new ComboBoxItem { Content = "تهاتر", Tag = "Setoff" });
+        method.Items.Add(new ComboBoxItem { Content = "چک", Tag = "Check" });
+        method.Items.Add(new ComboBoxItem { Content = "اعتبار اسنادی", Tag = "LetterOfCredit" });
+        ComboBox person = new() { MinWidth = 145, Height = 34, Margin = new Thickness(4), Padding = new Thickness(6) };
+        var fromDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "از تاریخ شمسی" };
+        var toDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "تا تاریخ شمسی" };
+        var apply = new Button { Content = "اعمال فیلتر", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(4), Background = Brush("#17243A"), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        filters.Children.Add(direction); filters.Children.Add(method); filters.Children.Add(person);
+        filters.Children.Add(fromDate); filters.Children.Add(toDate); filters.Children.Add(apply);
+        Grid.SetRow(filters, 0); root.Children.Add(filters);
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            FlowDirection = FlowDirection.RightToLeft, RowHeight = 32, FontSize = 11,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        grid.Columns.Add(TextColumn("تاریخ", "Date", 105));
+        grid.Columns.Add(TextColumn("نوع", "Direction", 75));
+        grid.Columns.Add(TextColumn("شخص", "Person", 190));
+        grid.Columns.Add(TextColumn("روش", "Method", 125));
+        grid.Columns.Add(TextColumn("مبلغ (ریال)", "Amount", 145));
+        grid.Columns.Add(TextColumn("تخصیص‌یافته (ریال)", "Allocated", 150));
+        grid.Columns.Add(TextColumn("وضعیت", "Status", 95));
+        Grid.SetRow(grid, 1); root.Children.Add(grid);
+
+        async Task LoadRows()
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var all = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
+            var voidedIds = (await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
+            var checkStatuses = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.FinancialTransactionId.HasValue)
+                .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.Status })
+                .ToDictionaryAsync(c => c.TransactionId, c => c.Status);
+            var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            var personId = person.SelectedValue is Guid id && id != Guid.Empty ? id : (Guid?)null;
+            DateOnly? from = TryParseHistoryDate(fromDate.Text, out var fromValue) ? fromValue : null;
+            DateOnly? to = TryParseHistoryDate(toDate.Text, out var toValue) ? toValue : null;
+            var rows = all.Where(x =>
+                    (directionTag == "All" || (directionTag == "Payment" && x.Direction == FinancialTransactionDirection.Payment) ||
+                     (directionTag == "Receipt" && x.Direction == FinancialTransactionDirection.Receipt)) &&
+                    (methodTag == "All" || x.Method.ToString() == methodTag) &&
+                    (!personId.HasValue || x.PersonId == personId.Value) &&
+                    (!from.HasValue || x.TransactionDate >= from.Value) &&
+                    (!to.HasValue || x.TransactionDate <= to.Value))
+                .OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+                .Select(x => new { Date = FormatDate(x.TransactionDate),
+                    Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    Person = x.Person.DisplayName, Method = MethodLabel(x.Method), Amount = FormatRial(x.AmountRial),
+                    Allocated = FormatRial(x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)),
+                    Status = voidedIds.Contains(x.Id) ? "باطل‌شده" :
+                        checkStatuses.TryGetValue(x.Id, out var checkStatus) ? checkStatus switch
+                        {
+                            CheckStatus.Pending => "در انتظار سررسید",
+                            CheckStatus.Cleared => "وصول‌شده",
+                            CheckStatus.Bounced => "برگشتی",
+                            CheckStatus.Cancelled => "باطل‌شده",
+                            _ => "ثبت‌شده"
+                        } : "ثبت‌شده" }).ToList();
+            grid.ItemsSource = rows;
+        }
+
+        direction.SelectedIndex = 0; method.SelectedIndex = 0; person.SelectedIndex = 0;
+        apply.Click += async (_, _) => await LoadRows();
+        root.Loaded += async (_, _) =>
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var people = await db.Persons.AsNoTracking().OrderBy(x => x.DisplayName)
+                .Select(x => new { x.Id, x.DisplayName }).ToListAsync();
+            person.ItemsSource = new[] { new { Id = Guid.Empty, DisplayName = "همه اشخاص" } }.Concat(people).ToList();
+            person.DisplayMemberPath = "DisplayName"; person.SelectedValuePath = "Id"; person.SelectedIndex = 0;
+            await LoadRows();
+        };
+        return root;
+    }
+
+    private static ComboBox FilterCombo(string first)
+    {
+        var combo = new ComboBox { MinWidth = 145, Height = 34, Margin = new Thickness(4), Padding = new Thickness(6) };
+        combo.Items.Add(new ComboBoxItem { Content = first, Tag = "All" });
+        combo.SelectedIndex = 0;
+        return combo;
+    }
+
+    private static bool TryParseHistoryDate(string? value, out DateOnly date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var normalized = value.Trim().Replace("۰","0").Replace("۱","1").Replace("۲","2").Replace("۳","3")
+            .Replace("۴","4").Replace("۵","5").Replace("۶","6").Replace("۷","7").Replace("۸","8").Replace("۹","9");
+        var parts = normalized.Split('/', '-', '.');
+        if (parts.Length != 3 || !int.TryParse(parts[0], out var y) || !int.TryParse(parts[1], out var m) || !int.TryParse(parts[2], out var d)) return false;
+        try { date = DateOnly.FromDateTime(new PersianCalendar().ToDateTime(y, m, d, 0, 0, 0, 0)); return true; }
+        catch (ArgumentOutOfRangeException) { return false; }
     }
 
     private async Task LoadDashboardAsync()
@@ -240,7 +402,10 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Include(x => x.Allocations)
                 .Where(x => !db.CheckInstruments.Any(c =>
                     c.FinancialTransactionId == x.Id &&
-                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)))
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)) &&
+                    !db.FinancialTransactionEvents.Any(e => e.FinancialTransactionId == x.Id &&
+                        e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                        e.Notes.StartsWith("ابطال عملیات مالی")))
                 .ToListAsync();
 
             var freeAmounts = transactions.ToDictionary(x => x.Id, x =>
@@ -278,9 +443,17 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private void UpdateWorkspaceStatus()
     {
         if (_spaces.SelectedItem is not TabItem tab) return;
-        _status.Text = tab.Tag?.ToString() == "overview"
-            ? "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند."
-            : $"فضای کاری «{tab.Header}» · زیرساخت ناوبری آماده است و قابلیت‌های تخصصی آن در بسته مربوط پیاده‌سازی می‌شود.";
+        if (tab.Tag?.ToString() == "allocations" && tab.Content is not AllocationManagementPage)
+            tab.Content = new AllocationManagementPage();
+        _status.Text = tab.Tag?.ToString() switch
+        {
+            "overview" => "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند.",
+            "transactions" => "ثبت دریافت و پرداخت · عملیات عادی و اطلاعات چک در فرم‌های مستقل ثبت می‌شوند.",
+            "allocations" => "مدیریت تخصیص · تخصیص‌ها، وضعیت واکنش و اثر آن‌ها بر مانده صورتحساب‌ها.",
+            "tracking" => "پیگیری و سوابق · فهرست جامع عملیات دریافت و پرداخت با فیلترهای کاربردی.",
+            "checks" => "مدیریت چک‌ها · نمای چرخه عمر چک‌ها در بسته توسعه مربوط تکمیل می‌شود.",
+            _ => $"فضای کاری «{tab.Header}»"
+        };
         if (tab.Tag?.ToString() == "overview" && _loaded)
             _ = LoadDashboardAsync();
     }

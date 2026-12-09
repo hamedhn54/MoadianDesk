@@ -108,6 +108,10 @@ public partial class AllocationManagementPage : WorkspacePage
                 .ToListAsync();
             // SQLite cannot translate DateTimeOffset ordering; sort after materializing.
             allocations = allocations.OrderByDescending(a => a.CreatedAtUtc).ToList();
+            var voidedTransactionIds = (await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
 
             _allRows.Clear();
             foreach (var a in allocations)
@@ -129,8 +133,8 @@ public partial class AllocationManagementPage : WorkspacePage
                     Status = status,
                     StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
-                    CanChangeStatus = true,
-                    CanEdit = !a.IsFinanciallyReversed,
+                    CanChangeStatus = !voidedTransactionIds.Contains(a.FinancialTransactionId),
+                    CanEdit = !a.IsFinanciallyReversed && !voidedTransactionIds.Contains(a.FinancialTransactionId),
                     IsFinanciallyReversed = a.IsFinanciallyReversed,
                     StatusOptions = StatusChoices.All
                 });
