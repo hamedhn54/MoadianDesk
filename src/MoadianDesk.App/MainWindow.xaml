@@ -52,7 +52,7 @@
             <Border Grid.Column="0" Background="{StaticResource Brush.Navy}" BorderBrush="#263957" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <StackPanel Margin="20,20,16,16">
+                    <StackPanel x:Name="DashboardSidebar" Margin="20,20,16,16">
                         <TextBlock Text="فضای کاری" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,14" />
                         <Border Background="#263957" CornerRadius="10" Padding="13,12">
                             <Grid>
