@@ -86,6 +86,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             CheckActionsPanel.Visibility = Visibility.Collapsed;
             if (ChecksGrid.Columns.Count > 5) ChecksGrid.Columns[5].Visibility = Visibility.Collapsed;
         }
+        if (!canViewOperations && canManageChecks) HistoryTabs.SelectedItem = ChecksTab;
+        else if (!canViewOperations) HistoryTabs.SelectedIndex = -1;
         if (!canEdit && !canVoid && RecentTransactionsGrid.Columns.Count > 5)
             RecentTransactionsGrid.Columns[5].Visibility = Visibility.Collapsed;
     }
@@ -274,8 +276,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void GoAllocations_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageAllocations) && !_session.HasPermission(CompanyPermission.ViewAllocations))
-            throw new UnauthorizedAccessException("دسترسی به مدیریت تخصیص‌ها فعال نیست.");
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
         AllocationRequested?.Invoke(this, EventArgs.Empty);
     }
     private void BackToOverview_Click(object sender, RoutedEventArgs e) => OverviewRequested?.Invoke(this, EventArgs.Empty);
@@ -677,7 +678,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             else
             {
                 await service.CreateUnallocatedAsync(input);
-                ShowPostSaveChoices(true, "عملیات با موفقیت ثبت شد. می‌توانید به مدیریت تخصیص بروید، عملیات دیگری ثبت کنید یا به نمای کلی بازگردید.");
+                ShowPostSaveChoices(_session is null || _session.HasPermission(CompanyPermission.ManageAllocations), "عملیات با موفقیت ثبت شد. می‌توانید به مدیریت تخصیص بروید، عملیات دیگری ثبت کنید یا به نمای کلی بازگردید.");
             }
             await LoadRecentTransactionsAsync();
         }
