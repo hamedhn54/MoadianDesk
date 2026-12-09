@@ -82,3 +82,26 @@ public sealed class FinancialTransactionEvent
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>Calculates transaction capacity using the allocation reservation rules.</summary>
+public readonly record struct AllocationCapacityEntry(
+    long AmountRial,
+    AllocationSystemStatus SystemStatus,
+    bool IsFinanciallyReversed);
+
+public static class FinancialAllocationCapacity
+{
+    public static long CalculateFreeAmount(long transactionAmountRial, IEnumerable<AllocationCapacityEntry> allocations)
+    {
+        ArgumentNullException.ThrowIfNull(allocations);
+        if (transactionAmountRial <= 0) return 0;
+
+        var reservedAmount = allocations
+            .Where(x => x.AmountRial > 0 && !x.IsFinanciallyReversed &&
+                x.SystemStatus is AllocationSystemStatus.Confirmed or
+                    AllocationSystemStatus.Pending or AllocationSystemStatus.NoResponse)
+            .Sum(x => (decimal)x.AmountRial);
+
+        return (long)Math.Max(0m, transactionAmountRial - reservedAmount);
+    }
+}
