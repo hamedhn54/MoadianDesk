@@ -467,6 +467,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         SaveButton.Content = "ثبت نهایی";
         CancelEditButton.Visibility = Visibility.Collapsed;
         StatusText.Text = "عملیات مالی جدید را وارد کنید.";
+        UpdateWizardStep(1);
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
