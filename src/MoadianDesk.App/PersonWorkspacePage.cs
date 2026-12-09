@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
@@ -496,7 +497,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private sealed record AllocationRow(string Date, string TaxNumber, string InvoiceDirection, string Amount, string Status, string Created, string Notes)
     {
         public AllocationRow(PaymentAllocation x) : this(PersianDateFormatter.Format(x.FinancialTransaction.TransactionDate),
-            x.Invoice.TaxInvoiceNumber, x.Invoice.Direction == InvoiceDirection.Sales ? "فروش" : "خرید",
+            x.Invoice.TaxInvoiceNumber, x.Invoice.Direction == MoadianDesk.Core.Entities.InvoiceDirection.Sales ? "فروش" : "خرید",
             x.AmountRial.ToString("N0"), x.IsFinanciallyReversed ? "برگشت‌خورده" : x.SystemStatus switch { AllocationSystemStatus.Confirmed => "تأییدشده", AllocationSystemStatus.Pending => "در انتظار واکنش", AllocationSystemStatus.Rejected => "ردشده", _ => "بدون پاسخ" },
             PersianDateFormatter.Format(x.CreatedAtUtc), "—") { }
     }
