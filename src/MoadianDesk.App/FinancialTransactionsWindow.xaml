@@ -14,7 +14,7 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,18">
             <TextBlock x:Name="PageHeading" Text="ثبت عملیات مالی" FontSize="23" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
-            <TextBlock x:Name="PageSubtitle" Text="ثبت عملیات واقعی؛ تخصیص به صورتحساب در بخش مستقل انجام می‌شود." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
+            <TextBlock x:Name="PageSubtitle" Text="ثبت عملیات؛ تخصیص به صورتحساب در بخش مستقل انجام می‌شود." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">

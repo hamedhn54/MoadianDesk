@@ -102,7 +102,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedInvoiceDirection == InvoiceDirection.Sales
                     ? "صورتحساب‌های فروش | MoadianDesk"
                     : "فهرست صورتحساب‌ها | MoadianDesk";
-            PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت واقعی ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
+            PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             if (!FixedInvoiceDirection.HasValue)
                 AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);

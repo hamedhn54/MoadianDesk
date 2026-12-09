@@ -12,11 +12,24 @@ namespace MoadianDesk.App;
 
 public partial class MainWindow : Window
 {
+    private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+
     public MainWindow()
     {
         InitializeComponent();
         WorkspaceTabs.SelectedIndex = 0;
+        UpdateCurrentDate();
+        _dateTimer.Tick += (_, _) => UpdateCurrentDate();
+        _dateTimer.Start();
+        Closed += (_, _) => _dateTimer.Stop();
         Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private void UpdateCurrentDate()
+    {
+        var calendar = new PersianCalendar();
+        var now = DateTime.Now;
+        CurrentDateText.Text = $"امروز: {calendar.GetYear(now):0000}/{calendar.GetMonth(now):00}/{calendar.GetDayOfMonth(now):00}";
     }
 
     private async void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -186,6 +199,9 @@ public partial class MainWindow : Window
         page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
     }
+    private void FinancialOperations_Click(object sender, RoutedEventArgs e) =>
+        OpenTab("مرکز عملیات مالی", "financial-operations", new FinancialOperationsWorkspacePage());
+
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());

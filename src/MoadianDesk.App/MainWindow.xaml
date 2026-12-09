@@ -37,6 +37,9 @@
                         <TextBlock Text="م" Foreground="{StaticResource Brush.Navy}" FontWeight="SemiBold" FontSize="15"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
+                    <Border Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="11,7" Margin="12,0,0,0">
+                        <TextBlock x:Name="CurrentDateText" Text="در حال دریافت تاریخ..." Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center" />
+                    </Border>
                 </StackPanel>
             </Grid>
         </Border>
@@ -69,10 +72,7 @@
                         <Button Content="♙   مشتریان" Click="Customers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,8" />
                         <TextBlock Text="مرکز عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
-                        <Button Content="↗   پرداخت‌ها" Click="Payments_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="↙   دریافت‌ها" Click="Receipts_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="☷   تخصیص‌ها" Click="Allocations_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="✓   مدیریت تخصیص‌ها" Click="AllocationManagement_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="◈   مرکز یکپارچه عملیات مالی" Click="FinancialOperations_Click" Margin="4,2" Padding="10,9" HorizontalContentAlignment="Left" Background="#263957" BorderThickness="0" Foreground="White" FontSize="13" FontWeight="SemiBold" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,8" />
                         <TextBlock Text="گزارش‌ها و تنظیمات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
                         <Button Content="▥   گزارش‌های مالی" Click="FinancialReports_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
@@ -216,9 +216,9 @@
                                 <TextBlock Text="آمادگی محیط برنامه" Style="{StaticResource MutedText}" Margin="0,6,0,17" />
                                 <Grid Margin="0,0,0,13"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="کل اشخاص ثبت‌شده" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" /><TextBlock x:Name="PersonsCountText" Grid.Column="1" Text="—" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" /></Grid>
                                 <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,0,0,13" />
-                                <Grid Margin="0,0,0,13"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="پرداخت‌های واقعی ثبت‌شده" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" /><TextBlock x:Name="PaymentsSummaryText" Grid.Column="1" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="11" VerticalAlignment="Center" /></Grid>
+                                <Grid Margin="0,0,0,13"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="پرداخت‌های ثبت‌شده" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" /><TextBlock x:Name="PaymentsSummaryText" Grid.Column="1" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="11" VerticalAlignment="Center" /></Grid>
                                 <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,0,0,13" />
-                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="دریافت‌های واقعی ثبت‌شده" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" /><TextBlock x:Name="ReceiptsSummaryText" Grid.Column="1" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="11" VerticalAlignment="Center" /></Grid>
+                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="دریافت‌های ثبت‌شده" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" /><TextBlock x:Name="ReceiptsSummaryText" Grid.Column="1" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="11" VerticalAlignment="Center" /></Grid>
                             </StackPanel>
                         </Border>
                     </Grid>
