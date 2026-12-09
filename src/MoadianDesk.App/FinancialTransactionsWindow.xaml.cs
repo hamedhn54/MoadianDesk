@@ -17,7 +17,6 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     private readonly FinancialTransactionDirection _fixedDirection;
     private Guid? _editingTransactionId;
     private Guid? _editingCheckId;
-    private List<PersonChoice> _allPeople = [];
     private ICollectionView? _peopleView;
     private int _wizardStep = 1;
     private bool _suppressPersonFilter;
@@ -237,8 +236,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .OrderBy(person => person.DisplayName)
             .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
             .ToListAsync();
-        _allPeople = people;
-        _peopleView = CollectionViewSource.GetDefaultView(_allPeople);
+        _peopleView = CollectionViewSource.GetDefaultView(people);
         PersonCombo.ItemsSource = _peopleView;
         PersonCombo.SelectedIndex = -1;
         PersonCombo.Text = string.Empty;
