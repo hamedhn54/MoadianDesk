@@ -89,7 +89,47 @@
                 </Grid>
             </Border>
             <TabControl x:Name="WorkspaceTabs" Grid.Column="1" Background="{StaticResource Brush.Canvas}" BorderThickness="0" SelectionChanged="WorkspaceTabs_SelectionChanged" SizeChanged="WorkspaceTabs_SizeChanged">
-                <TabControl.ItemsPanel>
+                <TabControl.Resources>
+                <Style TargetType="{x:Type TabItem}">
+                    <Setter Property="Background" Value="#E9EEF4" />
+                    <Setter Property="Foreground" Value="#425466" />
+                    <Setter Property="BorderBrush" Value="#D5DEE8" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="Padding" Value="7,6" />
+                    <Setter Property="Margin" Value="3,4,3,4" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type TabItem}">
+                                <Border x:Name="TabBorder" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter ContentSource="Header"
+                                                      HorizontalAlignment="Stretch"
+                                                      VerticalAlignment="Center"
+                                                      RecognizesAccessKey="True" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="TabBorder" Property="Background" Value="#DCEFEB" />
+                                        <Setter TargetName="TabBorder" Property="BorderBrush" Value="#4C8D83" />
+                                        <Setter Property="Foreground" Value="#174C48" />
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="TabBorder" Property="Background" Value="#DDE7EE" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.55" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
+            <TabControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" />
                     </ItemsPanelTemplate>
