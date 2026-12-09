@@ -1,14 +1,25 @@
 using System.Windows;
+using System.Threading;
 using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
 
 public partial class App : Application
 {
+    private Mutex? _instanceMutex;
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        _instanceMutex = new Mutex(initiallyOwned: true, name: "Local\\MoadianDesk.SingleInstance", createdNew: out var createdNew);
+        if (!createdNew)
+        {
+            MessageBox.Show("یک نمونه از MoadianDesk در حال اجراست. برای جلوگیری از تداخل پایگاه داده‌ها، همان پنجره را ادامه دهید.",
+                "MoadianDesk در حال اجراست", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
 
         try
         {
@@ -69,5 +80,12 @@ public partial class App : Application
         {
             Shutdown();
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try { _instanceMutex?.ReleaseMutex(); } catch (ApplicationException) { }
+        _instanceMutex?.Dispose();
+        base.OnExit(e);
     }
 }
