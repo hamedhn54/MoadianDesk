@@ -715,6 +715,29 @@ public sealed class CentralDatabase
         }
     }
 
+    public async Task<IReadOnlyList<SecurityAuditEventSummary>> GetSecurityAuditEventsAsync(
+        LocalUserSession actor, int take = 200, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        take = Math.Clamp(take, 1, 1000);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT e.CreatedAtUtc, u.Username, e.EventType, e.Details
+            FROM SecurityAuditEvents e
+            LEFT JOIN LocalUsers u ON u.Id = e.ActorUserId
+            ORDER BY e.CreatedAtUtc DESC LIMIT $take;
+            """;
+        command.Parameters.AddWithValue("$take", take);
+        var events = new List<SecurityAuditEventSummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            events.Add(new SecurityAuditEventSummary(DateTime.Parse(reader.GetString(0)).ToLocalTime(),
+                reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3)));
+        return events;
+    }
+
     public async Task<(int Users, int Companies)> GetCentralCountsAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
