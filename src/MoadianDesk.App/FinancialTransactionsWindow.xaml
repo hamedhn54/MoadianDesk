@@ -12,12 +12,12 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,18">
+        <StackPanel Margin="0,0,0,8">
             <TextBlock x:Name="PageHeading" Text="ثبت عملیات مالی" FontSize="23" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
             <TextBlock x:Name="PageSubtitle" Text="ثبت عملیات؛ تخصیص به صورتحساب در بخش مستقل انجام می‌شود." Foreground="{StaticResource Brush.Muted}" Margin="0,6,0,0"/>
         </StackPanel>
 
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
             <StackPanel>
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -128,7 +128,7 @@
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="2" Margin="0,0,0,14">
+        <Grid Grid.Row="2" Margin="0,0,0,8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusText" Text="مرحله اول: شخص، مبلغ و تاریخ را وارد کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
             <Button x:Name="StepBackButton" Grid.Column="1" Content="مرحله قبل" Click="StepBack_Click" Visibility="Collapsed" Padding="16,10" Margin="8,0" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
@@ -137,14 +137,15 @@
             <Button x:Name="CancelEditButton" Grid.Column="4" Content="لغو ویرایش" Click="CancelEdit_Click" Visibility="Collapsed" Padding="16,10" Margin="4,0" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
 
-        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12" MinHeight="220">
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="8" MinHeight="280">
             <TabControl>
-                <TabItem Header="سوابق پرداخت و دریافت">
+                <TabItem Header="سوابق عملیات">
                     <DockPanel Margin="4">
-                        <TextBlock DockPanel.Dock="Top" Text="سوابق عملیات ثبت‌شده" Style="{StaticResource SectionTitle}" Margin="4,2,4,10"/>
+                        <TextBlock x:Name="RecentHistoryTitle" DockPanel.Dock="Top" Text="سوابق پرداخت" Style="{StaticResource SectionTitle}" Margin="4,2,4,6"/>
+                        <TextBlock x:Name="RecentHistoryEmptyText" DockPanel.Dock="Top" Text="برای مشاهده سوابق، ابتدا شخص یا شرکت را انتخاب کنید." Foreground="{StaticResource Brush.Muted}" Margin="4,2,4,6" TextWrapping="Wrap"/>
                         <DataGrid HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecentTransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                   CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                  FlowDirection="RightToLeft" RowHeight="38" FontSize="12">
+                                  FlowDirection="RightToLeft" RowHeight="29" FontSize="11" MinHeight="210" Visibility="Collapsed">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="تاریخ شمسی" Binding="{Binding DateLabel}" Width="120"/>
                                 <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
@@ -173,7 +174,7 @@
                         </StackPanel>
                         <DataGrid HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                   CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                  FlowDirection="RightToLeft" RowHeight="36" FontSize="12">
+                                  FlowDirection="RightToLeft" RowHeight="30" FontSize="11">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="شماره چک" Binding="{Binding CheckNumber}" Width="120"/>
                                 <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
