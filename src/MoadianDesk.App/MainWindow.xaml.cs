@@ -154,7 +154,7 @@ public partial class MainWindow : Window
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
         var tab = new TabItem { Tag = key, Content = page, MinWidth = 64 };
-        var header = new Grid { Width = 150 };
+        var header = new Grid { Width = 150, MinWidth = 48 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titleText = new TextBlock
@@ -166,8 +166,26 @@ public partial class MainWindow : Window
             FontSize = 11,
             Margin = new Thickness(2, 0, 3, 0)
         };
+        Grid.SetColumn(titleText, 0);
         header.Children.Add(titleText);
-        var close = new Button { Content = "×", Tag = tab, Padding = new Thickness(3,0,3,1), FontSize = 12, MinWidth = 18, Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = System.Windows.Media.Brushes.Gray, Cursor = Cursors.Hand, ToolTip = "بستن تب" };
+        var close = new Button
+        {
+            Content = "×",
+            Tag = tab,
+            Width = 18,
+            Height = 18,
+            Padding = new Thickness(0),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(82, 101, 121)),
+            Cursor = Cursors.Hand,
+            ToolTip = "بستن تب",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         Grid.SetColumn(close, 1);
         close.Click += (_, _) => CloseTab(tab);
         header.Children.Add(close);
