@@ -26,7 +26,13 @@
                         <TextBlock Text="Hamed.HN" Foreground="#D8C39B" FontSize="9" FontWeight="SemiBold" Margin="0,2,0,0" />
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                    <Border Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="13,8" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="امروز" Foreground="#AAB8CF" FontSize="10" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="TodayDateText" Text="----/--/--" Foreground="White" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
                     <Border Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="13,8" Margin="0,0,14,0">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="7" Height="7" Fill="{StaticResource Brush.Green}" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -58,6 +64,7 @@
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" Margin="0,2,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
                         <StackPanel Margin="18,0,14,14">
+                        <Button Content="▦   تقویم" Click="Calendar_Click" Margin="4,2,4,10" Padding="10,9" HorizontalContentAlignment="Left" Background="#263957" BorderThickness="0" Foreground="White" FontSize="13" Cursor="Hand"/>
                         <TextBlock Text="مرکز صورتحساب‌ها" Foreground="#AAB8CF" FontSize="10" FontWeight="Bold" Margin="8,0,0,7" />
                         <Button Content="▤   صورتحساب‌های خرید" Click="PurchaseInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button Content="▤   صورتحساب‌های فروش" Click="SalesInvoices_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
@@ -69,10 +76,7 @@
                         <Button Content="♙   مشتریان" Click="Customers_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,8" />
                         <TextBlock Text="مرکز عملیات مالی" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
-                        <Button Content="↗   پرداخت‌ها" Click="Payments_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="↙   دریافت‌ها" Click="Receipts_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="☷   تخصیص‌ها" Click="Allocations_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
-                        <Button Content="✓   مدیریت تخصیص‌ها" Click="AllocationManagement_Click" Margin="4,2" Padding="10,8" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
+                        <Button Content="◈   مرکز یکپارچه عملیات مالی" Click="FinancialOperations_Click" Margin="4,2" Padding="10,9" HorizontalContentAlignment="Left" Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" Foreground="White" FontSize="13" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,8" />
                         <TextBlock Text="گزارش‌ها و تنظیمات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
                         <Button Content="▥   گزارش‌های مالی" Click="FinancialReports_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
