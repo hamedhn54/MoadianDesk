@@ -61,7 +61,7 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         var allocationInvoiceIds = changedAllocations.Select(x => x.Entity.InvoiceId).ToHashSet();
 
         var voidTransactionIds = ChangeTracker.Entries<FinancialTransactionEvent>()
-            .Where(x => x.State is EntityState.Added or EntityState.Modified &&
+            .Where(x => (x.State is EntityState.Added or EntityState.Modified) &&
                         x.Entity.EventType == FinancialEventType.Reversed &&
                         x.Entity.Notes != null && x.Entity.Notes.StartsWith("ابطال عملیات مالی") &&
                         x.Entity.FinancialTransactionId.HasValue)
