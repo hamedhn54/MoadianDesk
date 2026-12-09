@@ -50,6 +50,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         string? sayadIdentifier = null, string? bankName = null, string? branchName = null,
         string? accountHolder = null, string? notes = null, CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+
         if (!Enum.IsDefined(direction)) throw new InvalidOperationException("جهت چک معتبر نیست.");
         if (string.IsNullOrWhiteSpace(checkNumber)) throw new InvalidOperationException("شماره چک الزامی است.");
         if (amountRial <= 0) throw new InvalidOperationException("مبلغ چک باید بیشتر از صفر باشد.");
@@ -81,6 +83,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
     public async Task<CheckInstrument> UpdateCheckAsync(
         Guid checkId, UpdateCheckInput input, CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
+
         if (input.AmountRial <= 0) throw new InvalidOperationException("مبلغ چک باید بیشتر از صفر باشد.");
         if (string.IsNullOrWhiteSpace(input.CheckNumber)) throw new InvalidOperationException("شماره چک الزامی است.");
         if (input.DueDate < input.IssueDate) throw new InvalidOperationException("تاریخ سررسید نمی‌تواند قبل از تاریخ صدور باشد.");
@@ -130,6 +134,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
     public async Task<CheckInstrument> ChangeCheckStatusAsync(Guid checkId, CheckStatus newStatus,
         DateOnly effectiveDate, string? notes = null, CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageChecks);
+
         if (!Enum.IsDefined(newStatus)) throw new InvalidOperationException("وضعیت چک معتبر نیست.");
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
@@ -152,7 +158,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 TransactionDate = effectiveDate, Description = $"وصول چک شماره {check.CheckNumber}"
             };
             _db.FinancialTransactions.Add(financial);
-            await _db.SaveChangesAsync(cancellationToken);
+            using (AccessControlContext.Suspend())
+                await _db.SaveChangesAsync(cancellationToken);
             check.FinancialTransactionId = financial.Id;
             check.ClearedDate = effectiveDate;
             check.Status = CheckStatus.Cleared;
@@ -225,6 +232,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         UpdateFinancialTransactionInput input,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.EditFinancialOperations);
+
         if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
             throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
         if (input.AmountRial <= 0)
@@ -289,6 +298,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
     public async Task DeleteAsync(Guid financialTransactionId, string? reason = null,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.VoidFinancialOperations);
+
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         var transaction = await _db.FinancialTransactions
@@ -339,6 +350,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
     public async Task<FinancialTransaction> CreateUnallocatedAsync(
         CreateFinancialTransactionInput input, CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(input.Direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+
         if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
             throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
         if (input.AmountRial <= 0)
@@ -376,6 +389,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         CreateFinancialTransactionInput input, Guid invoiceId, long allocationAmountRial,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(input.Direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
         if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
             throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
         if (input.AmountRial <= 0 || allocationAmountRial <= 0)
@@ -467,6 +483,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         IReadOnlyCollection<FinancialAllocationInput> requestedAllocations,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
         if (requestedAllocations.Count == 0)
             throw new InvalidOperationException("حداقل یک صورتحساب و مبلغ تخصیص را وارد کنید.");
         if (requestedAllocations.Any(x => x.AmountRial <= 0))
@@ -566,6 +584,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
     public async Task UpdateAllocationAsync(
         Guid allocationId, UpdateAllocationInput input, CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
         if (input.AmountRial <= 0)
             throw new InvalidOperationException("مبلغ تخصیص باید بیشتر از صفر باشد.");
 
@@ -650,6 +670,8 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         string? notes = null,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
         if (!Enum.IsDefined(newStatus))
             throw new InvalidOperationException("وضعیت واکنش سامانه معتبر نیست.");
 
@@ -737,6 +759,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         CreateFinancialTransactionInput input,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(input.Direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        if (input.Allocations.Any(x => x.AmountRial > 0)) AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
         if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
             throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
         if (input.AmountRial <= 0)
