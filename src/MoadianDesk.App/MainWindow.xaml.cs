@@ -154,8 +154,9 @@ public partial class MainWindow : Window
     {
         var page = new PersonWorkspacePage(personId, role);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
-        var title = role == PersonRoleType.Customer ? "پرونده مشتری" : "پرونده تأمین‌کننده";
-        OpenTab(title, $"person-{personId:N}-{role}", page);
+        var key = $"person-{personId:N}-{role}";
+        page.PersonNameLoaded += name => UpdateWorkspaceTabTitle(key, name);
+        OpenTab("در حال بارگذاری پرونده...", key, page);
     }
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
@@ -184,6 +185,15 @@ public partial class MainWindow : Window
     private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow());
     private void FinancialReports_Click(object sender, RoutedEventArgs e) => OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage());
+
+    private void UpdateWorkspaceTabTitle(string key, string title)
+    {
+        var tab = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(item => Equals(item.Tag, key));
+        if (tab?.Header is not Grid header) return;
+        var titleText = header.Children.OfType<TextBlock>().FirstOrDefault();
+        if (titleText is not null) titleText.Text = title;
+        UpdateWorkspaceTabWidths();
+    }
 
     private void OpenTab(string title, string key, WorkspacePage page)
     {
