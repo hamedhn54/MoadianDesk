@@ -49,7 +49,6 @@ public partial class App : Application
 
                 var main = new MainWindow(activeSession);
                 MainWindow = main;
-                ShutdownMode = ShutdownMode.OnMainWindowClose;
                 main.ShowDialog();
 
                 if (!main.RequestCompanySwitch)
