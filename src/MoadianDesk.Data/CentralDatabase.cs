@@ -8,7 +8,7 @@ namespace MoadianDesk.Data;
 
 public sealed class CentralDatabase
 {
-    private sealed record CentralBackupManifest(int FormatVersion, DateTime CreatedAtUtc);
+    private sealed record CentralBackupManifest(int FormatVersion, int SchemaVersion, DateTime CreatedAtUtc);
     private const int PasswordIterations = 600_000;
     private const int MaximumFailedLogins = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -618,7 +618,7 @@ public sealed class CentralDatabase
             CopySqliteDatabase(CentralDatabasePath, snapshot);
             ValidateCentralDatabase(snapshot, validateCompanyFiles: true);
             File.WriteAllText(Path.Combine(tempRoot, "manifest.json"),
-                JsonSerializer.Serialize(new CentralBackupManifest(1, DateTime.UtcNow)));
+                JsonSerializer.Serialize(new CentralBackupManifest(1, 1, DateTime.UtcNow)));
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath))!);
             if (File.Exists(destinationPath)) File.Delete(destinationPath);
             ZipFile.CreateFromDirectory(tempRoot, destinationPath, CompressionLevel.Optimal, includeBaseDirectory: false);
@@ -653,7 +653,7 @@ public sealed class CentralDatabase
 
             var manifest = JsonSerializer.Deserialize<CentralBackupManifest>(File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))
                 ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی قابل خواندن نیست.");
-            if (manifest.FormatVersion != 1) throw new InvalidDataException("نسخه بسته پشتیبان مرکزی پشتیبانی نمی‌شود.");
+            if (manifest.FormatVersion != 1 || manifest.SchemaVersion != 1) throw new InvalidDataException("نسخه بسته یا ساختار پشتیبان مرکزی پشتیبانی نمی‌شود.");
             var restoredPath = Path.Combine(tempRoot, "central.db");
             ValidateCentralDatabase(restoredPath, validateCompanyFiles: true);
 
