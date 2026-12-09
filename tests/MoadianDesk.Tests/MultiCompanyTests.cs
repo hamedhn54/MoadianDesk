@@ -146,6 +146,38 @@ public sealed class MultiCompanyTests
     }
 
     [Fact]
+    public async Task Companies_and_users_can_be_blocked_and_reactivated_without_deleting_data()
+    {
+        var root = NewRoot();
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت اولیه");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var company = Assert.Single(await central.GetCompaniesAsync(admin));
+            var originalPath = company.DatabasePath;
+
+            await central.RenameCompanyAsync(admin, company.Id, "نام جدید شرکت");
+            await central.SetCompanyActiveAsync(admin, company.Id, false);
+            Assert.Empty(await central.GetCompaniesAsync(admin));
+            await central.SetCompanyActiveAsync(admin, company.Id, true);
+            var renamed = Assert.Single(await central.GetCompaniesAsync(admin));
+            Assert.Equal("نام جدید شرکت", renamed.Name);
+            Assert.Equal(originalPath, renamed.DatabasePath);
+
+            await central.CreateUserAsync(admin, "blocked-user", "کاربر", "Blocked-Pass-123!",
+                operational: true, [company.Id], []);
+            var user = Assert.Single((await central.GetUsersAsync(admin)).Where(x => x.Username == "blocked-user"));
+            await central.SetUserActiveAsync(admin, user.Id, false);
+            Assert.Null(await central.AuthenticateAsync("blocked-user", "Blocked-Pass-123!"));
+            await central.SetUserActiveAsync(admin, user.Id, true);
+            Assert.NotNull(await central.AuthenticateAsync("blocked-user", "Blocked-Pass-123!"));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task Limited_user_cannot_write_invoice_or_person_data_without_import_permission()
     {
         var path = NewDatabasePath();
