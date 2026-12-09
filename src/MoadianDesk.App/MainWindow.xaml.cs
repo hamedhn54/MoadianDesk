@@ -287,7 +287,11 @@ public partial class MainWindow : Window
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
     private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationManagementPage());
-    private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
+    private void OperationalReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not { IsSuperAdmin: true }) throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند اطلاعات عملیاتی را بازنشانی کند.");
+        OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
+    }
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow(_session));
     private void FinancialReports_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ViewReports); OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage()); }
 
