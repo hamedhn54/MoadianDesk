@@ -250,11 +250,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Grid.SetColumn(arrow, 1);
         grid.Children.Add(arrow);
         button.Content = grid;
-        button.Click += (_, _) =>
-        {
-            if (action is not null) action();
-            else _spaces.SelectedIndex = targetTab;
-        };
+        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
         return button;
     }
 
@@ -269,8 +265,107 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 new TextBlock { Text = subtitle, FontSize = 9, Foreground = Brush("#8491A2"), Margin = new Thickness(0, 3, 0, 0) }
             }
         };
-        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        button.Click += (_, _) =>
+        {
+            if (action is not null) action();
+            else _spaces.SelectedIndex = targetTab;
+        };
         return button;
+    }
+
+    private UIElement BuildGlobalHistory()
+    {
+        var root = new Grid { Margin = new Thickness(4, 8, 4, 8) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), VerticalAlignment = VerticalAlignment.Center };
+        ComboBox direction = FilterCombo("همه دریافت و پرداخت");
+        ((ComboBoxItem)direction.Items[0]).Tag = "All";
+        direction.Items.Add(new ComboBoxItem { Content = "فقط پرداخت", Tag = "Payment" });
+        direction.Items.Add(new ComboBoxItem { Content = "فقط دریافت", Tag = "Receipt" });
+        ComboBox method = FilterCombo("همه روش‌ها");
+        ((ComboBoxItem)method.Items[0]).Tag = "All";
+        method.Items.Add(new ComboBoxItem { Content = "حواله / انتقال بانکی", Tag = "BankTransfer" });
+        method.Items.Add(new ComboBoxItem { Content = "تهاتر", Tag = "Setoff" });
+        method.Items.Add(new ComboBoxItem { Content = "چک", Tag = "Check" });
+        method.Items.Add(new ComboBoxItem { Content = "اعتبار اسنادی", Tag = "LetterOfCredit" });
+        ComboBox person = FilterCombo("همه اشخاص");
+        var fromDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "از تاریخ شمسی" };
+        var toDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "تا تاریخ شمسی" };
+        var apply = new Button { Content = "اعمال فیلتر", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(4), Background = Brush("#17243A"), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        filters.Children.Add(direction); filters.Children.Add(method); filters.Children.Add(person);
+        filters.Children.Add(fromDate); filters.Children.Add(toDate); filters.Children.Add(apply);
+        Grid.SetRow(filters, 0); root.Children.Add(filters);
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            FlowDirection = FlowDirection.RightToLeft, RowHeight = 32, FontSize = 11,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        grid.Columns.Add(TextColumn("تاریخ", "Date", 105));
+        grid.Columns.Add(TextColumn("نوع", "Direction", 75));
+        grid.Columns.Add(TextColumn("شخص", "Person", 190));
+        grid.Columns.Add(TextColumn("روش", "Method", 125));
+        grid.Columns.Add(TextColumn("مبلغ (ریال)", "Amount", 145));
+        grid.Columns.Add(TextColumn("تخصیص‌یافته (ریال)", "Allocated", 150));
+        Grid.SetRow(grid, 1); root.Children.Add(grid);
+
+        async Task LoadRows()
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var all = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
+            var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            var personId = person.SelectedValue is Guid id ? id : (Guid?)null;
+            DateOnly? from = TryParseHistoryDate(fromDate.Text, out var fromValue) ? fromValue : null;
+            DateOnly? to = TryParseHistoryDate(toDate.Text, out var toValue) ? toValue : null;
+            var rows = all.Where(x =>
+                    (directionTag == "All" || (directionTag == "Payment" && x.Direction == FinancialTransactionDirection.Payment) ||
+                     (directionTag == "Receipt" && x.Direction == FinancialTransactionDirection.Receipt)) &&
+                    (methodTag == "All" || x.Method.ToString() == methodTag) &&
+                    (!personId.HasValue || x.PersonId == personId.Value) &&
+                    (!from.HasValue || x.TransactionDate >= from.Value) &&
+                    (!to.HasValue || x.TransactionDate <= to.Value))
+                .OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+                .Select(x => new { Date = FormatDate(x.TransactionDate),
+                    Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    Person = x.Person.DisplayName, Method = MethodLabel(x.Method), Amount = FormatRial(x.AmountRial),
+                    Allocated = FormatRial(x.Allocations.Sum(a => a.AmountRial)) }).ToList();
+            grid.ItemsSource = rows;
+        }
+
+        direction.SelectedIndex = 0; method.SelectedIndex = 0; person.SelectedIndex = 0;
+        apply.Click += async (_, _) => await LoadRows();
+        root.Loaded += async (_, _) =>
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var people = await db.Persons.AsNoTracking().OrderBy(x => x.DisplayName)
+                .Select(x => new { x.Id, x.DisplayName }).ToListAsync();
+            person.ItemsSource = new[] { new { Id = Guid.Empty, DisplayName = "همه اشخاص" } }.Concat(people).ToList();
+            person.DisplayMemberPath = "DisplayName"; person.SelectedValuePath = "Id"; person.SelectedIndex = 0;
+            await LoadRows();
+        };
+        return root;
+    }
+
+    private static ComboBox FilterCombo(string first)
+    {
+        var combo = new ComboBox { MinWidth = 145, Height = 34, Margin = new Thickness(4), Padding = new Thickness(6) };
+        combo.Items.Add(new ComboBoxItem { Content = first, Tag = "All" });
+        combo.SelectedIndex = 0;
+        return combo;
+    }
+
+    private static bool TryParseHistoryDate(string? value, out DateOnly date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var normalized = value.Trim().Replace("۰","0").Replace("۱","1").Replace("۲","2").Replace("۳","3")
+            .Replace("۴","4").Replace("۵","5").Replace("۶","6").Replace("۷","7").Replace("۸","8").Replace("۹","9");
+        var parts = normalized.Split('/', '-', '.');
+        if (parts.Length != 3 || !int.TryParse(parts[0], out var y) || !int.TryParse(parts[1], out var m) || !int.TryParse(parts[2], out var d)) return false;
+        try { date = DateOnly.FromDateTime(new PersianCalendar().ToDateTime(y, m, d, 0, 0, 0, 0)); return true; }
+        catch (ArgumentOutOfRangeException) { return false; }
     }
 
     private async Task LoadDashboardAsync()
