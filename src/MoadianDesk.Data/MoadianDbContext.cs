@@ -48,7 +48,7 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
         foreach (var entry in ChangeTracker.Entries()
                      .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
-            AccessControlContext.DemandForEntity(entry.Entity);
+            AccessControlContext.DemandForEntity(entry.Entity, entry.State);
         }
     }
 
