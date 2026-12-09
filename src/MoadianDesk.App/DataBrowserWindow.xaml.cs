@@ -92,7 +92,7 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
             AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 175);
             AddTextColumn("مانده سامانه (ریال)", "SystemBalanceLabel", 175);
-            AddTextColumn("آخرین فعالیت", "UpdatedAt", 135);
+            AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
         else
         {
@@ -178,8 +178,12 @@ public partial class DataBrowserWindow : WorkspacePage
                         IsCustomer = person.Roles.Any(role => role.Role == PersonRoleType.Customer),
                         IsSupplier = person.Roles.Any(role => role.Role == PersonRoleType.Supplier),
                         PrimaryIdentifier = SelectPrimaryIdentifier(person.Identifiers),
-                        InvoiceCount = person.Invoices.Count,
-                        Invoices = person.Invoices.ToList(),
+                        InvoiceCount = person.Invoices.Count(invoice =>
+                            FixedPersonRole is null || invoice.Direction ==
+                                (FixedPersonRole == PersonRoleType.Customer ? InvoiceDirection.Sales : InvoiceDirection.Purchase)),
+                        Invoices = person.Invoices.Where(invoice =>
+                            FixedPersonRole is null || invoice.Direction ==
+                                (FixedPersonRole == PersonRoleType.Customer ? InvoiceDirection.Sales : InvoiceDirection.Purchase)).ToList(),
                         UpdatedAt = PersianDateFormatter.Format(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             SelectPrimaryIdentifier(person.Identifiers))
