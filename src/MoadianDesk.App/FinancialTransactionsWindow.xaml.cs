@@ -96,7 +96,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         try
         {
-            if (_session is null || _session.HasPermission(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt) || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+            if (_session is null || _session.HasPermission(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt) || _session.HasPermission(CompanyPermission.ViewFinancialOperations) || _session.HasPermission(CompanyPermission.ManageChecks))
                 await LoadPeopleAsync();
             if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
                 await LoadRecentTransactionsAsync();
@@ -354,6 +354,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
             _editingCheckId = check.Id;
             _editingTransactionId = null;
+            OperationFormCard.Visibility = Visibility.Visible;
             PersonCombo.SelectedValue = check.PersonId;
             foreach (var item in MethodCombo.Items.OfType<ComboBoxItem>())
             {
@@ -434,7 +435,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             var service = new FinancialTransactionService(db);
             await service.ChangeCheckStatusAsync(selected.Id, status, actionDate);
             await LoadChecksAsync();
-            await LoadRecentTransactionsAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadRecentTransactionsAsync();
             MessageBox.Show(Window.GetWindow(this), "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
                 "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -658,7 +660,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                         BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
                     ShowPostSaveChoices(false, "اطلاعات چک ثبت شد. تا زمان وصول، اثری بر مانده صورتحساب ندارد.");
                 }
-                await LoadChecksAsync();
+                if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+                    await LoadChecksAsync();
                 return;
             }
 
@@ -680,7 +683,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 await service.CreateUnallocatedAsync(input);
                 ShowPostSaveChoices(_session is null || _session.HasPermission(CompanyPermission.ManageAllocations), "عملیات با موفقیت ثبت شد. می‌توانید به مدیریت تخصیص بروید، عملیات دیگری ثبت کنید یا به نمای کلی بازگردید.");
             }
-            await LoadRecentTransactionsAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadRecentTransactionsAsync();
         }
         catch (Exception exception)
         {
