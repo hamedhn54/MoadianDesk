@@ -215,9 +215,8 @@ public partial class BackupRestoreWindow : WorkspacePage
             CopyDatabase(backupPath, temporaryPath);
             _ = ValidateBackup(temporaryPath);
 
+            NormalizeSnapshot(databasePath);
             SqliteConnection.ClearAllPools();
-            TryDelete(databasePath + "-wal");
-            TryDelete(databasePath + "-shm");
             ReplaceDatabaseFile(temporaryPath, databasePath);
 
             try
@@ -228,9 +227,8 @@ public partial class BackupRestoreWindow : WorkspacePage
             {
                 var rollbackPath = temporaryPath + ".rollback";
                 CopyDatabase(safetyBackup, rollbackPath);
+                try { NormalizeSnapshot(databasePath); } catch { }
                 SqliteConnection.ClearAllPools();
-                TryDelete(databasePath + "-wal");
-                TryDelete(databasePath + "-shm");
                 ReplaceDatabaseFile(rollbackPath, databasePath);
                 TryDelete(rollbackPath);
                 throw new InvalidDataException(
