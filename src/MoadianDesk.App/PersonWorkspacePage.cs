@@ -27,7 +27,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private readonly TextBlock _identity = new();
     private readonly TextBlock _roleBadge = new();
     private readonly TextBlock _status = new();
-    private readonly Border _identityDetails = new();
+    private Border _identityDetails = new();
     private readonly Border _internalDetails = new();
     private readonly Border _systemDetails = new();
     private readonly TextBlock _internalAmount = new();
