@@ -281,7 +281,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         if (input.AmountRial <= 0)
             throw new InvalidOperationException("مبلغ پرداخت یا دریافت باید بیشتر از صفر باشد.");
         if (input.Method == FinancialTransactionMethod.Check)
-            throw new InvalidOperationException("چک تا زمان وصول، پرداخت یا دریافت واقعی محسوب نمی‌شود.");
+            throw new InvalidOperationException("چک تا زمان وصول، پرداخت یا دریافت محسوب نمی‌شود.");
         if (input.Direction == FinancialTransactionDirection.Receipt &&
             input.Method == FinancialTransactionMethod.LetterOfCredit)
             throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
@@ -657,7 +657,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         if (input.AmountRial <= 0)
             throw new InvalidOperationException("مبلغ پرداخت یا دریافت باید بیشتر از صفر باشد.");
         if (input.Method == FinancialTransactionMethod.Check)
-            throw new InvalidOperationException("چک تا زمان نقدشدن، پرداخت یا دریافت واقعی محسوب نمی‌شود؛ ابتدا باید در دفتر چک ثبت و نقدشدن آن تأیید شود.");
+            throw new InvalidOperationException("چک تا زمان نقدشدن، پرداخت یا دریافت محسوب نمی‌شود؛ ابتدا باید در دفتر چک ثبت و نقدشدن آن تأیید شود.");
         if (input.Direction == FinancialTransactionDirection.Receipt &&
             input.Method == FinancialTransactionMethod.LetterOfCredit)
             throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است و در دریافت قابل انتخاب نیست.");
