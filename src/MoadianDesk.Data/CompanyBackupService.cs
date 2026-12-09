@@ -140,17 +140,42 @@ public sealed class CompanyBackupService
     private static void CopyDatabase(string sourcePath, string destinationPath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
-        }.ToString());
-        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        }.ToString()))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false
-        }.ToString());
-        source.Open();
-        destination.Open();
-        source.BackupDatabase(destination);
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
+        }
+        NormalizeSnapshot(destinationPath);
+    }
+
+    private static void NormalizeSnapshot(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;";
+            command.ExecuteNonQuery();
+        }
+        TryDelete(path + "-wal");
+        TryDelete(path + "-shm");
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     private static void TryDeleteDirectory(string path)
