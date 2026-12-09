@@ -97,6 +97,27 @@ public partial class MainWindow : Window
     private static string FormatRial(long amount) =>
         $"{amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
 
+    private void WorkspaceTabs_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateWorkspaceTabWidths();
+
+    private void UpdateWorkspaceTabWidths()
+    {
+        if (WorkspaceTabs.ActualWidth <= 0 || WorkspaceTabs.Items.Count == 0)
+            return;
+
+        var tabWidth = Math.Max(64, (WorkspaceTabs.ActualWidth - 12) / WorkspaceTabs.Items.Count);
+        foreach (var tab in WorkspaceTabs.Items.OfType<TabItem>())
+        {
+            tab.Width = tabWidth;
+            if (tab.Header is Grid header)
+            {
+                header.Width = Math.Max(48, tabWidth - 8);
+                if (header.Children.OfType<TextBlock>().FirstOrDefault() is { } title)
+                    title.Width = Math.Max(24, tabWidth - 34);
+            }
+        }
+    }
+
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
     private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
@@ -132,21 +153,35 @@ public partial class MainWindow : Window
     {
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
-        var tab = new TabItem { Tag = key, Content = page };
-        var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0) });
-        var close = new Button { Content = "×", Tag = tab, Padding = new Thickness(5,0,5,1), FontSize = 14, Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = System.Windows.Media.Brushes.Gray, Cursor = Cursors.Hand, ToolTip = "بستن تب" };
+        var tab = new TabItem { Tag = key, Content = page, MinWidth = 64 };
+        var header = new Grid { Width = 150 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleText = new TextBlock
+        {
+            Text = title,
+            Width = 116,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = 11,
+            Margin = new Thickness(2, 0, 3, 0)
+        };
+        header.Children.Add(titleText);
+        var close = new Button { Content = "×", Tag = tab, Padding = new Thickness(3,0,3,1), FontSize = 12, MinWidth = 18, Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = System.Windows.Media.Brushes.Gray, Cursor = Cursors.Hand, ToolTip = "بستن تب" };
+        Grid.SetColumn(close, 1);
         close.Click += (_, _) => CloseTab(tab);
         header.Children.Add(close);
         tab.Header = header;
         page.CloseRequested += (_, _) => CloseTab(tab);
         WorkspaceTabs.Items.Add(tab);
+        UpdateWorkspaceTabWidths();
         WorkspaceTabs.SelectedItem = tab;
     }
 
     private void CloseTab(TabItem tab)
     {
         if (WorkspaceTabs.Items.Contains(tab)) WorkspaceTabs.Items.Remove(tab);
+        UpdateWorkspaceTabWidths();
         if (WorkspaceTabs.Items.Count > 0 && WorkspaceTabs.SelectedIndex < 0) WorkspaceTabs.SelectedIndex = 0;
     }
 
