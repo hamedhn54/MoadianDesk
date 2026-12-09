@@ -19,6 +19,39 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
     public DbSet<CheckInstrument> CheckInstruments => Set<CheckInstrument>();
     public DbSet<FinancialTransactionEvent> FinancialTransactionEvents => Set<FinancialTransactionEvent>();
 
+    public override int SaveChanges()
+    {
+        EnforceWritePermissions();
+        return base.SaveChanges();
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceWritePermissions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        EnforceWritePermissions();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceWritePermissions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnforceWritePermissions()
+    {
+        foreach (var entry in ChangeTracker.Entries()
+                     .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            AccessControlContext.DemandForEntity(entry.Entity);
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
