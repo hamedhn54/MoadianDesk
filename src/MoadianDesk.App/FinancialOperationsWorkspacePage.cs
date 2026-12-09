@@ -126,7 +126,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         quickPanel.Children.Add(SectionTitle("دسترسی سریع"));
         quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فرم دریافت از مشتریان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Receipt)));
         quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فرم پرداخت به تأمین‌کنندگان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Payment)));
-        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2));
+        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2, () => OpenAllocationWorkspace()));
         quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
         quick.Child = quickPanel;
         Grid.SetColumn(quick, 1);
@@ -193,7 +193,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     {
         if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
             return;
-        tab.Content = new AllocationManagementPage();
+        if (tab.Content is not AllocationManagementPage)
+            tab.Content = new AllocationManagementPage();
         _spaces.SelectedItem = tab;
     }
 
@@ -250,7 +251,11 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Grid.SetColumn(arrow, 1);
         grid.Children.Add(arrow);
         button.Content = grid;
-        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        button.Click += (_, _) =>
+        {
+            if (targetTab == 2) OpenAllocationWorkspace();
+            else _spaces.SelectedIndex = targetTab;
+        };
         return button;
     }
 
@@ -438,6 +443,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private void UpdateWorkspaceStatus()
     {
         if (_spaces.SelectedItem is not TabItem tab) return;
+        if (tab.Tag?.ToString() == "allocations" && tab.Content is not AllocationManagementPage)
+            tab.Content = new AllocationManagementPage();
         _status.Text = tab.Tag?.ToString() == "overview"
             ? "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند."
             : $"فضای کاری «{tab.Header}» · زیرساخت ناوبری آماده است و قابلیت‌های تخصصی آن در بسته مربوط پیاده‌سازی می‌شود.";
