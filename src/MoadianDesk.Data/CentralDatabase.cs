@@ -326,6 +326,7 @@ public sealed class CentralDatabase
     public async Task<LocalUserSession> SelectCompanyAsync(
         LocalUserSession session, LocalCompany company, CancellationToken cancellationToken = default)
     {
+        LocalUserSession selected;
         if (!session.IsSuperAdmin)
         {
             await using var connection = await OpenAsync(cancellationToken);
@@ -353,10 +354,18 @@ public sealed class CentralDatabase
                 while (await reader.ReadAsync(cancellationToken)) permissions.Add(reader.GetString(0));
             }
 
-            return session.ForCompany(company, permissions, string.Equals(accessLevel, "Operational", StringComparison.Ordinal));
+            selected = session.ForCompany(company, permissions,
+                string.Equals(accessLevel, "Operational", StringComparison.Ordinal));
+        }
+        else
+        {
+            selected = session.ForCompany(company, CompanyPermission.Catalog.Keys, true);
         }
 
-        return session.ForCompany(company, CompanyPermission.Catalog.Keys, true);
+        await using var auditConnection = await OpenAsync(cancellationToken);
+        await InsertAuditAsync(auditConnection, null, session.UserId, "CompanySelected",
+            $"Company={company.Id}; Name={company.Name}", cancellationToken);
+        return selected;
     }
 
     public async Task<LocalCompany> CreateCompanyAsync(
