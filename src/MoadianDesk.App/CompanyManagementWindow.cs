@@ -171,7 +171,7 @@ public sealed class CompanyManagementWindow : Window
     {
         if (_selectedUser is null || _selectedUser.IsSuperAdmin)
         {
-            _status.Text = "ابتدا یک کاربر اختصاصی را انتخاب کنید.";
+            _userStatus.Text = "ابتدا یک کاربر اختصاصی را انتخاب کنید.";
             return;
         }
         try
@@ -200,7 +200,7 @@ public sealed class CompanyManagementWindow : Window
     {
         if (_selectedUser is null || _selectedUser.IsSuperAdmin)
         {
-            _status.Text = "ابتدا یک کاربر اختصاصی را انتخاب کنید.";
+            _userStatus.Text = "ابتدا یک کاربر اختصاصی را انتخاب کنید.";
             return;
         }
         try
