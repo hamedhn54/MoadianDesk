@@ -94,7 +94,7 @@
                           BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#F7F8FB"
                           FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
                           HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
-                          SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp">
+                          SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp" MouseDoubleClick="RecordsGrid_MouseDoubleClick">
                 </DataGrid>
             </Border>
             <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" MinHeight="190">

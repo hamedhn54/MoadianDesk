@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -97,12 +98,66 @@ public partial class MainWindow : Window
     private static string FormatRial(long amount) =>
         $"{amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
 
+    private void WorkspaceTabs_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateWorkspaceTabWidths();
+
+    private void UpdateWorkspaceTabWidths()
+    {
+        foreach (var tab in WorkspaceTabs.Items.OfType<TabItem>())
+        {
+            if (tab.Header is not Grid header)
+                continue;
+
+            var title = header.Children.OfType<TextBlock>().FirstOrDefault();
+            if (title is null)
+                continue;
+
+            var typeface = new System.Windows.Media.Typeface(
+                title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch);
+            var formattedTitle = new System.Windows.Media.FormattedText(
+                title.Text ?? string.Empty,
+                CultureInfo.CurrentCulture,
+                FlowDirection.RightToLeft,
+                typeface,
+                title.FontSize,
+                System.Windows.Media.Brushes.Black,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+            // Reserve room for the close button, spacing, padding and borders.
+            var desiredWidth = formattedTitle.WidthIncludingTrailingWhitespace + 44;
+            var tabWidth = Math.Clamp(desiredWidth, 90, 180);
+
+            tab.MinWidth = 90;
+            tab.MaxWidth = 180;
+            tab.Width = tabWidth;
+            header.Width = tabWidth - 18;
+            title.Width = Math.Max(24, header.Width - 25);
+        }
+    }
+
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
     private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
     private void Customers_Click(object sender, RoutedEventArgs e) => OpenTab("مشتریان", "customers", new DataBrowserWindow(DataBrowserMode.Customers));
-    private void PurchaseInvoices_Click(object sender, RoutedEventArgs e) => OpenTab("صورتحساب‌های خرید", "purchase-invoices", new DataBrowserWindow(DataBrowserMode.PurchaseInvoices));
-    private void SalesInvoices_Click(object sender, RoutedEventArgs e) => OpenTab("صورتحساب‌های فروش", "sales-invoices", new DataBrowserWindow(DataBrowserMode.SalesInvoices));
+    private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab("صورتحساب‌های خرید", "purchase-invoices", page);
+    }
+    private void SalesInvoices_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.SalesInvoices);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab("صورتحساب‌های فروش", "sales-invoices", page);
+    }
+
+    private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber)
+    {
+        var page = new InvoiceWorkspacePage(invoiceId);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
+    }
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
@@ -115,21 +170,53 @@ public partial class MainWindow : Window
     {
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
-        var tab = new TabItem { Tag = key, Content = page };
-        var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0) });
-        var close = new Button { Content = "×", Tag = tab, Padding = new Thickness(5,0,5,1), FontSize = 14, Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = System.Windows.Media.Brushes.Gray, Cursor = Cursors.Hand, ToolTip = "بستن تب" };
+        var tab = new TabItem { Tag = key, Content = page, MinWidth = 90, MaxWidth = 180 };
+        var header = new Grid { Width = 134, MinWidth = 64 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleText = new TextBlock
+        {
+            Text = title,
+            Width = double.NaN,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = 11,
+            Margin = new Thickness(2, 0, 3, 0)
+        };
+        Grid.SetColumn(titleText, 0);
+        header.Children.Add(titleText);
+        var close = new Button
+        {
+            Content = "×",
+            Tag = tab,
+            Width = 18,
+            Height = 18,
+            Padding = new Thickness(0),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(82, 101, 121)),
+            Cursor = Cursors.Hand,
+            ToolTip = "بستن تب",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(close, 1);
         close.Click += (_, _) => CloseTab(tab);
         header.Children.Add(close);
         tab.Header = header;
         page.CloseRequested += (_, _) => CloseTab(tab);
         WorkspaceTabs.Items.Add(tab);
+        UpdateWorkspaceTabWidths();
         WorkspaceTabs.SelectedItem = tab;
     }
 
     private void CloseTab(TabItem tab)
     {
         if (WorkspaceTabs.Items.Contains(tab)) WorkspaceTabs.Items.Remove(tab);
+        UpdateWorkspaceTabWidths();
         if (WorkspaceTabs.Items.Count > 0 && WorkspaceTabs.SelectedIndex < 0) WorkspaceTabs.SelectedIndex = 0;
     }
 

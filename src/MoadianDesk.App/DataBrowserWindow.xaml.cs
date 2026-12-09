@@ -25,6 +25,7 @@ public enum DataBrowserMode
 
 public partial class DataBrowserWindow : WorkspacePage
 {
+    public event Action<Guid, string>? InvoiceOpenRequested;
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
     private readonly ObservableCollection<DetailItem> _details = [];
@@ -208,6 +209,8 @@ public partial class DataBrowserWindow : WorkspacePage
                     };
                     _records.Add(new InvoiceListRow
                     {
+                        Id = invoice.Id,
+                        Direction = invoice.Direction,
                         TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                         DirectionLabel = directionLabel,
                         JalaliYear = invoice.FiscalYearJalaliYear,
@@ -400,6 +403,12 @@ public partial class DataBrowserWindow : WorkspacePage
             DetailsPlaceholder.Text = "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
     }
 
+    private void RecordsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (RecordsGrid.SelectedItem is InvoiceListRow invoice)
+            InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+    }
+
     private void AddDetail(string label, string value)
     {
         _details.Add(new DetailItem(label, string.IsNullOrWhiteSpace(value) ? "—" : value));
@@ -407,7 +416,7 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private void RecordsGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (!IsInvoiceMode || RecordsGrid.SelectedItem is not InvoiceListRow invoice) return;
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || !IsInvoiceMode || RecordsGrid.SelectedItem is not InvoiceListRow invoice) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
         if (cell?.Column.DisplayIndex != 0) return;
         Clipboard.SetText(invoice.TaxInvoiceNumber);
@@ -476,6 +485,8 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private sealed class InvoiceListRow
     {
+        public Guid Id { get; init; }
+        public InvoiceDirection Direction { get; init; }
         public string TaxInvoiceNumber { get; init; } = string.Empty;
         public string DirectionLabel { get; init; } = string.Empty;
         public int? JalaliYear { get; init; }

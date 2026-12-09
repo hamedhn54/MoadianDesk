@@ -309,6 +309,97 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         return transaction;
     }
 
+    public async Task<FinancialTransaction> CreateAndAllocateAsync(
+        CreateFinancialTransactionInput input, Guid invoiceId, long allocationAmountRial,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(input.Direction) || !Enum.IsDefined(input.Method))
+            throw new InvalidOperationException("نوع عملیات یا روش پرداخت معتبر نیست.");
+        if (input.AmountRial <= 0 || allocationAmountRial <= 0)
+            throw new InvalidOperationException("مبلغ عملیات و مبلغ تخصیص باید بیشتر از صفر باشند.");
+        if (input.Method == FinancialTransactionMethod.Check)
+            throw new InvalidOperationException("چک وصول‌نشده قابل تخصیص نیست؛ برای چک از مسیر ثبت و وصول استفاده کنید.");
+        if (input.Direction == FinancialTransactionDirection.Receipt &&
+            input.Method == FinancialTransactionMethod.LetterOfCredit)
+            throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
+        if (allocationAmountRial > input.AmountRial)
+            throw new InvalidOperationException("مبلغ تخصیص نمی‌تواند از مبلغ کل عملیات بیشتر باشد.");
+        if (input.Allocations.Count != 0)
+            throw new InvalidOperationException("در ثبت یکپارچه، فقط تخصیص صورتحساب جاری پذیرفته می‌شود.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        var invoice = await _db.Invoices.SingleOrDefaultAsync(x => x.Id == invoiceId, cancellationToken)
+            ?? throw new InvalidOperationException("صورتحساب انتخاب‌شده پیدا نشد.");
+        var requiredDirection = input.Direction == FinancialTransactionDirection.Payment
+            ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
+        if (invoice.PersonId != input.PersonId)
+            throw new InvalidOperationException("شخص عملیات مالی باید با شخص صورتحساب یکسان باشد.");
+        if (invoice.Direction != requiredDirection)
+            throw new InvalidOperationException("جهت عملیات مالی با جهت صورتحساب همخوانی ندارد.");
+        if (!invoice.IsEligibleForDefinitiveBalance || invoice.IsRejected || invoice.IsVoided ||
+            invoice.IsAwaitingResponse || invoice.SystemSettlementBalanceRial <= 0)
+            throw new InvalidOperationException("فقط صورتحساب نسیه تأییدشده و دارای مانده قابل تخصیص است.");
+
+        var reserved = await _db.PaymentAllocations
+            .Where(x => x.InvoiceId == invoiceId && !x.IsFinanciallyReversed &&
+                x.SystemStatus == AllocationSystemStatus.Pending)
+            .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+        if (allocationAmountRial > invoice.InternalBalanceRial - reserved)
+            throw new InvalidOperationException("مبلغ تخصیص از مانده قابل تخصیص صورتحساب پس از کسر موارد در انتظار واکنش بیشتر است.");
+
+        var transaction = new FinancialTransaction
+        {
+            PersonId = input.PersonId,
+            Direction = input.Direction,
+            Method = input.Method,
+            AmountRial = input.AmountRial,
+            TransactionDate = input.TransactionDate,
+            Description = Clean(input.Description)
+        };
+        _db.FinancialTransactions.Add(transaction);
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransaction = transaction,
+            EventType = FinancialEventType.Created,
+            AmountRial = input.AmountRial,
+            EffectiveDate = input.TransactionDate,
+            Notes = transaction.Description
+        });
+        var allocation = new PaymentAllocation
+        {
+            FinancialTransaction = transaction,
+            InvoiceId = invoice.Id,
+            AmountRial = allocationAmountRial,
+            SystemStatus = AllocationSystemStatus.Pending,
+            StatusChangedAtUtc = DateTimeOffset.UtcNow
+        };
+        _db.PaymentAllocations.Add(allocation);
+        _db.PaymentAllocationStatusHistory.Add(new PaymentAllocationStatusHistory
+        {
+            PaymentAllocation = allocation,
+            PreviousStatus = null,
+            NewStatus = AllocationSystemStatus.Pending,
+            Notes = "ثبت یکپارچه عملیات و تخصیص از پرونده صورتحساب؛ در انتظار واکنش",
+            ChangedAtUtc = allocation.StatusChangedAtUtc
+        });
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransaction = transaction,
+            EventType = FinancialEventType.AllocationCreated,
+            AmountRial = allocationAmountRial,
+            EffectiveDate = input.TransactionDate,
+            Notes = $"{invoice.TaxInvoiceNumber} | در انتظار واکنش"
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return transaction;
+    }
+
     public async Task AllocateAsync(Guid financialTransactionId,
         IReadOnlyCollection<FinancialAllocationInput> requestedAllocations,
         CancellationToken cancellationToken = default)
