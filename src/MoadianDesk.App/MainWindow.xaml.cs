@@ -241,6 +241,7 @@ public partial class MainWindow : Window
 
     private void OpenPersonWorkspace(Guid personId, PersonRoleType role)
     {
+        Demand(CompanyPermission.ViewPeople);
         var key = $"person-{personId:N}-{role}";
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null)
@@ -271,6 +272,7 @@ public partial class MainWindow : Window
 
     private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber)
     {
+        Demand(CompanyPermission.ViewInvoices);
         var page = new InvoiceWorkspacePage(invoiceId);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         page.PersonOpenRequested += OpenPersonWorkspace;
