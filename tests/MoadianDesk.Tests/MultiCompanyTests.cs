@@ -224,6 +224,40 @@ public sealed class MultiCompanyTests
         finally { DeleteRoot(root); }
     }
 
+    [Fact]
+    public async Task Company_backup_is_integrity_checked_and_cannot_be_restored_to_another_company()
+    {
+        var databasePath = NewDatabasePath();
+        var archivePath = Path.Combine(Path.GetTempPath(), $"moadian-company-{Guid.NewGuid():N}.mdbackup");
+        try
+        {
+            await using (var db = MoadianDatabase.CreateContext(databasePath))
+            {
+                await MoadianDatabase.InitializeAsync(db);
+                db.Persons.Add(new Person { DisplayName = "داده شرکت پشتیبان" });
+                await db.SaveChangesAsync();
+            }
+
+            var company = new LocalCompany(Guid.NewGuid(), "شرکت آزمایش", databasePath);
+            var service = new CompanyBackupService();
+            service.CreateBackup(databasePath, archivePath, company);
+
+            using (var payload = service.ExtractAndValidate(archivePath, company.Id))
+            {
+                await using var restored = MoadianDatabase.CreateContext(payload.DatabasePath);
+                await MoadianDatabase.InitializeAsync(restored);
+                Assert.Equal("داده شرکت پشتیبان", await restored.Persons.Select(x => x.DisplayName).SingleAsync());
+            }
+
+            Assert.Throws<InvalidDataException>(() => service.ExtractAndValidate(archivePath, Guid.NewGuid()));
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+            try { if (File.Exists(archivePath)) File.Delete(archivePath); } catch { }
+        }
+    }
+
     private static string NewRoot() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}");
     private static string NewDatabasePath() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}.db");
 
