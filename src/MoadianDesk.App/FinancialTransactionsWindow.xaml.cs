@@ -402,12 +402,18 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .Where(check => check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue)
             .Select(check => check.FinancialTransactionId!.Value)
             .ToListAsync();
+        var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value)
+            .ToListAsync();
         var transactions = await db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person)
             .Include(transaction => transaction.Allocations)
             .Where(transaction => transaction.Direction == _fixedDirection &&
                 transaction.PersonId == selectedPersonId &&
-                !reversedCheckTransactionIds.Contains(transaction.Id))
+                !reversedCheckTransactionIds.Contains(transaction.Id) &&
+                !voidedTransactionIds.Contains(transaction.Id))
             .OrderByDescending(transaction => transaction.TransactionDate)
             .ToListAsync();
         // SQLite cannot translate DateTimeOffset ordering. Apply the UTC timestamp
@@ -426,6 +432,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         {
             Id = transaction.Id,
             CanEdit = transaction.Method != FinancialTransactionMethod.Check,
+            CanDelete = transaction.Method != FinancialTransactionMethod.Check,
             DateLabel = FormatJalali(transaction.TransactionDate),
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
@@ -471,6 +478,31 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         catch (Exception ex)
         {
             MessageBox.Show(Window.GetWindow(this), ex.Message, "ویرایش عملیات ناموفق بود",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void DeleteTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not Button { Tag: Guid transactionId })
+                throw new InvalidOperationException("عملیات انتخاب‌شده معتبر نیست.");
+            var answer = MessageBox.Show(Window.GetWindow(this),
+                "این عملیات از فهرست جاری خارج می‌شود. تخصیص‌های آن معکوس و اثر مانده‌ای آن‌ها اصلاح می‌شود؛ رکورد و تاریخچه برای حسابرسی باقی می‌ماند. ادامه می‌دهید؟",
+                "ابطال عملیات دریافت/پرداخت", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+
+            await using var db = MoadianDatabase.CreateContext();
+            var service = new FinancialTransactionService(db);
+            await service.DeleteAsync(transactionId, "ابطال از سوابق فرم دریافت/پرداخت");
+            await LoadRecentTransactionsAsync();
+            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت باطل شد؛ سوابق آن حذف نشده و قابل پیگیری است.",
+                "ابطال عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "ابطال عملیات ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -661,6 +693,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         public Guid Id { get; init; }
         public bool CanEdit { get; init; }
+        public bool CanDelete { get; init; }
         public string DateLabel { get; init; } = string.Empty;
         public string DirectionLabel { get; init; } = string.Empty;
         public string PersonName { get; init; } = string.Empty;
