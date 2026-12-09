@@ -387,6 +387,41 @@ public sealed class CentralDatabase
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<LocalUserAccessProfile> GetUserAccessProfileAsync(
+        LocalUserSession actor, Guid userId, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var access = connection.CreateCommand();
+        access.CommandText = """
+            SELECT CompanyId, AccessLevel FROM UserCompanyAccess
+            WHERE UserId = $user AND IsActive = 1;
+            """;
+        access.Parameters.AddWithValue("$user", userId.ToString("D"));
+        var companyIds = new List<Guid>();
+        var levels = new List<string>();
+        await using (var reader = await access.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                companyIds.Add(Guid.Parse(reader.GetString(0)));
+                levels.Add(reader.GetString(1));
+            }
+        }
+
+        var permissions = new List<string>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT PermissionCode FROM UserCompanyPermissions WHERE UserId = $user;";
+            command.Parameters.AddWithValue("$user", userId.ToString("D"));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken)) permissions.Add(reader.GetString(0));
+        }
+
+        return new LocalUserAccessProfile(levels.Count > 0 && levels.All(x => x == "Operational"),
+            companyIds, permissions);
+    }
+
     public async Task<IReadOnlyList<LocalUserSummary>> GetUsersAsync(
         LocalUserSession actor, CancellationToken cancellationToken = default)
     {
@@ -452,6 +487,13 @@ public sealed class CentralDatabase
 
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var deletePermissions = connection.CreateCommand())
+        {
+            deletePermissions.Transaction = (SqliteTransaction)transaction;
+            deletePermissions.CommandText = "DELETE FROM UserCompanyPermissions WHERE UserId = $user;";
+            deletePermissions.Parameters.AddWithValue("$user", userId.ToString("D"));
+            await deletePermissions.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using (var delete = connection.CreateCommand())
         {
             delete.Transaction = (SqliteTransaction)transaction;
