@@ -193,7 +193,12 @@ public sealed class CentralDatabase
             """;
         command.Parameters.AddWithValue("$username", normalized);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken)) return null;
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            await reader.CloseAsync();
+            await InsertAuditAsync(connection, null, null, "LoginFailed", "نام کاربری ناشناخته", cancellationToken);
+            return null;
+        }
 
         var id = Guid.Parse(reader.GetString(0));
         var storedUsername = reader.GetString(1);
@@ -202,12 +207,14 @@ public sealed class CentralDatabase
         var iterations = reader.GetInt32(4);
         var isAdmin = reader.GetInt32(5) == 1;
         var isActive = reader.GetInt32(6) == 1;
-        var failedCount = reader.GetInt32(7);
         var lockedUntil = reader.IsDBNull(8) ? (DateTime?)null : DateTime.Parse(reader.GetString(8)).ToUniversalTime();
         await reader.CloseAsync();
 
         if (!isActive || (lockedUntil.HasValue && lockedUntil.Value > DateTime.UtcNow))
+        {
+            await InsertAuditAsync(connection, null, id, "LoginRejected", isActive ? "حساب موقتاً قفل شده است." : "حساب مسدود است.", cancellationToken);
             return null;
+        }
 
         if (!VerifyPassword(password, salt, hash, iterations))
         {
@@ -222,6 +229,7 @@ public sealed class CentralDatabase
             failCommand.Parameters.AddWithValue("$locked", DateTime.UtcNow.Add(LockoutDuration).ToString("O"));
             failCommand.Parameters.AddWithValue("$id", id.ToString("D"));
             await failCommand.ExecuteNonQueryAsync(cancellationToken);
+            await InsertAuditAsync(connection, null, id, "LoginFailed", "رمز عبور نادرست", cancellationToken);
             return null;
         }
 
