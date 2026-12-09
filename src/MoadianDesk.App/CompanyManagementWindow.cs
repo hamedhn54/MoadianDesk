@@ -9,7 +9,10 @@ public sealed class CompanyManagementWindow : Window
     private readonly CentralDatabase _central;
     private readonly LocalUserSession _actor;
     private readonly TextBox _companyName = new() { MinWidth = 250 };
-    private readonly StackPanel _companyList = new();
+    private readonly ListBox _companyDirectory = new() { MinHeight = 150, DisplayMemberPath = nameof(CompanyListItem.Label) };
+    private readonly TextBox _renameCompanyName = new() { MinWidth = 250 };
+    private readonly Button _renameCompany = new() { Content = "تغییر نام شرکت انتخاب‌شده", Padding = new Thickness(12, 7, 12, 7) };
+    private readonly Button _toggleCompany = new() { Content = "مسدود / فعال‌سازی شرکت", Padding = new Thickness(12, 7, 12, 7) };
     private readonly StackPanel _companyChecks = new();
     private readonly StackPanel _permissionChecks = new();
     private readonly ListBox _users = new() { MinHeight = 170, DisplayMemberPath = nameof(UserListItem.Label) };
@@ -27,8 +30,10 @@ public sealed class CompanyManagementWindow : Window
     private readonly Button _changePassword = new() { Content = "تغییر رمز کاربر انتخاب‌شده", Padding = new Thickness(12, 7, 12, 7) };
     private List<LocalCompany> _companyItems = [];
     private LocalUserSummary? _selectedUser;
+    private LocalCompany? _selectedCompany;
 
     private sealed record UserListItem(LocalUserSummary User, string Label);
+    private sealed record CompanyListItem(LocalCompany Company, string Label);
 
     public CompanyManagementWindow(CentralDatabase central, LocalUserSession actor)
     {
@@ -49,6 +54,9 @@ public sealed class CompanyManagementWindow : Window
         Content = tabs;
 
         _createCompany.Click += CreateCompany_Click;
+        _renameCompany.Click += RenameCompany_Click;
+        _toggleCompany.Click += ToggleCompany_Click;
+        _companyDirectory.SelectionChanged += CompanyDirectory_SelectionChanged;
         _createUser.Click += CreateUser_Click;
         _saveAccess.Click += SaveAccess_Click;
         _toggleUser.Click += ToggleUser_Click;
@@ -68,7 +76,13 @@ public sealed class CompanyManagementWindow : Window
         _createCompany.Margin = new Thickness(0, 12, 0, 20);
         root.Children.Add(_createCompany);
         root.Children.Add(new TextBlock { Text = "شرکت‌های ثبت‌شده", FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 8) });
-        root.Children.Add(_companyList);
+        root.Children.Add(_companyDirectory);
+        root.Children.Add(new TextBlock { Text = "نام جدید شرکت", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 5) });
+        root.Children.Add(_renameCompanyName);
+        var companyActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 12) };
+        companyActions.Children.Add(_renameCompany);
+        companyActions.Children.Add(_toggleCompany);
+        root.Children.Add(companyActions);
         root.Children.Add(_companyStatus);
         return new TabItem { Header = "شرکت‌ها", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root } };
     }
@@ -115,14 +129,13 @@ public sealed class CompanyManagementWindow : Window
         try
         {
             _companyItems = (await _central.GetCompaniesAsync(_actor)).ToList();
-            _companyList.Children.Clear();
+            var directory = await _central.GetCompanyDirectoryAsync(_actor);
+            _companyDirectory.ItemsSource = directory.Select(x => new CompanyListItem(x,
+                $"{x.Name}  |  {(x.IsActive ? "فعال" : "مسدود")}")).ToList();
             _companyChecks.Children.Clear();
             _permissionChecks.Children.Clear();
             foreach (var company in _companyItems)
-            {
-                _companyList.Children.Add(new TextBlock { Text = company.Name, Margin = new Thickness(0, 3, 0, 3) });
                 _companyChecks.Children.Add(new CheckBox { Content = company.Name, Tag = company.Id, IsChecked = false, Margin = new Thickness(0, 3, 0, 3) });
-            }
             foreach (var permission in CompanyPermission.Catalog)
                 _permissionChecks.Children.Add(new CheckBox { Content = permission.Value, Tag = permission.Key, IsChecked = true, Margin = new Thickness(0, 3, 0, 3) });
 
@@ -130,6 +143,38 @@ public sealed class CompanyManagementWindow : Window
             _users.ItemsSource = users.Select(x => new UserListItem(x,
                 $"{x.DisplayName}  |  {x.Username}  |  {(x.IsSuperAdmin ? "مدیر اصلی" : x.IsActive ? "فعال" : "مسدود")}")).ToList();
             _companyStatus.Text = $"تعداد شرکت‌ها: {_companyItems.Count} | تعداد حساب‌ها: {users.Count}";
+        }
+        catch (Exception ex) { _companyStatus.Text = ex.Message; }
+    }
+
+    private void CompanyDirectory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_companyDirectory.SelectedItem is not CompanyListItem item) return;
+        _selectedCompany = item.Company;
+        _renameCompanyName.Text = item.Company.Name;
+        _toggleCompany.Content = item.Company.IsActive ? "مسدود کردن شرکت" : "فعال‌سازی شرکت";
+    }
+
+    private async void RenameCompany_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCompany is null) { _companyStatus.Text = "ابتدا یک شرکت را انتخاب کنید."; return; }
+        try
+        {
+            await _central.RenameCompanyAsync(_actor, _selectedCompany.Id, _renameCompanyName.Text);
+            _companyStatus.Text = "نام شرکت به‌روزرسانی شد؛ مسیر پایگاه داده و شناسه شرکت تغییر نکرد.";
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _companyStatus.Text = ex.Message; }
+    }
+
+    private async void ToggleCompany_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCompany is null) { _companyStatus.Text = "ابتدا یک شرکت را انتخاب کنید."; return; }
+        try
+        {
+            await _central.SetCompanyActiveAsync(_actor, _selectedCompany.Id, !_selectedCompany.IsActive);
+            _companyStatus.Text = _selectedCompany.IsActive ? "دسترسی به شرکت مسدود شد؛ اطلاعات آن حفظ شده است." : "شرکت دوباره فعال شد.";
+            await RefreshAsync();
         }
         catch (Exception ex) { _companyStatus.Text = ex.Message; }
     }
