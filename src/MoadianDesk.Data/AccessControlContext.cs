@@ -30,24 +30,38 @@ public static class AccessControlContext
         session.Demand(permission);
     }
 
-    public static void DemandForEntity(object entity)
+    public static void DemandForEntity(object entity, Microsoft.EntityFrameworkCore.EntityState state)
     {
         if (!IsEnforced) return;
         var session = Current ?? throw new UnauthorizedAccessException("نشست کاربری معتبر نیست.");
 
         switch (entity)
         {
-            case FinancialTransaction transaction:
+            case FinancialTransaction transaction when state == Microsoft.EntityFrameworkCore.EntityState.Added:
                 session.Demand(transaction.Direction == FinancialTransactionDirection.Payment
                     ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
                 break;
+            case FinancialTransaction when state == Microsoft.EntityFrameworkCore.EntityState.Modified:
+                session.Demand(CompanyPermission.EditFinancialOperations);
+                break;
+            case FinancialTransaction:
+                throw new UnauthorizedAccessException("حذف فیزیکی عملیات مالی مجاز نیست.");
             case PaymentAllocation:
             case PaymentAllocationStatusHistory:
                 session.Demand(CompanyPermission.ManageAllocations);
                 break;
             case CheckInstrument:
-            case FinancialTransactionEvent:
                 session.Demand(CompanyPermission.ManageChecks);
+                break;
+            case FinancialTransactionEvent transactionEvent:
+                session.Demand(transactionEvent.EventType switch
+                {
+                    FinancialEventType.Cleared or FinancialEventType.Bounced => CompanyPermission.ManageChecks,
+                    FinancialEventType.Reversed => CompanyPermission.VoidFinancialOperations,
+                    FinancialEventType.Updated => CompanyPermission.EditFinancialOperations,
+                    FinancialEventType.AllocationCreated or FinancialEventType.AllocationReversed or FinancialEventType.AllocationStatusChanged => CompanyPermission.ManageAllocations,
+                    _ => CompanyPermission.ViewFinancialOperations
+                });
                 break;
             case Person:
             case PersonIdentifier:
