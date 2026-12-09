@@ -236,24 +236,24 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var transactions = await db.FinancialTransactions.AsNoTracking()
+                .Include(x => x.Person)
+                .Include(x => x.Allocations)
                 .Where(x => !db.CheckInstruments.Any(c =>
                     c.FinancialTransactionId == x.Id &&
                     (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled)))
-                .Select(x => new
-                {
-                    x.Id, x.PersonId, x.Direction, x.Method, x.AmountRial, x.TransactionDate, x.CreatedAtUtc,
-                    PersonName = x.Person.DisplayName,
-                    Allocated = x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => (long?)a.AmountRial) ?? 0L
-                }).ToListAsync();
+                .ToListAsync();
 
-            var freeAmount = transactions.Sum(x => Math.Max(0L, x.AmountRial - x.Allocated));
+            var freeAmounts = transactions.ToDictionary(x => x.Id, x =>
+                FinancialAllocationCapacity.CalculateFreeAmount(x.AmountRial, x.Allocations.Select(a =>
+                    new AllocationCapacityEntry(a.AmountRial, a.SystemStatus, a.IsFinanciallyReversed))));
+            var freeAmount = freeAmounts.Values.Sum();
             _operationsMetric.Text = transactions.Count.ToString("N0", PersianCulture());
             _freeMetric.Text = FormatRial(freeAmount);
             var recent = transactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).Take(8).ToList();
             _recentGrid.ItemsSource = recent.Select(x => new RecentOperationRow(
-                FormatDate(x.TransactionDate), x.PersonName,
+                FormatDate(x.TransactionDate), x.Person.DisplayName,
                 x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
-                MethodLabel(x.Method), FormatRial(x.AmountRial), FormatRial(Math.Max(0L, x.AmountRial - x.Allocated)))).ToList();
+                MethodLabel(x.Method), FormatRial(x.AmountRial), FormatRial(freeAmounts[x.Id]))).ToList();
 
             var pending = await db.PaymentAllocations.AsNoTracking()
                 .Where(x => !x.IsFinanciallyReversed &&
