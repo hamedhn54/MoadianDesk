@@ -26,10 +26,12 @@ public enum DataBrowserMode
 public partial class DataBrowserWindow : WorkspacePage
 {
     public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<Guid, PersonRoleType>? PersonOpenRequested;
     private readonly DataBrowserMode _mode;
     private readonly ObservableCollection<object> _records = [];
     private readonly ObservableCollection<DetailItem> _details = [];
     private ICollectionView? _view;
+    private bool _showCards;
 
     private bool IsPersonMode => _mode is DataBrowserMode.Persons or DataBrowserMode.Suppliers or DataBrowserMode.Customers;
     private bool IsInvoiceMode => !IsPersonMode;
@@ -53,6 +55,7 @@ public partial class DataBrowserWindow : WorkspacePage
         ConfigurePage();
         RecordsGrid.ItemsSource = _records;
         DetailsItems.ItemsSource = _details;
+        PersonCardsList.ItemsSource = _records;
         _view = CollectionViewSource.GetDefaultView(_records);
         _view.Filter = MatchesFilters;
         DirectionFilter.SelectedIndex = 0;
@@ -68,7 +71,10 @@ public partial class DataBrowserWindow : WorkspacePage
         CompanyFilters.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
         DirectionFilter.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
         DirectionFilterLabel.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
-        CompanyRoleFilter.Visibility = FixedPersonRole.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        CompanyRoleFilter.Visibility = Visibility.Collapsed;
+        CompanyRoleFilterLabel.Visibility = Visibility.Collapsed;
+        TableViewButton.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
+        CardViewButton.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
         if (IsPersonMode)
         {
             PageTitle.Text = _mode switch
@@ -82,13 +88,11 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedPersonRole == PersonRoleType.Customer
                     ? "فهرست مشتریان و مانده صورتحساب‌های فروش"
                     : "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
-            AddTextColumn("نام شرکت", "DisplayName", 210);
-            AddTextColumn("نقش", "RolesLabel", 135);
-            AddTextColumn("شناسه ملی/کد اقتصادی", "PrimaryIdentifier", 175);
-            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 105);
-            AddTextColumn("مانده انتقالی از سال‌های قبل (ریال)", "OpeningBalanceLabel", 190);
-            AddTextColumn("مانده صورتحساب‌های سال انتخابی (ریال)", "CurrentYearBalanceLabel", 190);
-            AddTextColumn("مانده کل تا سال انتخابی (ریال)", "CreditBalanceLabel", 185);
+            AddTextColumn("نام شخص / شرکت", "DisplayName", 220);
+            AddTextColumn("شناسه ملی / اقتصادی", "PrimaryIdentifier", 170);
+            AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
+            AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 175);
+            AddTextColumn("مانده سامانه (ریال)", "SystemBalanceLabel", 175);
             AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
         else
@@ -162,6 +166,7 @@ public partial class DataBrowserWindow : WorkspacePage
                     if (FixedPersonRole == PersonRoleType.Customer && !person.Roles.Any(role => role.Role == PersonRoleType.Customer)) continue;
                     _records.Add(new PersonListRow
                     {
+                        Id = person.Id,
                         DisplayName = person.DisplayName,
                         KindLabel = person.Kind switch
                         {
@@ -174,8 +179,12 @@ public partial class DataBrowserWindow : WorkspacePage
                         IsCustomer = person.Roles.Any(role => role.Role == PersonRoleType.Customer),
                         IsSupplier = person.Roles.Any(role => role.Role == PersonRoleType.Supplier),
                         PrimaryIdentifier = SelectPrimaryIdentifier(person.Identifiers),
-                        InvoiceCount = person.Invoices.Count,
-                        Invoices = person.Invoices.ToList(),
+                        InvoiceCount = person.Invoices.Count(invoice =>
+                            FixedPersonRole is null || invoice.Direction ==
+                                (FixedPersonRole == PersonRoleType.Customer ? InvoiceDirection.Sales : InvoiceDirection.Purchase)),
+                        Invoices = person.Invoices.Where(invoice =>
+                            FixedPersonRole is null || invoice.Direction ==
+                                (FixedPersonRole == PersonRoleType.Customer ? InvoiceDirection.Sales : InvoiceDirection.Purchase)).ToList(),
                         UpdatedAt = PersianDateFormatter.Format(person.UpdatedAtUtc),
                         SearchText = string.Join(" ", person.DisplayName, person.LegalName, person.EconomicName,
                             SelectPrimaryIdentifier(person.Identifiers))
@@ -243,6 +252,13 @@ public partial class DataBrowserWindow : WorkspacePage
             UpdateVisibleCount();
             _details.Clear();
             DetailsItems.Visibility = Visibility.Collapsed;
+            PersonCardsList.ItemsSource = _records;
+            var cardMode = _showCards && IsPersonMode;
+            PersonCardsBorder.Visibility = cardMode ? Visibility.Visible : Visibility.Collapsed;
+            RecordsGrid.Visibility = cardMode ? Visibility.Collapsed : Visibility.Visible;
+            PersonDetailsBorder.Visibility = cardMode ? Visibility.Collapsed : Visibility.Visible;
+            RecordsContentGrid.RowDefinitions[0].Height = cardMode ? new GridLength(1, GridUnitType.Star) : new GridLength(1.85, GridUnitType.Star);
+            RecordsContentGrid.RowDefinitions[1].Height = cardMode ? new GridLength(0) : new GridLength(1.25, GridUnitType.Star);
             DetailsPlaceholder.Text = _records.Count == 0
                 ? (IsPersonMode
                     ? "هنوز شخصی در پایگاه داده ثبت نشده است. پس از ورود اکسل نسیه معتبر، اشخاص شناسایی‌شده در این بخش نمایش داده می‌شوند."
@@ -335,18 +351,16 @@ public partial class DataBrowserWindow : WorkspacePage
         int? year = int.TryParse(selected, out var parsed) ? parsed : null;
         foreach (var company in _records.OfType<PersonListRow>())
         {
-            if (year.HasValue)
-            {
-                company.OpeningBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, year.Value - 1);
-                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateBalanceForYear(company.Invoices, year.Value);
-            }
-            else
-            {
-                company.OpeningBalance = 0;
-                company.CurrentYearBalance = FiscalBalanceCalculator.CalculateOutstandingBalance(company.Invoices, null);
-            }
-            company.CreditBalance = company.OpeningBalance + company.CurrentYearBalance;
+            var eligible = company.Invoices.Where(invoice =>
+                invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected &&
+                !invoice.IsVoided && !invoice.IsAwaitingResponse &&
+                (!year.HasValue || invoice.FiscalYearJalaliYear <= year.Value)).ToList();
+            company.InternalBalance = eligible.Sum(invoice => invoice.InternalBalanceRial);
+            company.SystemBalance = eligible.Sum(invoice =>
+                MoadianDesk.Core.Formatting.TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial));
+            company.CreditBalance = company.InternalBalance;
         }
+        _view?.Refresh();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -372,12 +386,10 @@ public partial class DataBrowserWindow : WorkspacePage
         {
             case PersonListRow person:
                 AddDetail("نام شرکت", person.DisplayName);
-                AddDetail("نقش", person.RolesLabel);
                 AddDetail("شناسه ملی / کد اقتصادی", person.PrimaryIdentifier);
                 AddDetail("تعداد صورتحساب", person.InvoiceCount.ToString("N0"));
-                AddDetail("مانده انتقالی از سال‌های قبل", $"{person.OpeningBalanceLabel} ریال");
-                AddDetail("مانده سال انتخابی", $"{person.CurrentYearBalanceLabel} ریال");
-                AddDetail("مانده کل تا سال انتخابی", $"{person.CreditBalanceLabel} ریال");
+                AddDetail("مانده داخلی", $"{person.InternalBalanceLabel} ریال");
+                AddDetail("مانده سامانه", $"{person.SystemBalanceLabel} ریال");
                 AddDetail("آخرین بروزرسانی", person.UpdatedAt);
                 break;
             case InvoiceListRow invoice:
@@ -403,10 +415,43 @@ public partial class DataBrowserWindow : WorkspacePage
             DetailsPlaceholder.Text = "برای مشاهده جزئیات، یک ردیف از فهرست را انتخاب کنید.";
     }
 
+    private void TableView_Click(object sender, RoutedEventArgs e)
+    {
+        _showCards = false;
+        RecordsGrid.Visibility = Visibility.Visible;
+        PersonCardsBorder.Visibility = Visibility.Collapsed;
+        PersonDetailsBorder.Visibility = Visibility.Visible;
+        RecordsContentGrid.RowDefinitions[0].Height = new GridLength(1.85, GridUnitType.Star);
+        RecordsContentGrid.RowDefinitions[1].Height = new GridLength(1.25, GridUnitType.Star);
+        TableViewButton.Background = new SolidColorBrush(Color.FromRgb(220, 239, 235));
+        CardViewButton.Background = Brushes.White;
+    }
+
+    private void CardView_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsPersonMode) return;
+        _showCards = true;
+        RecordsGrid.Visibility = Visibility.Collapsed;
+        PersonCardsBorder.Visibility = Visibility.Visible;
+        PersonDetailsBorder.Visibility = Visibility.Collapsed;
+        RecordsContentGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+        RecordsContentGrid.RowDefinitions[1].Height = new GridLength(0);
+        TableViewButton.Background = Brushes.White;
+        CardViewButton.Background = new SolidColorBrush(Color.FromRgb(220, 239, 235));
+    }
+
+    private void PersonCardsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (PersonCardsList.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
+            PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
+    }
+
     private void RecordsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (RecordsGrid.SelectedItem is InvoiceListRow invoice)
             InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+        else if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
+            PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
     }
 
     private void AddDetail(string label, string value)
@@ -464,6 +509,7 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private sealed class PersonListRow
     {
+        public Guid Id { get; init; }
         public string DisplayName { get; init; } = string.Empty;
         public string KindLabel { get; init; } = string.Empty;
         public string RolesLabel { get; init; } = string.Empty;
@@ -472,13 +518,13 @@ public partial class DataBrowserWindow : WorkspacePage
         public bool IsSupplier { get; init; }
         public int InvoiceCount { get; init; }
         public List<Invoice> Invoices { get; init; } = [];
-        public long OpeningBalance { get; set; }
-        public long CurrentYearBalance { get; set; }
+        public long InternalBalance { get; set; }
+        public long SystemBalance { get; set; }
         public long CreditBalance { get; set; }
-        public bool HasBalance => CreditBalance != 0;
-        public string OpeningBalanceLabel => OpeningBalance.ToString("N0");
-        public string CurrentYearBalanceLabel => CurrentYearBalance.ToString("N0");
-        public string CreditBalanceLabel => CreditBalance.ToString("N0");
+        public bool HasBalance => InternalBalance != 0 || SystemBalance != 0;
+        public string InternalBalanceLabel => InternalBalance.ToString("N0");
+        public string SystemBalanceLabel => SystemBalance.ToString("N0");
+        public string SummaryLabel => $"{InvoiceCount:N0} صورتحساب  ·  آخرین بروزرسانی: {UpdatedAt}";
         public string UpdatedAt { get; init; } = string.Empty;
         public string SearchText { get; init; } = string.Empty;
     }

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -137,8 +138,34 @@ public partial class MainWindow : Window
 
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
-    private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
-    private void Customers_Click(object sender, RoutedEventArgs e) => OpenTab("مشتریان", "customers", new DataBrowserWindow(DataBrowserMode.Customers));
+    private void Suppliers_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.Suppliers);
+        page.PersonOpenRequested += OpenPersonWorkspace;
+        OpenTab("تأمین‌کنندگان", "suppliers", page);
+    }
+    private void Customers_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.Customers);
+        page.PersonOpenRequested += OpenPersonWorkspace;
+        OpenTab("مشتریان", "customers", page);
+    }
+
+    private void OpenPersonWorkspace(Guid personId, PersonRoleType role)
+    {
+        var key = $"person-{personId:N}-{role}";
+        var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
+        if (existing is not null)
+        {
+            WorkspaceTabs.SelectedItem = existing;
+            return;
+        }
+
+        var page = new PersonWorkspacePage(personId, role);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        page.PersonNameLoaded += name => UpdateWorkspaceTabTitle(key, name);
+        OpenTab("در حال بارگذاری پرونده...", key, page);
+    }
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
         var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
@@ -156,6 +183,7 @@ public partial class MainWindow : Window
     {
         var page = new InvoiceWorkspacePage(invoiceId);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
     }
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
@@ -166,10 +194,19 @@ public partial class MainWindow : Window
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow());
     private void FinancialReports_Click(object sender, RoutedEventArgs e) => OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage());
 
+    private void UpdateWorkspaceTabTitle(string key, string title)
+    {
+        var tab = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(item => Equals(item.Tag, key));
+        if (tab?.Header is not Grid header) return;
+        var titleText = header.Children.OfType<TextBlock>().FirstOrDefault();
+        if (titleText is not null) titleText.Text = title;
+        UpdateWorkspaceTabWidths();
+    }
+
     private void OpenTab(string title, string key, WorkspacePage page)
     {
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
-        if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
         var tab = new TabItem { Tag = key, Content = page, MinWidth = 90, MaxWidth = 180 };
         var header = new Grid { Width = 134, MinWidth = 64 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -210,7 +247,19 @@ public partial class MainWindow : Window
         page.CloseRequested += (_, _) => CloseTab(tab);
         WorkspaceTabs.Items.Add(tab);
         UpdateWorkspaceTabWidths();
+        ActivateWorkspaceTab(tab);
+    }
+
+    private void ActivateWorkspaceTab(TabItem tab)
+    {
         WorkspaceTabs.SelectedItem = tab;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!WorkspaceTabs.Items.Contains(tab)) return;
+            WorkspaceTabs.SelectedItem = tab;
+            tab.Focus();
+            if (tab.Content is UIElement content) Keyboard.Focus(content);
+        }));
     }
 
     private void CloseTab(TabItem tab)
