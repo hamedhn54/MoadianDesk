@@ -25,11 +25,37 @@ public partial class InvoiceWorkspacePage : WorkspacePage
     {
         _invoiceId = invoiceId;
         InitializeComponent();
+        ApplyPermissions();
     }
 
 
+    private void ApplyPermissions()
+    {
+        var session = AccessControlContext.Current;
+        if (session is null) return;
+        session.Demand(CompanyPermission.ViewInvoices);
+        TransactionsTab.Visibility = session.HasPermission(CompanyPermission.ViewFinancialOperations)
+            ? Visibility.Visible : Visibility.Collapsed;
+        AllocationsTab.Visibility = session.HasPermission(CompanyPermission.ViewAllocations) ||
+                                    session.HasPermission(CompanyPermission.ManageAllocations)
+            ? Visibility.Visible : Visibility.Collapsed;
+        StatusHistoryTab.Visibility = AllocationsTab.Visibility;
+        EventsTab.Visibility = session.HasPermission(CompanyPermission.ViewFinancialOperations) ||
+                               session.HasPermission(CompanyPermission.ManageChecks)
+            ? Visibility.Visible : Visibility.Collapsed;
+        PersonNameText.Visibility = session.HasPermission(CompanyPermission.ViewPeople)
+            ? Visibility.Visible : Visibility.Collapsed;
+        var createPermission = _transactionDirection == FinancialTransactionDirection.Payment
+            ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt;
+        CreateAllocatedTransactionButton.Visibility =
+            session.HasPermission(CompanyPermission.ManageAllocations) &&
+            (session.HasPermission(CompanyPermission.CreatePayment) || session.HasPermission(CompanyPermission.CreateReceipt))
+                ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void PersonNameText_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ViewPeople);
         if (_personId == Guid.Empty) return;
         var role = _transactionDirection == FinancialTransactionDirection.Payment
             ? PersonRoleType.Supplier : PersonRoleType.Customer;
@@ -43,6 +69,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
     {
         try
         {
+            AccessControlContext.Demand(CompanyPermission.ViewInvoices);
             IsEnabled = false;
             StatusText.Text = "در حال بارگذاری پرونده صورتحساب...";
             await using var db = MoadianDatabase.CreateContext();
@@ -54,28 +81,31 @@ public partial class InvoiceWorkspacePage : WorkspacePage
                 .SingleOrDefaultAsync(x => x.Id == _invoiceId)
                 ?? throw new InvalidOperationException("صورتحساب موردنظر در پایگاه داده پیدا نشد.");
 
-            _allocations = await db.PaymentAllocations.AsNoTracking()
+            var canViewAllocations = AccessControlContext.Current?.HasPermission(CompanyPermission.ViewAllocations) == true ||
+                                     AccessControlContext.Current?.HasPermission(CompanyPermission.ManageAllocations) == true;
+            var canViewOperations = AccessControlContext.Current?.HasPermission(CompanyPermission.ViewFinancialOperations) == true;
+            _allocations = canViewAllocations ? await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
                 .Where(x => x.InvoiceId == _invoiceId)
-                .ToListAsync();
+                .ToListAsync() : [];
             _allocations = _allocations.OrderByDescending(x => x.CreatedAtUtc).ToList();
 
             var transactionIds = _allocations.Select(x => x.FinancialTransactionId).Distinct().ToList();
-            var transactions = await db.FinancialTransactions.AsNoTracking()
+            var transactions = canViewOperations ? await db.FinancialTransactions.AsNoTracking()
                 .Include(x => x.Person)
                 .Include(x => x.Allocations).ThenInclude(x => x.Invoice).ThenInclude(x => x.Person)
                 .Where(x => transactionIds.Contains(x.Id))
-                .ToListAsync();
+                .ToListAsync() : [];
             transactions = transactions.OrderByDescending(x => x.TransactionDate)
                 .ThenByDescending(x => x.CreatedAtUtc).ToList();
 
-            var statusHistory = await db.PaymentAllocationStatusHistory.AsNoTracking()
+            var statusHistory = canViewAllocations ? await db.PaymentAllocationStatusHistory.AsNoTracking()
                 .Include(x => x.PaymentAllocation)
                 .Where(x => x.PaymentAllocation.InvoiceId == _invoiceId)
-                .ToListAsync();
+                .ToListAsync() : [];
             statusHistory = statusHistory.OrderByDescending(x => x.ChangedAtUtc).ToList();
 
-            List<FinancialTransactionEvent> transactionEvents = transactionIds.Count == 0
+            List<FinancialTransactionEvent> transactionEvents = !canViewOperations || transactionIds.Count == 0
                 ? []
                 : await db.FinancialTransactionEvents.AsNoTracking()
                     .Where(x => x.FinancialTransactionId.HasValue && transactionIds.Contains(x.FinancialTransactionId.Value))
@@ -120,10 +150,10 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             var confirmed = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
             var pending = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
             var rejected = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Rejected).Sum(x => x.AmountRial);
-            ConfirmedAmountText.Text = $"{FormatRial(confirmed)} ریال";
-            PendingAmountText.Text = $"{FormatRial(pending)} ریال";
-            RejectedAmountText.Text = $"{FormatRial(rejected)} ریال";
-            TransactionCountText.Text = transactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            ConfirmedAmountText.Text = canViewAllocations ? $"{FormatRial(confirmed)} ریال" : "—";
+            PendingAmountText.Text = canViewAllocations ? $"{FormatRial(pending)} ریال" : "—";
+            RejectedAmountText.Text = canViewAllocations ? $"{FormatRial(rejected)} ریال" : "—";
+            TransactionCountText.Text = canViewOperations ? transactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
 
             var allocationRows = _allocations.Select(x => new AllocationRow
             {
@@ -173,6 +203,8 @@ public partial class InvoiceWorkspacePage : WorkspacePage
 
     private async void CreateAllocatedTransaction_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(_transactionDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
         if (_remainingBalance <= 0)
         {
             MessageBox.Show(Window.GetWindow(this), "این صورتحساب مانده داخلی قابل تخصیص ندارد.",
@@ -191,6 +223,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
 
     private async void TransactionsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
         if (TransactionsGrid.SelectedItem is not TransactionRow row) return;
         try
         {
@@ -227,6 +260,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
 
     private void TransactionAllocationsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ViewInvoices);
         if (TransactionAllocationsGrid.SelectedItem is TransactionAllocationRow row &&
             row.InvoiceId != _invoiceId)
             InvoiceOpenRequested?.Invoke(row.InvoiceId, row.TaxInvoiceNumber);
