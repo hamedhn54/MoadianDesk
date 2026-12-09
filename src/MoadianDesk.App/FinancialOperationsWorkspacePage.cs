@@ -65,7 +65,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Background = Brushes.Transparent;
         _spaces.SelectionChanged += (_, _) => UpdateWorkspaceStatus();
         _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
-        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildPlaceholder("دریافت و پرداخت", "ثبت عملیات دریافت و پرداخت در یک فرم مرحله‌ای انجام می‌شود. انتخاب شخص از فهرست اشخاص موجود، تعیین مبلغ و تاریخ، انتخاب روش و ورود جزئیات اختصاصی همان روش در همین فضا قرار می‌گیرد.", "در بسته دوم، فرم مرحله‌ای و ثبت عملیات به این بخش متصل می‌شود."), "transactions"));
+        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildTransactionsWorkspace(), "transactions"));
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildPlaceholder("پیگیری و سوابق", "جست‌وجوی یکپارچه عملیات و تخصیص‌ها، فیلتر سال مالی و وضعیت، مشاهده ارتباط عملیات با صورتحساب‌ها و دسترسی به تاریخچه رویدادهای مالی.", "در بسته چهارم، فهرست‌های پیگیری و تاریخچه قابل جست‌وجو در این بخش پیاده‌سازی می‌شوند."), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
@@ -155,6 +155,33 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         panel.Children.Add(recentCard);
         scroll.Content = panel;
         return scroll;
+    }
+
+    private UIElement BuildTransactionsWorkspace()
+    {
+        var tabs = new TabControl
+        {
+            Margin = new Thickness(0, 4, 0, 0),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent
+        };
+        var payment = new FinancialTransactionsWindow(FinancialTransactionDirection.Payment);
+        var receipt = new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt);
+        payment.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+        receipt.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+        payment.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+        receipt.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+        tabs.Items.Add(new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment });
+        tabs.Items.Add(new TabItem { Header = "دریافت از مشتریان", Content = receipt });
+        return tabs;
+    }
+
+    private void OpenAllocationWorkspace()
+    {
+        if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
+            return;
+        tab.Content = new AllocationManagementPage();
+        _spaces.SelectedItem = tab;
     }
 
     private UIElement BuildPlaceholder(string title, string description, string nextStep)
