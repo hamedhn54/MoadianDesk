@@ -23,7 +23,7 @@
                         <TextBlock x:Name="DatabasePathText" Foreground="#64748B" TextWrapping="Wrap" Margin="0,9,0,0"/>
                         <TextBlock Text="نسخه پشتیبان شامل تمام اطلاعات اشخاص، صورتحساب‌ها، عملیات مالی، تخصیص‌ها، چک‌ها و سوابق آن‌هاست."
                                    Foreground="#475569" TextWrapping="Wrap" Margin="0,14,0,0"/>
-                        <Button Content="تهیه نسخه پشتیبان..." Click="CreateBackup_Click"
+                        <Button x:Name="CreateBackupButton" Content="تهیه نسخه پشتیبان..." Click="CreateBackup_Click"
                                 Height="42" Margin="0,18,0,0" Padding="16,8" HorizontalAlignment="Right"
                                 Background="#183153" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
                     </StackPanel>
