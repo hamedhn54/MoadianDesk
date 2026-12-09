@@ -289,7 +289,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         method.Items.Add(new ComboBoxItem { Content = "تهاتر", Tag = "Setoff" });
         method.Items.Add(new ComboBoxItem { Content = "چک", Tag = "Check" });
         method.Items.Add(new ComboBoxItem { Content = "اعتبار اسنادی", Tag = "LetterOfCredit" });
-        ComboBox person = FilterCombo("همه اشخاص");
+        ComboBox person = new() { MinWidth = 145, Height = 34, Margin = new Thickness(4), Padding = new Thickness(6) };
         var fromDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "از تاریخ شمسی" };
         var toDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "تا تاریخ شمسی" };
         var apply = new Button { Content = "اعمال فیلتر", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(4), Background = Brush("#17243A"), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
