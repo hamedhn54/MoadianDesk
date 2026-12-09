@@ -18,6 +18,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private readonly TextBlock _pendingMetric = new();
     private readonly TextBlock _checksMetric = new();
     private readonly DataGrid _recentGrid = new();
+    private TabControl? _transactionTabs;
+    private TabItem? _paymentTab;
+    private TabItem? _receiptTab;
     private bool _loaded;
 
     public FinancialOperationsWorkspacePage()
@@ -67,7 +70,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
         _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildTransactionsWorkspace(), "transactions"));
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
-        _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildPlaceholder("پیگیری و سوابق", "جست‌وجوی یکپارچه عملیات و تخصیص‌ها، فیلتر سال مالی و وضعیت، مشاهده ارتباط عملیات با صورتحساب‌ها و دسترسی به تاریخچه رویدادهای مالی.", "در بسته چهارم، فهرست‌های پیگیری و تاریخچه قابل جست‌وجو در این بخش پیاده‌سازی می‌شوند."), "tracking"));
+        _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
@@ -121,8 +124,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         quick.Margin = new Thickness(12, 0, 0, 0);
         var quickPanel = new StackPanel();
         quickPanel.Children.Add(SectionTitle("دسترسی سریع"));
-        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فضای دریافت و پرداخت", 1));
-        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فضای دریافت و پرداخت", 1));
+        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فرم دریافت از مشتریان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Receipt)));
+        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فرم پرداخت به تأمین‌کنندگان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Payment)));
         quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2));
         quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
         quick.Child = quickPanel;
@@ -171,9 +174,19 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         receipt.AllocationRequested += (_, _) => OpenAllocationWorkspace();
         payment.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
         receipt.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
-        tabs.Items.Add(new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment });
-        tabs.Items.Add(new TabItem { Header = "دریافت از مشتریان", Content = receipt });
+        _paymentTab = new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment };
+        _receiptTab = new TabItem { Header = "دریافت از مشتریان", Content = receipt };
+        tabs.Items.Add(_paymentTab);
+        tabs.Items.Add(_receiptTab);
+        _transactionTabs = tabs;
         return tabs;
+    }
+
+    private void OpenTransactionForm(FinancialTransactionDirection direction)
+    {
+        _spaces.SelectedIndex = 1;
+        if (_transactionTabs is not null)
+            _transactionTabs.SelectedItem = direction == FinancialTransactionDirection.Payment ? _paymentTab : _receiptTab;
     }
 
     private void OpenAllocationWorkspace()
@@ -237,11 +250,15 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Grid.SetColumn(arrow, 1);
         grid.Children.Add(arrow);
         button.Content = grid;
-        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        button.Click += (_, _) =>
+        {
+            if (action is not null) action();
+            else _spaces.SelectedIndex = targetTab;
+        };
         return button;
     }
 
-    private UIElement QuickAction(string title, string subtitle, int targetTab)
+    private UIElement QuickAction(string title, string subtitle, int targetTab, Action? action = null)
     {
         var button = new Button { Background = Brush("#F7F9FC"), BorderBrush = Brush("#E6EBF2"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
         button.Content = new StackPanel
