@@ -7,17 +7,30 @@ using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
+using MoadianDesk.Core.Formatting;
 
 namespace MoadianDesk.App;
 
 public partial class MainWindow : Window
 {
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+
     public MainWindow()
     {
         InitializeComponent();
         WorkspaceTabs.SelectedIndex = 0;
-        Loaded += async (_, _) => await LoadDashboardAsync();
+        UpdateTodayDate();
+        _clockTimer.Tick += (_, _) => UpdateTodayDate();
+        Loaded += async (_, _) =>
+        {
+            _clockTimer.Start();
+            await LoadDashboardAsync();
+        };
+        Closed += (_, _) => _clockTimer.Stop();
     }
+
+    private void UpdateTodayDate() =>
+        TodayDateText.Text = PersianDateFormatter.Format(DateOnly.FromDateTime(DateTime.Today));
 
     private async void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -186,10 +199,10 @@ public partial class MainWindow : Window
         page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
     }
-    private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
-    private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
-    private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
-    private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationManagementPage());
+    private void FinancialOperations_Click(object sender, RoutedEventArgs e) =>
+        OpenTab("مرکز عملیات مالی", "financial-operations", new FinancialOperationsWorkspacePage());
+    private void Calendar_Click(object sender, RoutedEventArgs e) =>
+        OpenTab("تقویم", "calendar", new CalendarWorkspacePage());
     private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow());
     private void FinancialReports_Click(object sender, RoutedEventArgs e) => OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage());
