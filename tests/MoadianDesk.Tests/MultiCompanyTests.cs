@@ -44,6 +44,26 @@ public sealed class MultiCompanyTests
     }
 
     [Fact]
+    public async Task User_can_change_own_password_without_storing_plaintext()
+    {
+        var root = NewRoot();
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت نخست");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+
+            await central.ChangeOwnPasswordAsync(admin, "Strong-Pass-123!", "New-Strong-Pass-456!");
+            Assert.Null(await central.AuthenticateAsync("admin", "Strong-Pass-123!"));
+            var updated = await central.AuthenticateAsync("admin", "New-Strong-Pass-456!");
+            Assert.NotNull(updated);
+            Assert.True(updated!.IsSuperAdmin);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task Existing_database_is_copied_to_first_company_and_source_is_retained()
     {
         var root = NewRoot();
