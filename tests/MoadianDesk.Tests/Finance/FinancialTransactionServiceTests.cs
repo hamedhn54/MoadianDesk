@@ -581,6 +581,78 @@ public sealed class FinancialTransactionServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(transaction.Id));
     }
 
+    [Fact]
+    public async Task RejectedAllocation_ReleasesOperationCapacityForAnotherInvoice()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, firstInvoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var secondInvoice = new Invoice
+        {
+            PersonId = person.Id,
+            Direction = InvoiceDirection.Purchase,
+            TaxInvoiceNumber = Guid.NewGuid().ToString("N"),
+            IssueDate = new DateOnly(2026, 10, 7),
+            TotalAmountRial = 1_000,
+            SystemSettlementBalanceRial = 1_000,
+            InternalBalanceRial = 1_000,
+            SystemStatus = "تأیید سیستمی",
+            IsEligibleForDefinitiveBalance = true
+        };
+        database.Context.Invoices.Add(secondInvoice);
+        await database.Context.SaveChangesAsync();
+
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            500, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(firstInvoice.Id, 500)]);
+        var firstAllocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(firstAllocation.Id, AllocationSystemStatus.Rejected);
+        
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(secondInvoice.Id, 500)]);
+
+        Assert.Equal(2, await database.Context.PaymentAllocations.CountAsync());
+        Assert.Equal(500, await database.Context.PaymentAllocations
+            .Where(x => x.SystemStatus != AllocationSystemStatus.Rejected && !x.IsFinanciallyReversed)
+            .SumAsync(x => x.AmountRial));
+    }
+
+    [Fact]
+    public async Task ChangeAllocationStatus_RejectsReactivationWhenOperationCapacityIsAlreadyUsed()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, firstInvoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var secondInvoice = new Invoice
+        {
+            PersonId = person.Id,
+            Direction = InvoiceDirection.Purchase,
+            TaxInvoiceNumber = Guid.NewGuid().ToString("N"),
+            IssueDate = new DateOnly(2026, 10, 7),
+            TotalAmountRial = 1_000,
+            SystemSettlementBalanceRial = 1_000,
+            InternalBalanceRial = 1_000,
+            SystemStatus = "تأیید سیستمی",
+            IsEligibleForDefinitiveBalance = true
+        };
+        database.Context.Invoices.Add(secondInvoice);
+        await database.Context.SaveChangesAsync();
+
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            500, new DateOnly(2026, 10, 10), null, []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(firstInvoice.Id, 500)]);
+        var rejectedAllocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(rejectedAllocation.Id, AllocationSystemStatus.Rejected);
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(secondInvoice.Id, 500)]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ChangeAllocationStatusAsync(rejectedAllocation.Id, AllocationSystemStatus.Confirmed));
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync(x => x.Id == firstInvoice.Id)).InternalBalanceRial);
+        Assert.Equal(AllocationSystemStatus.Rejected,
+            (await database.Context.PaymentAllocations.SingleAsync(x => x.Id == rejectedAllocation.Id)).SystemStatus);
+    }
+
     private sealed class TestDatabase : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
