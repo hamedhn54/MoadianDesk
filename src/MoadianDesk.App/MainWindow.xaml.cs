@@ -174,6 +174,7 @@ public partial class MainWindow : Window
     {
         var page = new InvoiceWorkspacePage(invoiceId);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
     }
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
