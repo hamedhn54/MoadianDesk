@@ -608,7 +608,7 @@ public sealed class CentralDatabase
         {
             var snapshot = Path.Combine(tempRoot, "central.db");
             CopySqliteDatabase(CentralDatabasePath, snapshot);
-            ValidateCentralDatabase(snapshot, validateCompanyFiles: false);
+            ValidateCentralDatabase(snapshot, validateCompanyFiles: true);
             File.WriteAllText(Path.Combine(tempRoot, "manifest.json"),
                 JsonSerializer.Serialize(new CentralBackupManifest(1, DateTime.UtcNow)));
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath))!);
@@ -729,9 +729,12 @@ public sealed class CentralDatabase
         while (reader.Read())
         {
             var fileName = reader.GetString(0);
-            if (!string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
-                !File.Exists(Path.Combine(CompaniesDirectory, fileName)))
+            if (!string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
+                throw new InvalidDataException("مسیر یکی از پایگاه‌های شرکت در پشتیبان مرکزی معتبر نیست.");
+            var companyPath = Path.Combine(CompaniesDirectory, fileName);
+            if (!File.Exists(companyPath))
                 throw new InvalidDataException("پایگاه داده یکی از شرکت‌های ثبت‌شده در بسته مرکزی موجود نیست؛ بازیابی متوقف شد.");
+            ValidateCompanyDatabase(companyPath);
         }
     }
 
