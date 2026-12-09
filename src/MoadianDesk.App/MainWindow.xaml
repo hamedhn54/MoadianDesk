@@ -95,8 +95,11 @@
                     <Setter Property="Foreground" Value="#425466" />
                     <Setter Property="BorderBrush" Value="#D5DEE8" />
                     <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="Padding" Value="7,6" />
-                    <Setter Property="Margin" Value="3,4,3,4" />
+                    <Setter Property="Padding" Value="8,5" />
+                    <Setter Property="Margin" Value="2,1,2,1" />
+                    <Setter Property="Height" Value="38" />
+                    <Setter Property="MinWidth" Value="90" />
+                    <Setter Property="MaxWidth" Value="180" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="VerticalContentAlignment" Value="Center" />
                     <Setter Property="Template">
@@ -105,7 +108,7 @@
                                 <Border x:Name="TabBorder" Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                        CornerRadius="6" Padding="{TemplateBinding Padding}">
                                     <ContentPresenter ContentSource="Header"
                                                       HorizontalAlignment="Stretch"
                                                       VerticalAlignment="Center"
@@ -141,7 +144,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled"
+                            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled" CanContentScroll="False">
                                 <ItemsPresenter />
                             </ScrollViewer>
