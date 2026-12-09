@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
@@ -71,9 +72,9 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             var invoiceEvents = invoice.ChangeHistory.Select(x => new EventRow
             {
                 DateLabel = PersianDateFormatter.Format(x.ObservedAtUtc),
-                EventLabel = $"تغییر صورتحساب: {x.ChangeType}",
+                EventLabel = InvoiceChangeEventLabel(x.ChangeType),
                 AmountLabel = "—",
-                Notes = x.ChangedFieldsJson ?? x.NewValuesJson ?? "تغییرات ثبت‌شده هنگام ورود اکسل"
+                Notes = FormatInvoiceChangeNotes(x.ChangedFieldsJson, x.NewValuesJson)
             });
             var financeEvents = transactionEvents.Select(x => new EventRow
             {
@@ -218,6 +219,79 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         if (TransactionAllocationsGrid.SelectedItem is TransactionAllocationRow row &&
             row.InvoiceId != _invoiceId)
             InvoiceOpenRequested?.Invoke(row.InvoiceId, row.TaxInvoiceNumber);
+    }
+
+    private static string InvoiceChangeEventLabel(string changeType) => changeType switch
+    {
+        "Created" => "ثبت صورتحساب",
+        "Updated" => "به‌روزرسانی صورتحساب",
+        "Imported" => "ورود صورتحساب از اکسل",
+        "Deleted" => "حذف صورتحساب",
+        _ => "تغییر اطلاعات صورتحساب"
+    };
+
+    private static string FormatInvoiceChangeNotes(string? changedFieldsJson, string? newValuesJson)
+    {
+        var json = !string.IsNullOrWhiteSpace(changedFieldsJson) ? changedFieldsJson : newValuesJson;
+        if (string.IsNullOrWhiteSpace(json))
+            return "تغییرات صورتحساب ثبت شد.";
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return "جزئیات تغییرات صورتحساب ثبت شده است.";
+
+            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SystemStatus"] = "وضعیت سامانه",
+                ["SettlementMethod"] = "روش تسویه",
+                ["IssueDate"] = "تاریخ صدور",
+                ["SubjectType"] = "نوع شخص",
+                ["TotalAmountRial"] = "مبلغ کل",
+                ["TaxInvoiceNumber"] = "شماره مالیاتی",
+                ["SettlementStatus"] = "وضعیت تسویه",
+                ["Buyer"] = "خریدار",
+                ["Seller"] = "فروشنده",
+                ["Description"] = "شرح"
+            };
+
+            var parts = document.RootElement.EnumerateObject()
+                .Select(property =>
+                {
+                    if (!labels.TryGetValue(property.Name, out var label))
+                        return null;
+
+                    var value = property.Value.ValueKind switch
+                    {
+                        JsonValueKind.String => property.Value.GetString(),
+                        JsonValueKind.Number => property.Value.ToString(),
+                        JsonValueKind.True => "بله",
+                        JsonValueKind.False => "خیر",
+                        JsonValueKind.Null => "—",
+                        _ => null
+                    };
+
+                    if (string.IsNullOrWhiteSpace(value))
+                        return null;
+
+                    if (property.Name.Equals("TotalAmountRial", StringComparison.OrdinalIgnoreCase) &&
+                        long.TryParse(value, out var amount))
+                        value = $"{amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
+
+                    return $"{label}: {value}";
+                })
+                .Where(x => x is not null)
+                .ToList();
+
+            return parts.Count > 0
+                ? string.Join(" | ", parts)
+                : "اطلاعات صورتحساب به‌روزرسانی شد.";
+        }
+        catch (JsonException)
+        {
+            return "اطلاعات صورتحساب به‌روزرسانی شد.";
+        }
     }
 
     private static string AllocationStatusLabel(PaymentAllocation allocation) =>
