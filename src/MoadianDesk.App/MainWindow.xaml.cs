@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Data;
@@ -102,19 +103,35 @@ public partial class MainWindow : Window
 
     private void UpdateWorkspaceTabWidths()
     {
-        if (WorkspaceTabs.ActualWidth <= 0 || WorkspaceTabs.Items.Count == 0)
-            return;
-
-        var tabWidth = Math.Max(64, (WorkspaceTabs.ActualWidth - 12) / WorkspaceTabs.Items.Count);
         foreach (var tab in WorkspaceTabs.Items.OfType<TabItem>())
         {
+            if (tab.Header is not Grid header)
+                continue;
+
+            var title = header.Children.OfType<TextBlock>().FirstOrDefault();
+            if (title is null)
+                continue;
+
+            var typeface = new System.Windows.Media.Typeface(
+                title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch);
+            var formattedTitle = new System.Windows.Media.FormattedText(
+                title.Text ?? string.Empty,
+                CultureInfo.CurrentCulture,
+                FlowDirection.RightToLeft,
+                typeface,
+                title.FontSize,
+                System.Windows.Media.Brushes.Black,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+            // Reserve room for the close button, spacing, padding and borders.
+            var desiredWidth = formattedTitle.WidthIncludingTrailingWhitespace + 44;
+            var tabWidth = Math.Clamp(desiredWidth, 90, 180);
+
+            tab.MinWidth = 90;
+            tab.MaxWidth = 180;
             tab.Width = tabWidth;
-            if (tab.Header is Grid header)
-            {
-                header.Width = Math.Max(48, tabWidth - 8);
-                if (header.Children.OfType<TextBlock>().FirstOrDefault() is { } title)
-                    title.Width = Math.Max(24, tabWidth - 34);
-            }
+            header.Width = tabWidth - 16;
+            title.Width = Math.Max(24, header.Width - 25);
         }
     }
 
@@ -153,14 +170,14 @@ public partial class MainWindow : Window
     {
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null) { WorkspaceTabs.SelectedItem = existing; return; }
-        var tab = new TabItem { Tag = key, Content = page, MinWidth = 64 };
-        var header = new Grid { Width = 150, MinWidth = 48 };
+        var tab = new TabItem { Tag = key, Content = page, MinWidth = 90, MaxWidth = 180 };
+        var header = new Grid { Width = 134, MinWidth = 64 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titleText = new TextBlock
         {
             Text = title,
-            Width = 116,
+            Width = double.NaN,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 11,
