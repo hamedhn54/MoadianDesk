@@ -137,8 +137,26 @@ public partial class MainWindow : Window
 
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
     private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
-    private void Suppliers_Click(object sender, RoutedEventArgs e) => OpenTab("تأمین‌کنندگان", "suppliers", new DataBrowserWindow(DataBrowserMode.Suppliers));
-    private void Customers_Click(object sender, RoutedEventArgs e) => OpenTab("مشتریان", "customers", new DataBrowserWindow(DataBrowserMode.Customers));
+    private void Suppliers_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.Suppliers);
+        page.PersonOpenRequested += OpenPersonWorkspace;
+        OpenTab("تأمین‌کنندگان", "suppliers", page);
+    }
+    private void Customers_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new DataBrowserWindow(DataBrowserMode.Customers);
+        page.PersonOpenRequested += OpenPersonWorkspace;
+        OpenTab("مشتریان", "customers", page);
+    }
+
+    private void OpenPersonWorkspace(Guid personId, PersonRoleType role)
+    {
+        var page = new PersonWorkspacePage(personId, role);
+        page.InvoiceOpenRequested += OpenInvoiceWorkspace;
+        var title = role == PersonRoleType.Customer ? "پرونده مشتری" : "پرونده تأمین‌کننده";
+        OpenTab(title, $"person-{personId:N}-{role}", page);
+    }
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
         var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
