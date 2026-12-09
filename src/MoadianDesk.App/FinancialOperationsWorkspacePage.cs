@@ -315,7 +315,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             var all = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
             var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
-            var personId = person.SelectedValue is Guid id ? id : (Guid?)null;
+            var personId = person.SelectedValue is Guid id && id != Guid.Empty ? id : (Guid?)null;
             DateOnly? from = TryParseHistoryDate(fromDate.Text, out var fromValue) ? fromValue : null;
             DateOnly? to = TryParseHistoryDate(toDate.Text, out var toValue) ? toValue : null;
             var rows = all.Where(x =>
