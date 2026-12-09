@@ -33,6 +33,9 @@ public sealed class CompanySelectionWindow : Window
         var open = new Button { Content = "ورود به شرکت انتخاب‌شده", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0) };
         open.Click += Open_Click;
         actions.Children.Add(open);
+        var changePassword = new Button { Content = "تغییر رمز عبور", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0) };
+        changePassword.Click += ChangePassword_Click;
+        actions.Children.Add(changePassword);
         if (_user.IsSuperAdmin)
         {
             var manage = new Button { Content = "مدیریت شرکت‌ها و کاربران", Padding = new Thickness(14, 8, 14, 8) };
@@ -72,6 +75,11 @@ public sealed class CompanySelectionWindow : Window
             DialogResult = true;
         }
         catch (Exception ex) { _status.Text = ex.Message; }
+    }
+
+    private void ChangePassword_Click(object sender, RoutedEventArgs e)
+    {
+        new ChangeOwnPasswordWindow(_central, _user) { Owner = this }.ShowDialog();
     }
 
     private async void Manage_Click(object sender, RoutedEventArgs e)
