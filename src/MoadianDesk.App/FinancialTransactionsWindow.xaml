@@ -152,10 +152,13 @@
                                 <DataGridTextColumn Header="روش" Binding="{Binding MethodLabel}" Width="150"/>
                                 <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding AmountLabel}" Width="150"/>
                                 <DataGridTextColumn Header="تخصیص‌یافته (ریال)" Binding="{Binding AllocatedLabel}" Width="160"/>
-                                <DataGridTemplateColumn Header="عملیات" Width="85">
+                                <DataGridTemplateColumn Header="عملیات" Width="155">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="ویرایش" Tag="{Binding Id}" IsEnabled="{Binding CanEdit}" Click="EditTransaction_Click" Padding="8,3"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="ویرایش" Tag="{Binding Id}" IsEnabled="{Binding CanEdit}" Click="EditTransaction_Click" Padding="7,3" Margin="0,0,5,0"/>
+                                                <Button Content="حذف" Tag="{Binding Id}" IsEnabled="{Binding CanDelete}" Click="DeleteTransaction_Click" Padding="7,3"/>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
