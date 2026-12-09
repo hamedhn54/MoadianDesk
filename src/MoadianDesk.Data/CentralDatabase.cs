@@ -46,6 +46,12 @@ public sealed class CentralDatabase
         command.CommandText = """
             PRAGMA journal_mode = WAL;
             PRAGMA foreign_keys = ON;
+            CREATE TABLE IF NOT EXISTS CentralSchemaVersions (
+                Version INTEGER NOT NULL PRIMARY KEY,
+                AppliedAtUtc TEXT NOT NULL
+            );
+            INSERT OR IGNORE INTO CentralSchemaVersions (Version, AppliedAtUtc)
+            VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
             CREATE TABLE IF NOT EXISTS LocalUsers (
                 Id TEXT NOT NULL PRIMARY KEY,
                 Username TEXT NOT NULL,
@@ -135,6 +141,7 @@ public sealed class CentralDatabase
         {
             await using (var companyDb = MoadianDatabase.CreateContext(companyPath))
                 await MoadianDatabase.InitializeAsync(companyDb, cancellationToken);
+            ValidateCompanyDatabase(companyPath);
 
             var (hash, salt) = HashPassword(password);
             var userId = Guid.NewGuid();
@@ -697,10 +704,23 @@ public sealed class CentralDatabase
         {
             schema.CommandText = """
                 SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
-                AND name IN ('LocalUsers','Companies','UserCompanyAccess','UserCompanyPermissions','SecurityAuditEvents');
+                AND name IN ('CentralSchemaVersions','LocalUsers','Companies','UserCompanyAccess','UserCompanyPermissions','SecurityAuditEvents');
                 """;
-            if (Convert.ToInt32(schema.ExecuteScalar()) != 5)
+            if (Convert.ToInt32(schema.ExecuteScalar()) != 6)
                 throw new InvalidDataException("ساختار پایگاه مرکزی ناقص است.");
+        }
+        using (var foreignKeys = connection.CreateCommand())
+        {
+            foreignKeys.CommandText = "PRAGMA foreign_key_check;";
+            using var violations = foreignKeys.ExecuteReader();
+            if (violations.Read())
+                throw new InvalidDataException("رابطه‌های پایگاه مرکزی دارای ناسازگاری هستند.");
+        }
+        using (var version = connection.CreateCommand())
+        {
+            version.CommandText = "SELECT COALESCE(MAX(Version), 0) FROM CentralSchemaVersions;";
+            if (Convert.ToInt32(version.ExecuteScalar()) != 1)
+                throw new InvalidDataException("نسخه ساختار پایگاه مرکزی پشتیبانی نمی‌شود.");
         }
         if (!validateCompanyFiles) return;
         using var companies = connection.CreateCommand();
@@ -788,6 +808,32 @@ public sealed class CentralDatabase
         command.Parameters.AddWithValue("$details", details is null ? DBNull.Value : details);
         command.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static void ValidateCompanyDatabase(string path)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadOnly, ForeignKeys = true, Pooling = false
+        }.ToString());
+        connection.Open();
+        using (var integrity = connection.CreateCommand())
+        {
+            integrity.CommandText = "PRAGMA integrity_check;";
+            if (!string.Equals(Convert.ToString(integrity.ExecuteScalar()), "ok", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("بررسی سلامت پایگاه شرکت پس از انتقال ناموفق بود.");
+        }
+        using (var foreignKeys = connection.CreateCommand())
+        {
+            foreignKeys.CommandText = "PRAGMA foreign_key_check;";
+            using var violations = foreignKeys.ExecuteReader();
+            if (violations.Read())
+                throw new InvalidDataException("روابط داده‌ای پایگاه شرکت پس از انتقال ناسازگار است.");
+        }
+        using var version = connection.CreateCommand();
+        version.CommandText = "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersions\";";
+        if (Convert.ToInt32(version.ExecuteScalar()) != 7)
+            throw new InvalidDataException("نسخه ساختار پایگاه شرکت پس از انتقال با نسخه برنامه سازگار نیست.");
     }
 
     private static void CopySqliteDatabase(string sourcePath, string destinationPath)
