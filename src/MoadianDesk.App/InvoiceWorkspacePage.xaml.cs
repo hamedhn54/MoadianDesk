@@ -45,8 +45,6 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             ? Visibility.Visible : Visibility.Collapsed;
         PersonNameText.Visibility = session.HasPermission(CompanyPermission.ViewPeople)
             ? Visibility.Visible : Visibility.Collapsed;
-        var createPermission = _transactionDirection == FinancialTransactionDirection.Payment
-            ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt;
         CreateAllocatedTransactionButton.Visibility =
             session.HasPermission(CompanyPermission.ManageAllocations) &&
             (session.HasPermission(CompanyPermission.CreatePayment) || session.HasPermission(CompanyPermission.CreateReceipt))
@@ -138,7 +136,14 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             TotalAmountText.Text = $"{FormatRial(invoice.TotalAmountRial)} ریال";
             SystemBalanceText.Text = $"{FormatRial(TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial))} ریال";
             InternalBalanceText.Text = $"{FormatRial(invoice.InternalBalanceRial)} ریال";
-            CreateAllocatedTransactionButton.IsEnabled = invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse && invoice.SystemSettlementBalanceRial > 0 && invoice.InternalBalanceRial > 0;
+            var session = AccessControlContext.Current;
+            var canCreateForDirection = session is null ||
+                session.HasPermission(_transactionDirection == FinancialTransactionDirection.Payment
+                    ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+            CreateAllocatedTransactionButton.Visibility = session is null ||
+                (canCreateForDirection && session.HasPermission(CompanyPermission.ManageAllocations))
+                    ? Visibility.Visible : Visibility.Collapsed;
+            CreateAllocatedTransactionButton.IsEnabled = canCreateForDirection && invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse && invoice.SystemSettlementBalanceRial > 0 && invoice.InternalBalanceRial > 0;
             EligibilityText.Text = invoice.IsVoided ? "این صورتحساب باطل شده و در مانده قطعی عملیاتی لحاظ نمی‌شود."
                 : invoice.IsRejected ? "این صورتحساب رد شده و در مانده قطعی عملیاتی لحاظ نمی‌شود."
                 : invoice.IsAwaitingResponse ? "وضعیت صورتحساب در انتظار واکنش است؛ مانده داخلی قطعی از آن محاسبه نمی‌شود."
