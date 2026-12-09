@@ -72,7 +72,7 @@
                     </ComboBox>
                 </StackPanel>
                 <StackPanel x:Name="CompanyFilters" Orientation="Horizontal" Margin="0,12,0,0" Visibility="Collapsed">
-                    <TextBlock Text="نقش شرکت" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="CompanyRoleFilterLabel" Text="نقش شرکت" VerticalAlignment="Center" Foreground="{StaticResource Brush.Muted}" Margin="0,0,8,0"/>
                     <ComboBox x:Name="CompanyRoleFilter" Width="175" Height="34" SelectionChanged="Filter_SelectionChanged">
                         <ComboBoxItem Content="همه شرکت‌ها" Tag="All"/>
                         <ComboBoxItem Content="مشتری" Tag="Customer"/>
