@@ -147,26 +147,48 @@ public partial class BackupRestoreWindow : WorkspacePage
     private static string CreateVerifiedBackup(string sourcePath, string destinationPath)
     {
         if (!File.Exists(sourcePath))
-            throw new FileNotFoundException("پایگاه داده اصلی برنامه پیدا نشد.", sourcePath);
+            throw new FileNotFoundException("پایگاه داده مبدأ پیدا نشد.", sourcePath);
 
-        var destinationDirectory = Path.GetDirectoryName(destinationPath);
-        if (!string.IsNullOrWhiteSpace(destinationDirectory))
-            Directory.CreateDirectory(destinationDirectory);
-
-        if (File.Exists(destinationPath))
-            File.Delete(destinationPath);
-
-        CopyDatabase(sourcePath, destinationPath);
-        try
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            _ = ValidateBackup(destinationPath);
-            return destinationPath;
-        }
-        catch
+            DataSource = sourcePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString()))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            TryDelete(destinationPath);
-            throw;
+            DataSource = destinationPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
         }
+        NormalizeSnapshot(destinationPath);
+        _ = ValidateBackup(destinationPath);
+        return destinationPath;
+    }
+
+    private static void NormalizeSnapshot(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false
+        }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;";
+            command.ExecuteNonQuery();
+        }
+        TryDelete(path + "-wal");
+        TryDelete(path + "-shm");
     }
 
     private static string RestoreDatabase(string databasePath, string backupPath)
