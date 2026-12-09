@@ -232,6 +232,53 @@ public sealed class CentralDatabase
         };
     }
 
+    public async Task<IReadOnlyList<LocalCompany>> GetCompanyDirectoryAsync(
+        LocalUserSession actor, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id, Name, DatabaseFileName, IsActive FROM Companies ORDER BY Name;";
+        var companies = new List<LocalCompany>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var id = Guid.Parse(reader.GetString(0));
+            companies.Add(new LocalCompany(id, reader.GetString(1),
+                Path.Combine(CompaniesDirectory, reader.GetString(2)), reader.GetInt32(3) == 1));
+        }
+        return companies;
+    }
+
+    public async Task RenameCompanyAsync(
+        LocalUserSession actor, Guid companyId, string name, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        name = NormalizeRequired(name, "نام شرکت");
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Companies SET Name = $name WHERE Id = $id;";
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$id", companyId.ToString("D"));
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("شرکت انتخاب‌شده پیدا نشد.");
+        await InsertAuditAsync(connection, null, actor.UserId, "CompanyRenamed", $"Company={companyId}; Name={name}", cancellationToken);
+    }
+
+    public async Task SetCompanyActiveAsync(
+        LocalUserSession actor, Guid companyId, bool active, CancellationToken cancellationToken = default)
+    {
+        DemandAdministrator(actor);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Companies SET IsActive = $active WHERE Id = $id;";
+        command.Parameters.AddWithValue("$active", active ? 1 : 0);
+        command.Parameters.AddWithValue("$id", companyId.ToString("D"));
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("شرکت انتخاب‌شده پیدا نشد.");
+        await InsertAuditAsync(connection, null, actor.UserId, active ? "CompanyActivated" : "CompanyBlocked", companyId.ToString("D"), cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LocalCompany>> GetCompaniesAsync(
         LocalUserSession session, CancellationToken cancellationToken = default)
     {
