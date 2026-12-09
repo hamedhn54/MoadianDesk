@@ -168,7 +168,7 @@ public sealed class MultiCompanyTests
 
             await central.CreateUserAsync(admin, "blocked-user", "کاربر", "Blocked-Pass-123!",
                 operational: true, [company.Id], []);
-            var user = Assert.Single((await central.GetUsersAsync(admin)).Where(x => x.Username == "blocked-user"));
+            var user = Assert.Single(await central.GetUsersAsync(admin), x => x.Username == "blocked-user");
             await central.SetUserActiveAsync(admin, user.Id, false);
             Assert.Null(await central.AuthenticateAsync("blocked-user", "Blocked-Pass-123!"));
             await central.SetUserActiveAsync(admin, user.Id, true);
