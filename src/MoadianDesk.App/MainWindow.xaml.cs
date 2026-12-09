@@ -71,6 +71,10 @@ public partial class MainWindow : Window
 
     private void SwitchCompany_Click(object sender, RoutedEventArgs e)
     {
+        var answer = MessageBox.Show(this,
+            "با تغییر شرکت، همه Workspaceهای باز و فرم‌های ثبت‌نشده بسته می‌شوند و اطلاعات ذخیره‌نشده منتقل نخواهد شد.\n\nآیا می‌خواهید به انتخاب شرکت بازگردید؟",
+            "تغییر شرکت فعال", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
         RequestCompanySwitch = true;
         Close();
     }
