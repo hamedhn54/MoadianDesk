@@ -50,6 +50,10 @@ public static class AccessControlContext
             case PaymentAllocationStatusHistory:
                 session.Demand(CompanyPermission.ManageAllocations);
                 break;
+            case CheckInstrument check when state == Microsoft.EntityFrameworkCore.EntityState.Added:
+                session.Demand(check.Direction == CheckDirection.Issued
+                    ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+                break;
             case CheckInstrument:
                 session.Demand(CompanyPermission.ManageChecks);
                 break;
