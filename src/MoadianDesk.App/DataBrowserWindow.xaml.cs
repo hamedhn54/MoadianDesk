@@ -72,6 +72,7 @@ public partial class DataBrowserWindow : WorkspacePage
         DirectionFilter.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
         DirectionFilterLabel.Visibility = FixedInvoiceDirection.HasValue ? Visibility.Collapsed : Visibility.Visible;
         CompanyRoleFilter.Visibility = Visibility.Collapsed;
+        CompanyRoleFilterLabel.Visibility = Visibility.Collapsed;
         TableViewButton.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
         CardViewButton.Visibility = IsPersonMode ? Visibility.Visible : Visibility.Collapsed;
         if (IsPersonMode)
