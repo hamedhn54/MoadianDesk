@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.ComponentModel;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
@@ -14,11 +17,20 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     private readonly FinancialTransactionDirection _fixedDirection;
     private Guid? _editingTransactionId;
     private Guid? _editingCheckId;
+    private List<PersonChoice> _allPeople = [];
+    private ICollectionView? _peopleView;
+    private int _wizardStep = 1;
+    private bool _suppressPersonFilter;
+
+    public event EventHandler? AllocationRequested;
+    public event EventHandler? OverviewRequested;
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction)
     {
         _fixedDirection = direction;
         InitializeComponent();
+        PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
+        UpdateWizardStep(1);
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckActionDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         CheckIssueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
@@ -58,7 +70,154 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         AmountText.IsEnabled = !isCheck;
     }
 
-    private void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+    private void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PersonCombo.SelectedItem is PersonChoice selected)
+        {
+            _suppressPersonFilter = true;
+            if (_peopleView is not null) _peopleView.Filter = null;
+            PersonCombo.Text = selected.DisplayName;
+            _suppressPersonFilter = false;
+        }
+    }
+
+    private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressPersonFilter || _peopleView is null || PersonCombo.SelectedItem is PersonChoice)
+            return;
+        var search = PersonCombo.Text?.Trim() ?? string.Empty;
+        _peopleView.Filter = item => item is PersonChoice person &&
+            (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+        _peopleView.Refresh();
+        PersonCombo.IsDropDownOpen = true;
+        PersonCombo.CaretIndex = PersonCombo.Text.Length;
+    }
+
+    private void StepNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (_wizardStep == 1)
+        {
+            if (PersonCombo.SelectedValue is not Guid)
+            {
+                MessageBox.Show(Window.GetWindow(this), "شخص را از فهرست نتایج انتخاب کنید.", "انتخاب شخص",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                PersonCombo.Focus();
+                PersonCombo.IsDropDownOpen = true;
+                return;
+            }
+            UpdateWizardStep(2);
+            return;
+        }
+        if (_wizardStep == 2 && ValidateStepTwo())
+        {
+            UpdateReviewSummary();
+            UpdateWizardStep(3);
+        }
+    }
+
+    private bool ValidateStepTwo()
+    {
+        if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
+            !Enum.TryParse<FinancialTransactionMethod>(methodItem.Tag?.ToString(), out var method))
+        {
+            MessageBox.Show(Window.GetWindow(this), "روش دریافت یا پرداخت را انتخاب کنید.", "روش عملیات",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (method == FinancialTransactionMethod.Check)
+        {
+            if (string.IsNullOrWhiteSpace(CheckNumberText.Text) ||
+                !TryParseJalaliDate(CheckIssueDateText.Text, out var issueDate) ||
+                !TryParseJalaliDate(CheckDueDateText.Text, out var dueDate) || dueDate < issueDate ||
+                !TryParseRial(CheckAmountText.Text, out var checkAmount) || checkAmount <= 0)
+            {
+                MessageBox.Show(Window.GetWindow(this),
+                    "شماره چک، تاریخ‌های معتبر و مبلغ بیشتر از صفر را وارد کنید؛ سررسید نباید قبل از صدور باشد.",
+                    "اطلاعات چک ناقص است", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            return true;
+        }
+        if (!TryParseRial(AmountText.Text, out var amount) || amount <= 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "مبلغ باید عدد صحیح و بیشتر از صفر باشد.",
+                "مبلغ عملیات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (!TryParseJalaliDate(DateText.Text, out _))
+        {
+            MessageBox.Show(Window.GetWindow(this), "تاریخ شمسی عملیات معتبر نیست.",
+                "تاریخ عملیات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return true;
+    }
+
+    private void StepBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_wizardStep > 1) UpdateWizardStep(_wizardStep - 1);
+    }
+
+    private void UpdateWizardStep(int step)
+    {
+        _wizardStep = Math.Clamp(step, 1, 3);
+        StepOnePanel.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+        StepTwoPanel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+        StepThreePanel.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        PostSavePanel.Visibility = Visibility.Collapsed;
+        StepBackButton.Visibility = _wizardStep > 1 ? Visibility.Visible : Visibility.Collapsed;
+        StepNextButton.Visibility = _wizardStep < 3 ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        var active = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 240, 248));
+        StepOneIndicator.Background = _wizardStep == 1 ? active : System.Windows.Media.Brushes.Transparent;
+        StepTwoIndicator.Background = _wizardStep == 2 ? active : System.Windows.Media.Brushes.Transparent;
+        StepThreeIndicator.Background = _wizardStep == 3 ? active : System.Windows.Media.Brushes.Transparent;
+        StatusText.Text = _wizardStep switch
+        {
+            1 => "مرحله اول: شخص، مبلغ و تاریخ را وارد کنید.",
+            2 => "مرحله دوم: روش عملیات و جزئیات وابسته به آن را تعیین کنید.",
+            _ => "مرحله سوم: اطلاعات را بازبینی و سپس ثبت نهایی کنید."
+        };
+    }
+
+    private void UpdateReviewSummary()
+    {
+        var person = PersonCombo.SelectedItem as PersonChoice;
+        var method = (MethodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "—";
+        var isCheck = MethodCombo.SelectedItem is ComboBoxItem item && item.Tag?.ToString() == "Check";
+        ReviewDirectionText.Text = SelectedDirection == FinancialTransactionDirection.Payment ? "پرداخت به تأمین‌کننده" : "دریافت از مشتری";
+        ReviewPersonText.Text = person?.DisplayName ?? "—";
+        ReviewAmountText.Text = isCheck
+            ? (TryParseRial(CheckAmountText.Text, out var checkAmount) ? $"{checkAmount:N0} ریال" : "—")
+            : (TryParseRial(AmountText.Text, out var amount) ? $"{amount:N0} ریال" : "—");
+        ReviewDateText.Text = isCheck ? $"{CheckIssueDateText.Text} · سررسید {CheckDueDateText.Text}" : DateText.Text;
+        ReviewMethodText.Text = isCheck ? $"{method} · شماره {CheckNumberText.Text}" : method;
+        ReviewDescriptionText.Text = string.IsNullOrWhiteSpace(DescriptionText.Text) ? "—" : DescriptionText.Text.Trim();
+        ReviewNoticeText.Text = isCheck
+            ? "چک پس از ثبت در فهرست چک‌ها قرار می‌گیرد؛ اثر عملیات و امکان تخصیص پس از وصول فعال می‌شود."
+            : "ثبت عملیات مانده صورتحساب را تغییر نمی‌دهد؛ تخصیص در فضای مستقل مدیریت می‌شود.";
+    }
+
+    private void ShowPostSaveChoices(bool canAllocate, string message)
+    {
+        StepOnePanel.Visibility = StepTwoPanel.Visibility = StepThreePanel.Visibility = Visibility.Collapsed;
+        PostSavePanel.Visibility = Visibility.Visible;
+        StepBackButton.Visibility = StepNextButton.Visibility = SaveButton.Visibility = Visibility.Collapsed;
+        PostSaveAllocationButton.Visibility = canAllocate ? Visibility.Visible : Visibility.Collapsed;
+        PostSaveMessageText.Text = message;
+        StatusText.Text = "انتخاب کنید گام بعدی چه باشد.";
+    }
+
+    private void NewTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        ResetEditForm();
+        PersonCombo.SelectedIndex = -1;
+        PersonCombo.Text = string.Empty;
+        UpdateWizardStep(1);
+    }
+
+    private void GoAllocations_Click(object sender, RoutedEventArgs e) => AllocationRequested?.Invoke(this, EventArgs.Empty);
+    private void BackToOverview_Click(object sender, RoutedEventArgs e) => OverviewRequested?.Invoke(this, EventArgs.Empty);
 
     private async Task LoadPeopleAsync()
     {
@@ -72,8 +231,11 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .OrderBy(person => person.DisplayName)
             .Select(person => new PersonChoice { Id = person.Id, DisplayName = person.DisplayName })
             .ToListAsync();
-        PersonCombo.ItemsSource = people;
-        PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+        _allPeople = people;
+        _peopleView = CollectionViewSource.GetDefaultView(_allPeople);
+        PersonCombo.ItemsSource = _peopleView;
+        PersonCombo.SelectedIndex = -1;
+        PersonCombo.Text = string.Empty;
         if (people.Count == 0)
             StatusText.Text = SelectedDirection == FinancialTransactionDirection.Payment
                 ? "هنوز تأمین‌کننده‌ای ثبت نشده است؛ ابتدا فایل خرید نسیه را وارد کنید."
@@ -141,6 +303,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             SaveButton.Content = "ذخیره ویرایش چک";
             CancelEditButton.Visibility = Visibility.Visible;
             StatusText.Text = "ویرایش چک فعال است؛ فقط چک‌های هنوز وصول‌نشده قابل اصلاح هستند.";
+            UpdateWizardStep(2);
             CheckNumberText.Focus();
         }
         catch (Exception ex)
@@ -277,6 +440,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             SaveButton.Content = "ذخیره ویرایش";
             CancelEditButton.Visibility = Visibility.Visible;
             StatusText.Text = "حالت ویرایش فعال است؛ پس از ذخیره، سابقه اصلاح در تاریخچه ثبت می‌شود.";
+            UpdateWizardStep(1);
             AmountText.Focus();
         }
         catch (Exception ex)
@@ -300,7 +464,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
         MethodCombo.SelectedIndex = 0;
-        SaveButton.Content = "ثبت عملیات";
+        SaveButton.Content = "ثبت نهایی";
         CancelEditButton.Visibility = Visibility.Collapsed;
         StatusText.Text = "عملیات مالی جدید را وارد کنید.";
     }
@@ -355,13 +519,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     await checkService.CreateCheckAsync(personId, SelectedDirection, CheckNumberText.Text,
                         checkAmount, issueDate, dueDate, SayadIdentifierText.Text, BankNameText.Text,
                         BranchNameText.Text, AccountHolderText.Text, DescriptionText.Text);
-                    CheckNumberText.Clear();
-                    CheckAmountText.Text = "0";
-                    SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
-                    DescriptionText.Clear();
-                    StatusText.Text = "چک ذخیره شد؛ فرم برای ثبت عملیات بعدی باز است.";
-                    MessageBox.Show(Window.GetWindow(this), "اطلاعات چک با موفقیت ذخیره شد.",
-                        "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowPostSaveChoices(false, "اطلاعات چک ثبت شد. تا زمان وصول، اثری بر مانده صورتحساب ندارد.");
                 }
                 await LoadChecksAsync();
                 return;
@@ -383,11 +541,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             else
             {
                 await service.CreateUnallocatedAsync(input);
-                AmountText.Text = "0";
-                DescriptionText.Clear();
-                MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت ذخیره شد.",
-                    "ذخیره موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-                StatusText.Text = "عملیات ذخیره شد؛ فرم برای ثبت مورد بعدی باز است.";
+                ShowPostSaveChoices(true, "عملیات با موفقیت ثبت شد. می‌توانید به مدیریت تخصیص بروید، عملیات دیگری ثبت کنید یا به نمای کلی بازگردید.");
             }
             await LoadRecentTransactionsAsync();
         }
