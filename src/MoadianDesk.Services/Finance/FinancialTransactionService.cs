@@ -56,6 +56,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         if (!await _db.Persons.AnyAsync(x => x.Id == personId, cancellationToken))
             throw new InvalidOperationException("شخص انتخاب‌شده پیدا نشد.");
+        var normalizedCheckNumber = NormalizeCheckNumber(checkNumber);
+        var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+            .Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+        if (existingNumbers.Any(x => NormalizeCheckNumber(x) == normalizedCheckNumber))
+            throw new InvalidOperationException("این شماره چک قبلاً در دفتر چک‌ها ثبت شده است.");
         var check = new CheckInstrument {
             PersonId = personId,
             Direction = direction == FinancialTransactionDirection.Receipt ? CheckDirection.Received : CheckDirection.Issued,
@@ -88,6 +93,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("فقط چک ثبت‌شده و هنوز وصول‌نشده قابل ویرایش است؛ چک‌های وصول‌شده یا دارای سابقه چرخه باید از مسیر اصلاحات حسابرسی بررسی شوند.");
         if (!await _db.Persons.AnyAsync(x => x.Id == input.PersonId, cancellationToken))
             throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+        var normalizedCheckNumber = NormalizeCheckNumber(input.CheckNumber);
+        var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+            .Where(x => x.Id != checkId).Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+        if (existingNumbers.Any(x => NormalizeCheckNumber(x) == normalizedCheckNumber))
+            throw new InvalidOperationException("این شماره چک قبلاً در دفتر چک‌ها ثبت شده است.");
 
         var old = $"شخص: {check.PersonId}، جهت: {check.Direction}، شماره: {check.CheckNumber}، مبلغ: {check.AmountRial:N0}، صدور: {check.InstrumentDate:yyyy-MM-dd}، سررسید: {check.DueDate:yyyy-MM-dd}، صیادی: {check.SayadIdentifier}، بانک: {check.BankName}، شعبه: {check.BranchName}، صاحب حساب: {check.AccountHolder}";
         check.PersonId = input.PersonId;
@@ -758,4 +768,16 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await dbTransaction.CommitAsync(cancellationToken);
         return transaction;
     }
+    private static string NormalizeCheckNumber(string value)
+    {
+        var normalized = value.Trim().ToUpperInvariant();
+        return normalized
+            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3")
+            .Replace("۴", "4").Replace("۵", "5").Replace("۶", "6").Replace("۷", "7")
+            .Replace("۸", "8").Replace("۹", "9")
+            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3")
+            .Replace("٤", "4").Replace("٥", "5").Replace("٦", "6").Replace("٧", "7")
+            .Replace("٨", "8").Replace("٩", "9");
+    }
+
 }
