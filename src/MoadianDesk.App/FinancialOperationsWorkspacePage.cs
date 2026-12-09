@@ -1,0 +1,306 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Data;
+
+namespace MoadianDesk.App;
+
+public sealed class FinancialOperationsWorkspacePage : WorkspacePage
+{
+    private readonly TabControl _spaces = new();
+    private readonly TextBlock _status = new();
+    private readonly TextBlock _operationsMetric = new();
+    private readonly TextBlock _freeMetric = new();
+    private readonly TextBlock _pendingMetric = new();
+    private readonly TextBlock _checksMetric = new();
+    private readonly DataGrid _recentGrid = new();
+    private bool _loaded;
+
+    public FinancialOperationsWorkspacePage()
+    {
+        FlowDirection = FlowDirection.RightToLeft;
+        Background = Brush("#F4F6FA");
+        Content = BuildLayout();
+        Loaded += async (_, _) =>
+        {
+            if (_loaded) return;
+            _loaded = true;
+            await LoadDashboardAsync();
+        };
+    }
+
+    private UIElement BuildLayout()
+    {
+        var root = new Grid { Margin = new Thickness(28, 22, 28, 24) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var heading = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titles = new StackPanel();
+        titles.Children.Add(new TextBlock { Text = "مرکز هوشمند مدیریت عملیات مالی", FontSize = 23, FontWeight = FontWeights.Bold, Foreground = Brush("#17243A") });
+        titles.Children.Add(new TextBlock { Text = "مدیریت یکپارچه دریافت، پرداخت، تخصیص‌ها و چرخه چک", FontSize = 12, Foreground = Brush("#718096"), Margin = new Thickness(0, 6, 0, 0) });
+        heading.Children.Add(titles);
+        var dateCard = new Border { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 9), VerticalAlignment = VerticalAlignment.Center };
+        dateCard.Child = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = "نمای عملیاتی", FontSize = 10, Foreground = Brush("#8290A3"), HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock { Text = "اطلاعات واقعی برنامه", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brush("#26364D"), Margin = new Thickness(0, 3, 0, 0) }
+            }
+        };
+        Grid.SetColumn(dateCard, 1);
+        heading.Children.Add(dateCard);
+        root.Children.Add(heading);
+
+        _spaces.Margin = new Thickness(0, 0, 0, 16);
+        _spaces.BorderThickness = new Thickness(0);
+        _spaces.Background = Brushes.Transparent;
+        _spaces.SelectionChanged += (_, _) => UpdateWorkspaceStatus();
+        _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
+        _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildPlaceholder("دریافت و پرداخت", "ثبت عملیات واقعی دریافت و پرداخت در یک فرم مرحله‌ای انجام می‌شود. انتخاب شخص از فهرست اشخاص موجود، تعیین مبلغ و تاریخ، انتخاب روش و ورود جزئیات اختصاصی همان روش در همین فضا قرار می‌گیرد.", "در بسته دوم، فرم مرحله‌ای و ثبت عملیات واقعی به این بخش متصل می‌شود."), "transactions"));
+        _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
+        _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildPlaceholder("پیگیری و سوابق", "جست‌وجوی یکپارچه عملیات و تخصیص‌ها، فیلتر سال مالی و وضعیت، مشاهده ارتباط عملیات با صورتحساب‌ها و دسترسی به تاریخچه رویدادهای مالی.", "در بسته چهارم، فهرست‌های پیگیری و تاریخچه قابل جست‌وجو در این بخش پیاده‌سازی می‌شوند."), "tracking"));
+        _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
+        Grid.SetRow(_spaces, 1);
+        root.Children.Add(_spaces);
+
+        var footer = new Border { Background = Brushes.White, BorderBrush = Brush("#E2E8F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10), VerticalAlignment = VerticalAlignment.Bottom };
+        footer.Child = _status;
+        _status.Text = "نمای کلی مرکز مالی";
+        _status.FontSize = 11;
+        _status.Foreground = Brush("#718096");
+        Grid.SetRow(footer, 2);
+        root.Children.Add(footer);
+        return root;
+    }
+
+    private TabItem CreateTab(string title, UIElement content, string key)
+    {
+        var tab = new TabItem { Header = title, Content = content, Tag = key, Padding = new Thickness(18, 9, 18, 9), MinWidth = 120 };
+        tab.Foreground = Brush("#41516A");
+        return tab;
+    }
+
+    private UIElement BuildOverview()
+    {
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var panel = new StackPanel { Margin = new Thickness(2, 8, 2, 18) };
+        panel.Children.Add(new TextBlock { Text = "نمای کلی عملیات مالی", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brush("#1D2B42"), Margin = new Thickness(0, 0, 0, 5) });
+        panel.Children.Add(new TextBlock { Text = "وضعیت لحظه‌ای عملیات ثبت‌شده، ظرفیت تخصیص و موارد نیازمند پیگیری", FontSize = 11, Foreground = Brush("#7B8798"), Margin = new Thickness(0, 0, 0, 15) });
+
+        var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
+        metrics.Children.Add(MetricCard("عملیات مالی ثبت‌شده", _operationsMetric, "تعداد عملیات واقعی", "#4775B8"));
+        metrics.Children.Add(MetricCard("مبلغ آزاد برای تخصیص", _freeMetric, "پس از کسر تخصیص‌های ثبت‌شده", "#299477"));
+        metrics.Children.Add(MetricCard("تخصیص‌های نیازمند پیگیری", _pendingMetric, "در انتظار واکنش و بدون پاسخ", "#D18B37"));
+        metrics.Children.Add(MetricCard("چک‌های نزدیک سررسید", _checksMetric, "چک‌های وصول‌نشده تا ۷ روز آینده یا معوق", "#B66A61"));
+        panel.Children.Add(metrics);
+
+        var actionsGrid = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+        actionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.05, GridUnitType.Star) });
+        actionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.95, GridUnitType.Star) });
+        var attention = Card();
+        var attentionPanel = new StackPanel();
+        attentionPanel.Children.Add(SectionTitle("اقدام‌های موردنیاز"));
+        attentionPanel.Children.Add(ActionRow("بررسی تخصیص‌های در انتظار واکنش", "مشاهده وضعیت تخصیص‌ها و پاسخ‌های ثبت‌نشده", 1));
+        attentionPanel.Children.Add(Separator());
+        attentionPanel.Children.Add(ActionRow("پیگیری چک‌های نزدیک سررسید", "کنترل چک‌های معوق و سررسیدشونده", 4));
+        attentionPanel.Children.Add(Separator());
+        attentionPanel.Children.Add(ActionRow("تخصیص مانده آزاد عملیات", "مشاهده عملیات دارای ظرفیت تخصیص", 2));
+        attention.Child = attentionPanel;
+        actionsGrid.Children.Add(attention);
+
+        var quick = Card();
+        quick.Margin = new Thickness(12, 0, 0, 0);
+        var quickPanel = new StackPanel();
+        quickPanel.Children.Add(SectionTitle("دسترسی سریع"));
+        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فضای دریافت و پرداخت", 1));
+        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فضای دریافت و پرداخت", 1));
+        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2));
+        quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
+        quick.Child = quickPanel;
+        Grid.SetColumn(quick, 1);
+        actionsGrid.Children.Add(quick);
+        panel.Children.Add(actionsGrid);
+
+        var recentCard = Card();
+        var recentPanel = new StackPanel();
+        recentPanel.Children.Add(SectionTitle("آخرین عملیات مالی"));
+        recentPanel.Children.Add(new TextBlock { Text = "آخرین عملیات واقعی ثبت‌شده در برنامه؛ بدون احتساب پرداخت‌های سامانه‌ای مستقل", FontSize = 10, Foreground = Brush("#8290A3"), Margin = new Thickness(0, -4, 0, 10) });
+        _recentGrid.AutoGenerateColumns = false;
+        _recentGrid.IsReadOnly = true;
+        _recentGrid.CanUserAddRows = false;
+        _recentGrid.HeadersVisibility = DataGridHeadersVisibility.Column;
+        _recentGrid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+        _recentGrid.RowHeight = 36;
+        _recentGrid.FontSize = 11;
+        _recentGrid.MinHeight = 190;
+        _recentGrid.MaxHeight = 270;
+        _recentGrid.Background = Brushes.White;
+        _recentGrid.Columns.Add(TextColumn("تاریخ", "Date", 105));
+        _recentGrid.Columns.Add(TextColumn("شخص", "Person", 190));
+        _recentGrid.Columns.Add(TextColumn("نوع", "Direction", 75));
+        _recentGrid.Columns.Add(TextColumn("روش", "Method", 110));
+        _recentGrid.Columns.Add(TextColumn("مبلغ (ریال)", "Amount", 145));
+        _recentGrid.Columns.Add(TextColumn("آزاد برای تخصیص", "Free", 145));
+        recentPanel.Children.Add(_recentGrid);
+        recentCard.Child = recentPanel;
+        panel.Children.Add(recentCard);
+        scroll.Content = panel;
+        return scroll;
+    }
+
+    private UIElement BuildPlaceholder(string title, string description, string nextStep)
+    {
+        var outer = new Grid { Margin = new Thickness(2, 8, 2, 18) };
+        var card = Card();
+        card.Padding = new Thickness(30);
+        card.VerticalAlignment = VerticalAlignment.Top;
+        var body = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Center };
+        body.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Brush("#1D2B42"), Margin = new Thickness(0, 0, 0, 12) });
+        body.Children.Add(new TextBlock { Text = description, FontSize = 13, Foreground = Brush("#526176"), TextWrapping = TextWrapping.Wrap, LineHeight = 25 });
+        var note = new Border { Background = Brush("#F1F5F9"), CornerRadius = new CornerRadius(9), Padding = new Thickness(14), Margin = new Thickness(0, 20, 0, 0) };
+        note.Child = new TextBlock { Text = nextStep, FontSize = 11, Foreground = Brush("#526176"), TextWrapping = TextWrapping.Wrap };
+        body.Children.Add(note);
+        card.Child = body;
+        outer.Children.Add(card);
+        return outer;
+    }
+
+    private Border MetricCard(string title, TextBlock value, string caption, string accent)
+    {
+        var card = Card();
+        card.Margin = new Thickness(0, 0, 10, 0);
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = title, FontSize = 11, Foreground = Brush("#68778C") });
+        value.Text = "در حال محاسبه…";
+        value.FontSize = 21;
+        value.FontWeight = FontWeights.Bold;
+        value.Foreground = Brush("#1B2B43");
+        value.Margin = new Thickness(0, 12, 0, 3);
+        body.Children.Add(value);
+        body.Children.Add(new TextBlock { Text = caption, FontSize = 9, Foreground = Brush("#8995A5"), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new Border { Height = 3, Background = Brush(accent), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 13, 0, 0) });
+        card.Child = body;
+        return card;
+    }
+
+    private Border Card() => new() { Background = Brushes.White, BorderBrush = Brush("#E2E8F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 0) };
+    private TextBlock SectionTitle(string text) => new() { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Brush("#26364D"), Margin = new Thickness(0, 0, 0, 12) };
+    private UIElement Separator() => new Border { Height = 1, Background = Brush("#EDF1F5"), Margin = new Thickness(0, 8, 0, 8) };
+
+    private UIElement ActionRow(string title, string subtitle, int targetTab)
+    {
+        var button = new Button { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(2, 7), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = title, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush("#33445C") });
+        stack.Children.Add(new TextBlock { Text = subtitle, FontSize = 9, Foreground = Brush("#8A96A6"), Margin = new Thickness(0, 3, 0, 0) });
+        grid.Children.Add(stack);
+        var arrow = new TextBlock { Text = "‹", FontSize = 20, Foreground = Brush("#718096"), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(arrow, 1);
+        grid.Children.Add(arrow);
+        button.Content = grid;
+        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        return button;
+    }
+
+    private UIElement QuickAction(string title, string subtitle, int targetTab)
+    {
+        var button = new Button { Background = Brush("#F7F9FC"), BorderBrush = Brush("#E6EBF2"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand };
+        button.Content = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = title, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush("#2F4058") },
+                new TextBlock { Text = subtitle, FontSize = 9, Foreground = Brush("#8491A2"), Margin = new Thickness(0, 3, 0, 0) }
+            }
+        };
+        button.Click += (_, _) => _spaces.SelectedIndex = targetTab;
+        return button;
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transactions = await db.FinancialTransactions.AsNoTracking()
+                .Select(x => new
+                {
+                    x.Id, x.PersonId, x.Direction, x.Method, x.AmountRial, x.TransactionDate, x.CreatedAtUtc,
+                    PersonName = x.Person.DisplayName,
+                    Allocated = x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => (long?)a.AmountRial) ?? 0L
+                }).ToListAsync();
+
+            var freeAmount = transactions.Sum(x => Math.Max(0L, x.AmountRial - x.Allocated));
+            _operationsMetric.Text = transactions.Count.ToString("N0", PersianCulture());
+            _freeMetric.Text = FormatRial(freeAmount);
+            var recent = transactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).Take(8).ToList();
+            _recentGrid.ItemsSource = recent.Select(x => new RecentOperationRow(
+                FormatDate(x.TransactionDate), x.PersonName,
+                x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                MethodLabel(x.Method), FormatRial(x.AmountRial), FormatRial(Math.Max(0L, x.AmountRial - x.Allocated)))).ToList();
+
+            var pending = await db.PaymentAllocations.AsNoTracking()
+                .Where(x => !x.IsFinanciallyReversed &&
+                    (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
+                .Select(x => new { x.AmountRial }).ToListAsync();
+            _pendingMetric.Text = $"{pending.Count.ToString("N0", PersianCulture())} مورد · {FormatRial(pending.Sum(x => x.AmountRial))}";
+
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var checkCount = await db.CheckInstruments.AsNoTracking()
+                .CountAsync(x => x.Status == CheckStatus.Pending && x.DueDate <= today.AddDays(7));
+            _checksMetric.Text = checkCount.ToString("N0", PersianCulture());
+
+            _status.Text = $"آخرین به‌روزرسانی: {DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)} · داده‌ها مستقیماً از پایگاه داده برنامه خوانده شده‌اند.";
+        }
+        catch (Exception ex)
+        {
+            _operationsMetric.Text = _freeMetric.Text = _pendingMetric.Text = _checksMetric.Text = "—";
+            _status.Text = "بارگذاری داشبورد ناموفق بود: " + ex.Message;
+        }
+    }
+
+    private void UpdateWorkspaceStatus()
+    {
+        if (_spaces.SelectedItem is not TabItem tab) return;
+        _status.Text = tab.Tag?.ToString() == "overview"
+            ? "نمای کلی مرکز مالی · شاخص‌ها از داده واقعی برنامه محاسبه می‌شوند."
+            : $"فضای کاری «{tab.Header}» · زیرساخت ناوبری آماده است و قابلیت‌های تخصصی آن در بسته مربوط پیاده‌سازی می‌شود.";
+        if (tab.Tag?.ToString() == "overview" && _loaded)
+            _ = LoadDashboardAsync();
+    }
+
+    private static DataGridTextColumn TextColumn(string header, string binding, double width) =>
+        new() { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width), IsReadOnly = true };
+
+    private static string MethodLabel(FinancialTransactionMethod method) => method switch
+    {
+        FinancialTransactionMethod.Check => "چک",
+        FinancialTransactionMethod.Setoff => "تهاتر",
+        FinancialTransactionMethod.BankTransfer => "حواله بانکی",
+        FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+        _ => "نامشخص"
+    };
+
+    private static string FormatRial(long value) => $"{value.ToString("N0", PersianCulture())} ریال";
+    private static string FormatDate(DateOnly date)
+    {
+        var calendar = new PersianCalendar();
+        var value = date.ToDateTime(TimeOnly.MinValue);
+        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
+    }
+    private static CultureInfo PersianCulture() => CultureInfo.GetCultureInfo("fa-IR");
+    private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
+    private sealed record RecentOperationRow(string Date, string Person, string Direction, string Method, string Amount, string Free);
+}
