@@ -46,6 +46,7 @@ public static class MoadianDatabase
     /// </summary>
     public static async Task InitializeAsync(MoadianDbContext db, CancellationToken cancellationToken = default)
     {
+        using var accessScope = AccessControlContext.Suspend();
         await db.Database.EnsureCreatedAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS "SchemaVersions" (
