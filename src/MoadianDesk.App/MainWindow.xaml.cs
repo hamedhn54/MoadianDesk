@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     {
         if (_session is null) return;
         DashboardTab.Visibility = _session.HasPermission(CompanyPermission.ViewDashboard) ? Visibility.Visible : Visibility.Collapsed;
+        DashboardSidebar.Visibility = DashboardTab.Visibility;
         PurchaseInvoicesButton.Visibility = _session.HasPermission(CompanyPermission.ViewInvoices) ? Visibility.Visible : Visibility.Collapsed;
         SalesInvoicesButton.Visibility = PurchaseInvoicesButton.Visibility;
         PurchaseImportButton.Visibility = _session.HasPermission(CompanyPermission.ImportExcel) ? Visibility.Visible : Visibility.Collapsed;
