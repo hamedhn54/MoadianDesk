@@ -1,6 +1,4 @@
 using System.IO;
-using System.IO.Compression;
-using System.Text.Json;
 using System.Windows;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
@@ -13,8 +11,7 @@ public partial class BackupRestoreWindow : WorkspacePage
     private const int CurrentSchemaVersion = 7;
     private readonly LocalUserSession? _session;
 
-    private sealed record CompanyBackupManifest(int FormatVersion, Guid CompanyId, string CompanyName, int SchemaVersion, DateTime CreatedAtUtc);
-    private sealed record ExtractedCompanyBackup(string DirectoryPath, string DatabasePath, int SchemaVersion);
+    private readonly CompanyBackupService _companyBackupService = new();
     private static readonly string[] RequiredTables =
     [
         "SchemaVersions",
@@ -69,7 +66,7 @@ public partial class BackupRestoreWindow : WorkspacePage
         {
             if (_session?.Company is not { } company)
                 throw new InvalidOperationException("شرکت فعال برای تهیه نسخه پشتیبان مشخص نیست.");
-            await Task.Run(() => CreateCompanyBackup(databasePath, dialog.FileName, company));
+            await Task.Run(() => _companyBackupService.CreateBackup(databasePath, dialog.FileName, company));
             StatusText.Text = $"نسخه پشتیبان با موفقیت تهیه و اعتبارسنجی شد:\n{dialog.FileName}";
             MessageBox.Show(Window.GetWindow(this), $"نسخه پشتیبان با موفقیت ذخیره شد:\n{dialog.FileName}",
                 "پشتیبان‌گیری موفق", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -109,13 +106,13 @@ public partial class BackupRestoreWindow : WorkspacePage
         }
 
         SetBusy(true, "در حال بررسی سلامت، شناسه شرکت و ساختار فایل پشتیبان...");
-        string? extractedDirectory = null;
+        CompanyBackupPayload? extractedBackup = null;
         try
         {
             if (_session?.Company is not { } company)
                 throw new InvalidOperationException("شرکت مقصد برای بازیابی مشخص نیست.");
-            var payload = await Task.Run(() => ExtractCompanyBackup(dialog.FileName, company.Id));
-            extractedDirectory = payload.DirectoryPath;
+            extractedBackup = await Task.Run(() => _companyBackupService.ExtractAndValidate(dialog.FileName, company.Id));
+            var payload = extractedBackup;
             SetBusy(false, $"فایل معتبر است؛ نسخه ساختار پایگاه داده: {payload.SchemaVersion}");
 
             var answer = MessageBox.Show(Window.GetWindow(this),
@@ -142,64 +139,8 @@ public partial class BackupRestoreWindow : WorkspacePage
         }
         finally
         {
-            if (extractedDirectory is not null) TryDeleteDirectory(extractedDirectory);
+            extractedBackup?.Dispose();
             SetBusy(false, StatusText.Text);
-        }
-    }
-
-    private static string CreateCompanyBackup(string sourcePath, string destinationPath, LocalCompany company)
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"moadian-backup-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempRoot);
-        var snapshotPath = Path.Combine(tempRoot, "company.db");
-        try
-        {
-            _ = CreateVerifiedBackup(sourcePath, snapshotPath);
-            var schemaVersion = ValidateBackup(snapshotPath).SchemaVersion;
-            var manifest = new CompanyBackupManifest(1, company.Id, company.Name, schemaVersion, DateTime.UtcNow);
-            File.WriteAllText(Path.Combine(tempRoot, "manifest.json"), JsonSerializer.Serialize(manifest));
-            if (File.Exists(destinationPath)) File.Delete(destinationPath);
-            ZipFile.CreateFromDirectory(tempRoot, destinationPath, CompressionLevel.Optimal, includeBaseDirectory: false);
-            return destinationPath;
-        }
-        catch
-        {
-            TryDelete(destinationPath);
-            throw;
-        }
-        finally { TryDeleteDirectory(tempRoot); }
-    }
-
-    private static ExtractedCompanyBackup ExtractCompanyBackup(string archivePath, Guid expectedCompanyId)
-    {
-        if (!File.Exists(archivePath)) throw new FileNotFoundException("فایل پشتیبان پیدا نشد.", archivePath);
-        var directory = Path.Combine(Path.GetTempPath(), $"moadian-restore-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        try
-        {
-            using var archive = ZipFile.OpenRead(archivePath);
-            if (archive.Entries.Count != 2 || archive.GetEntry("company.db") is null || archive.GetEntry("manifest.json") is null)
-                throw new InvalidDataException("ساختار بسته پشتیبان معتبر نیست.");
-            foreach (var entry in archive.Entries)
-            {
-                var target = entry.FullName == "company.db" ? Path.Combine(directory, "company.db")
-                    : entry.FullName == "manifest.json" ? Path.Combine(directory, "manifest.json")
-                    : throw new InvalidDataException("فایل اضافی در بسته پشتیبان وجود دارد.");
-                entry.ExtractToFile(target, overwrite: false);
-            }
-            var manifest = JsonSerializer.Deserialize<CompanyBackupManifest>(File.ReadAllText(Path.Combine(directory, "manifest.json")))
-                ?? throw new InvalidDataException("اطلاعات شناسنامه پشتیبان قابل خواندن نیست.");
-            if (manifest.FormatVersion != 1 || manifest.CompanyId != expectedCompanyId)
-                throw new InvalidDataException("این نسخه پشتیبان متعلق به شرکت فعال نیست یا نسخه بسته پشتیبان پشتیبانی نمی‌شود.");
-            var validation = ValidateBackup(Path.Combine(directory, "company.db"));
-            if (validation.SchemaVersion != manifest.SchemaVersion)
-                throw new InvalidDataException("نسخه ساختار پایگاه داده با شناسنامه فایل پشتیبان مطابقت ندارد.");
-            return new ExtractedCompanyBackup(directory, Path.Combine(directory, "company.db"), validation.SchemaVersion);
-        }
-        catch
-        {
-            TryDeleteDirectory(directory);
-            throw;
         }
     }
 
@@ -356,11 +297,6 @@ public partial class BackupRestoreWindow : WorkspacePage
     private static bool PathsEqual(string first, string second) =>
         string.Equals(Path.GetFullPath(first), Path.GetFullPath(second),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
-    private static void TryDeleteDirectory(string path)
-    {
-        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch { }
-    }
 
     private static void TryDelete(string path)
     {
