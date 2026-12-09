@@ -66,6 +66,7 @@ public sealed class CompanyManagementWindow : Window
         _toggleUser.Click += ToggleUser_Click;
         _changePassword.Click += ChangePassword_Click;
         _users.SelectionChanged += Users_SelectionChanged;
+        _accessLevel.SelectionChanged += (_, _) => UpdatePermissionEditorVisibility();
         Loaded += async (_, _) => await RefreshAsync();
     }
 
@@ -210,6 +211,12 @@ public sealed class CompanyManagementWindow : Window
     {
         panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 7, 0, 4) });
         panel.Children.Add(control);
+    }
+
+    private void UpdatePermissionEditorVisibility()
+    {
+        _permissionChecks.Visibility = SelectedAccessLevel() == "Limited"
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async Task RefreshAsync()
@@ -358,6 +365,7 @@ public sealed class CompanyManagementWindow : Window
             foreach (var check in _companyChecks.Children.OfType<CheckBox>())
                 check.IsChecked = check.Tag is Guid id && companies.Contains(id);
             _accessLevel.SelectedIndex = profile.IsOperational ? 0 : 1;
+            UpdatePermissionEditorVisibility();
             var permissions = profile.Permissions.ToHashSet(StringComparer.Ordinal);
             foreach (var check in _permissionChecks.Children.OfType<CheckBox>())
                 check.IsChecked = check.Tag is string code && permissions.Contains(code);
