@@ -42,6 +42,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private List<FinancialTransaction> _personTransactions = [];
     private List<PaymentAllocation> _personAllocations = [];
     private string _invoiceSearch = string.Empty;
+    private bool _loadStarted;
 
     public event Action<Guid, string>? InvoiceOpenRequested;
     public event Action<string>? PersonNameLoaded;
@@ -307,6 +308,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
 
     private async Task LoadAsync()
     {
+        if (_loadStarted) return;
+        _loadStarted = true;
         try
         {
             await using var db = MoadianDatabase.CreateContext();
