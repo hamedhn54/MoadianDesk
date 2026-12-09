@@ -29,7 +29,7 @@ public partial class MainWindow : Window
             Title = $"MoadianDesk | {company.Name}";
         }
         ApplyPermissions();
-        WorkspaceTabs.SelectedIndex = 0;
+        WorkspaceTabs.SelectedItem = session is null || session.HasPermission(CompanyPermission.ViewDashboard) ? DashboardTab : null;
         UpdateCurrentDate();
         _dateTimer.Tick += (_, _) => UpdateCurrentDate();
         _dateTimer.Start();
@@ -40,6 +40,7 @@ public partial class MainWindow : Window
     private void ApplyPermissions()
     {
         if (_session is null) return;
+        DashboardTab.Visibility = _session.HasPermission(CompanyPermission.ViewDashboard) ? Visibility.Visible : Visibility.Collapsed;
         PurchaseInvoicesButton.Visibility = _session.HasPermission(CompanyPermission.ViewInvoices) ? Visibility.Visible : Visibility.Collapsed;
         SalesInvoicesButton.Visibility = PurchaseInvoicesButton.Visibility;
         PurchaseImportButton.Visibility = _session.HasPermission(CompanyPermission.ImportExcel) ? Visibility.Visible : Visibility.Collapsed;
@@ -48,7 +49,7 @@ public partial class MainWindow : Window
         CustomersButton.Visibility = SuppliersButton.Visibility;
         var financeAccess = new[]
         {
-            CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt,
+            CompanyPermission.ViewFinancialOperations, CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt,
             CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations,
             CompanyPermission.ViewAllocations, CompanyPermission.ManageAllocations,
             CompanyPermission.ManageChecks
@@ -89,7 +90,7 @@ public partial class MainWindow : Window
 
     private async void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.Source, WorkspaceTabs) || WorkspaceTabs.SelectedIndex != 0)
+        if (!ReferenceEquals(e.Source, WorkspaceTabs) || !ReferenceEquals(WorkspaceTabs.SelectedItem, DashboardTab))
             return;
 
         await LoadDashboardAsync();
