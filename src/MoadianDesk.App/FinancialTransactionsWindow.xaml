@@ -137,7 +137,7 @@
             <Button x:Name="CancelEditButton" Grid.Column="4" Content="لغو ویرایش" Click="CancelEdit_Click" Visibility="Collapsed" Padding="16,10" Margin="4,0" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
 
-        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="8" MinHeight="280">
+        <Border x:Name="HistoryCard" Grid.Row="3" Style="{StaticResource Card}" Padding="8" MinHeight="280">
             <TabControl x:Name="HistoryTabs">
                 <TabItem x:Name="RecentOperationsTab" Header="سوابق عملیات">
                     <DockPanel Margin="4">
