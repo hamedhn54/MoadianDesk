@@ -318,6 +318,10 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                     e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
                 .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
+            var checkStatuses = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.FinancialTransactionId.HasValue)
+                .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.Status })
+                .ToDictionaryAsync(c => c.TransactionId, c => c.Status);
             var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var personId = person.SelectedValue is Guid id && id != Guid.Empty ? id : (Guid?)null;
@@ -335,7 +339,15 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                     Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     Person = x.Person.DisplayName, Method = MethodLabel(x.Method), Amount = FormatRial(x.AmountRial),
                     Allocated = FormatRial(x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)),
-                    Status = voidedIds.Contains(x.Id) ? "باطل‌شده" : "ثبت‌شده" }).ToList();
+                    Status = voidedIds.Contains(x.Id) ? "باطل‌شده" :
+                        checkStatuses.TryGetValue(x.Id, out var checkStatus) ? checkStatus switch
+                        {
+                            CheckStatus.Pending => "در انتظار سررسید",
+                            CheckStatus.Cleared => "وصول‌شده",
+                            CheckStatus.Bounced => "برگشتی",
+                            CheckStatus.Cancelled => "باطل‌شده",
+                            _ => "ثبت‌شده"
+                        } : "ثبت‌شده" }).ToList();
             grid.ItemsSource = rows;
         }
 
