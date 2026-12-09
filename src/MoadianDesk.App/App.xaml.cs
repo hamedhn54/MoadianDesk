@@ -40,7 +40,7 @@ public partial class App : Application
                 if (companyPicker.ShowDialog() != true || companyPicker.SelectedSession?.Company is null)
                     break;
 
-                var activeSession = companyPicker.SelectedSession;
+                var activeSession = companyPicker.SelectedSession!;
                 MoadianDatabase.SetActiveDatabasePath(activeSession.Company.DatabasePath);
                 AccessControlContext.SetSession(activeSession);
 
