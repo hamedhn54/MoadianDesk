@@ -248,12 +248,13 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == transaction.Id, cancellationToken))
             throw new InvalidOperationException("اطلاعات عملیات مرتبط با چک باید از بخش مدیریت چرخه چک اصلاح شود.");
 
-        var activeAllocations = transaction.Allocations.Where(x => !x.IsFinanciallyReversed).ToList();
-        var activeAllocated = activeAllocations.Sum(x => x.AmountRial);
+        var activeAllocated = transaction.Allocations
+            .Where(x => !x.IsFinanciallyReversed && x.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(x => x.AmountRial);
         if (input.AmountRial < activeAllocated)
             throw new InvalidOperationException("مبلغ جدید نمی‌تواند از مجموع تخصیص‌های فعال فعلی کمتر باشد.");
 
-        if (activeAllocations.Count > 0 &&
+        if (transaction.Allocations.Count > 0 &&
             (transaction.PersonId != input.PersonId || transaction.Direction != input.Direction))
             throw new InvalidOperationException("شخص یا جهت عملیات دارای تخصیص را نمی‌توان تغییر داد؛ ابتدا تخصیص‌ها باید اصلاح شوند.");
 
@@ -494,7 +495,9 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             (x.Status == CheckStatus.Bounced || x.Status == CheckStatus.Cancelled), cancellationToken);
         if (reversedCheck) throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تخصیص نیست.");
 
-        var alreadyAllocated = transaction.Allocations.Where(x => !x.IsFinanciallyReversed).Sum(x => x.AmountRial);
+        var alreadyAllocated = transaction.Allocations
+            .Where(x => !x.IsFinanciallyReversed && x.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(x => x.AmountRial);
         var requestedTotal = requestedAllocations.Sum(x => x.AmountRial);
         if (requestedTotal > transaction.AmountRial - alreadyAllocated)
             throw new InvalidOperationException("مجموع تخصیص جدید از مبلغ تخصیص‌نیافته عملیات بیشتر است.");
@@ -587,9 +590,11 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         var otherAllocated = await _db.PaymentAllocations
             .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
-                x.Id != allocation.Id && !x.IsFinanciallyReversed)
+                x.Id != allocation.Id && !x.IsFinanciallyReversed &&
+                x.SystemStatus != AllocationSystemStatus.Rejected)
             .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
-        if (input.AmountRial > allocation.FinancialTransaction.AmountRial - otherAllocated)
+        if (allocation.SystemStatus != AllocationSystemStatus.Rejected &&
+            input.AmountRial > allocation.FinancialTransaction.AmountRial - otherAllocated)
             throw new InvalidOperationException("مبلغ تخصیص از مبلغ تخصیص‌نیافته عملیات بیشتر می‌شود.");
 
         var delta = input.AmountRial - allocation.AmountRial;
@@ -662,6 +667,17 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             throw new InvalidOperationException("وضعیت تخصیص عملیات ابطال‌شده قابل تغییر نیست.");
 
         var oldStatus = allocation.SystemStatus;
+        if (!allocation.IsFinanciallyReversed && newStatus != AllocationSystemStatus.Rejected)
+        {
+            var otherReserved = await _db.PaymentAllocations
+                .Where(x => x.FinancialTransactionId == allocation.FinancialTransactionId &&
+                    x.Id != allocation.Id && !x.IsFinanciallyReversed &&
+                    x.SystemStatus != AllocationSystemStatus.Rejected)
+                .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
+            if (allocation.AmountRial > allocation.FinancialTransaction.AmountRial - otherReserved)
+                throw new InvalidOperationException("با توجه به تخصیص‌های فعال دیگر، ظرفیت آزاد عملیات برای فعال‌کردن این تخصیص کافی نیست.");
+        }
+
         if (!allocation.IsFinanciallyReversed)
         {
             if (oldStatus != AllocationSystemStatus.Confirmed && newStatus == AllocationSystemStatus.Confirmed)
