@@ -229,6 +229,8 @@ public partial class BackupRestoreWindow : WorkspacePage
                 var rollbackPath = temporaryPath + ".rollback";
                 CopyDatabase(safetyBackup, rollbackPath);
                 SqliteConnection.ClearAllPools();
+                TryDelete(databasePath + "-wal");
+                TryDelete(databasePath + "-shm");
                 ReplaceDatabaseFile(rollbackPath, databasePath);
                 TryDelete(rollbackPath);
                 throw new InvalidDataException(
@@ -245,22 +247,24 @@ public partial class BackupRestoreWindow : WorkspacePage
 
     private static void CopyDatabase(string sourcePath, string destinationPath)
     {
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = sourcePath,
             Mode = SqliteOpenMode.ReadOnly,
             Pooling = false
-        }.ToString());
-        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        }.ToString()))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false
-        }.ToString());
-
-        source.Open();
-        destination.Open();
-        source.BackupDatabase(destination);
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
+        }
+        NormalizeSnapshot(destinationPath);
     }
 
     private static (int SchemaVersion, string Integrity) ValidateBackup(string path)
