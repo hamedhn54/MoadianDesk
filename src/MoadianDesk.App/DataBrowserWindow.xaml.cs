@@ -31,7 +31,7 @@ public partial class DataBrowserWindow : WorkspacePage
     private readonly ObservableCollection<object> _records = [];
     private readonly ObservableCollection<DetailItem> _details = [];
     private ICollectionView? _view;
-    private static bool _showCards;
+    private bool _showCards;
 
     private bool IsPersonMode => _mode is DataBrowserMode.Persons or DataBrowserMode.Suppliers or DataBrowserMode.Customers;
     private bool IsInvoiceMode => !IsPersonMode;
