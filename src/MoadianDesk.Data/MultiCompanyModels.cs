@@ -39,7 +39,7 @@ public static class CompanyPermission
         };
 }
 
-public sealed record LocalCompany(Guid Id, string Name, string DatabasePath);
+public sealed record LocalCompany(Guid Id, string Name, string DatabasePath, bool IsActive = true);
 
 public sealed class LocalUserSession
 {
