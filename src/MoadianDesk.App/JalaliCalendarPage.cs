@@ -97,9 +97,10 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private void MoveMonth(int offset)
     {
-        var first = _calendar.ToDateTime(_year, _month, 1, 0, 0, 0, 0).AddMonths(offset);
-        _year = _calendar.GetYear(first);
-        _month = _calendar.GetMonth(first);
+        var targetMonth = _month + offset;
+        if (targetMonth < 1) { _year--; targetMonth = 12; }
+        else if (targetMonth > 12) { _year++; targetMonth = 1; }
+        _month = targetMonth;
         RenderMonth();
     }
 
