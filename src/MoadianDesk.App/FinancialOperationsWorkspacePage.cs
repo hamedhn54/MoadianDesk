@@ -519,7 +519,10 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                                          _session.HasPermission(CompanyPermission.ManageAllocations);
             await LoadRows();
         };
-        return root;
+        var historyTabs = new TabControl { Margin = new Thickness(0, 4, 0, 4), Background = Brushes.Transparent };
+        historyTabs.Items.Add(new TabItem { Header = "عملیات و تخصیص‌ها", Content = root });
+        historyTabs.Items.Add(new TabItem { Header = "رویدادهای حسابرسی", Content = new FinancialAuditEventsPage() });
+        return historyTabs;
     }
 
     private static ComboBox FilterCombo(string first)
