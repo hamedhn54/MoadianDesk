@@ -3,7 +3,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Documents;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
@@ -20,6 +22,15 @@ public partial class FinancialReportsPage : WorkspacePage
     private ICollectionView? _transactionView;
     private ICollectionView? _checkView;
     private bool _loading;
+    private readonly ObservableCollection<PersonBalanceReportRow> _managementPeople = [];
+    private TextBlock _managementInvoiceCountText = null!;
+    private TextBlock _managementOutstandingText = null!;
+    private TextBlock _managementPaymentText = null!;
+    private TextBlock _managementReceiptText = null!;
+    private TextBlock _managementPendingAllocationText = null!;
+    private TextBlock _managementPendingChecksText = null!;
+    private TextBlock _managementPurchaseTotalText = null!;
+    private TextBlock _managementSalesTotalText = null!;
 
     public FinancialReportsPage()
     {
@@ -33,6 +44,7 @@ public partial class FinancialReportsPage : WorkspacePage
         _invoiceView.Filter = MatchesInvoice;
         _transactionView.Filter = MatchesTransaction;
         _checkView.Filter = MatchesCheck;
+        ReportTabs.Items.Insert(0, BuildManagementTab());
         InitializeFilters();
     }
 
@@ -41,9 +53,10 @@ public partial class FinancialReportsPage : WorkspacePage
         _loading = true;
         AddYearOptions(InvoiceYearFilter);
         AddYearOptions(TransactionYearFilter);
+        AddYearOptions(CheckYearFilter);
         SetAllSelected(InvoiceDirectionFilter, InvoiceQuarterFilter, InvoiceStatusFilter,
             TransactionDirectionFilter, TransactionQuarterFilter, TransactionMethodFilter,
-            CheckDirectionFilter, CheckStatusFilter);
+            CheckDirectionFilter, CheckStatusFilter, CheckQuarterFilter);
         _loading = false;
     }
 
@@ -95,7 +108,7 @@ public partial class FinancialReportsPage : WorkspacePage
             {
                 var state = GetInvoiceState(invoice);
                 _invoiceRows.Add(new InvoiceReportRow(
-                    invoice.Id, invoice.PersonId, invoice.TaxInvoiceNumber,
+                    invoice.Id, invoice.PersonId, invoice.IssueDate, invoice.TaxInvoiceNumber,
                     invoice.Direction == InvoiceDirection.Purchase ? "خرید" : "فروش",
                     PersianDateFormatter.Format(invoice.IssueDate),
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
@@ -106,7 +119,16 @@ public partial class FinancialReportsPage : WorkspacePage
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }
 
+            var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+            var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.FinancialTransactionId.HasValue &&
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled))
+                .Select(c => c.FinancialTransactionId!.Value).Distinct().ToListAsync();
             var transactions = await db.FinancialTransactions.AsNoTracking()
+                .Where(x => !voidedTransactionIds.Contains(x.Id) && !reversedCheckTransactionIds.Contains(x.Id))
                 .Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
             _transactionRows.Clear();
             foreach (var transaction in transactions)
@@ -138,8 +160,9 @@ public partial class FinancialReportsPage : WorkspacePage
             _checkRows.Clear();
             foreach (var check in checks.OrderByDescending(x => x.DueDate).ThenBy(x => x.CheckNumber))
             {
+                var (checkYear, checkQuarter) = JalaliFiscalCalendar.GetPeriod(check.DueDate);
                 _checkRows.Add(new CheckReportRow(
-                    check.Id, check.CheckNumber,
+                    check.Id, check.InstrumentDate, check.DueDate, checkYear, checkQuarter, check.CheckNumber,
                     check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی",
                     check.Direction.ToString(), check.PersonId, check.Person.DisplayName,
                     check.BankName ?? "—", check.AmountRial,
@@ -156,6 +179,7 @@ public partial class FinancialReportsPage : WorkspacePage
             }
 
             ApplyFilters();
+            UpdateManagementSummary();
             StatusText.Text = $"گزارش‌ها به‌روزرسانی شد | صورتحساب: {_invoiceRows.Count:N0} | عملیات مالی: {_transactionRows.Count:N0} | چک: {_checkRows.Count:N0}";
         }
         catch (Exception exception)
@@ -178,6 +202,15 @@ public partial class FinancialReportsPage : WorkspacePage
 
     private void ReportTabs_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
 
+    private void Filter_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading) return;
+        ApplyFilters();
+        StatusText.Text = AreDateFiltersValid()
+            ? "فیلترهای گزارش اعمال شدند."
+            : "قالب تاریخ باید به‌صورت شمسی yyyy/MM/dd باشد؛ نمونه: ۱۴۰۴/۰۱/۰۱";
+    }
+
     private void ApplyFilters()
     {
         _invoiceView?.Refresh();
@@ -196,6 +229,9 @@ public partial class FinancialReportsPage : WorkspacePage
         var quarter = GetFilterTag(InvoiceQuarterFilter);
         var status = GetFilterTag(InvoiceStatusFilter);
         var personId = InvoicePersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
+        var search = InvoiceSearchFilter.Text.Trim();
+        if (!MatchesDateRange(row.IssueDate, InvoiceFromDateFilter, InvoiceToDateFilter)) return false;
+        if (search.Length > 0 && !ContainsAny(search, row.TaxNumber, row.PersonName, row.SystemStatus, row.StateLabel)) return false;
         if (direction != "All" && direction != (row.DirectionLabel == "خرید" ? "Purchase" : "Sales")) return false;
         if (year != "All" && row.FiscalYear?.ToString(CultureInfo.InvariantCulture) != year) return false;
         if (quarter == "Unknown" && row.FiscalQuarter.HasValue) return false;
@@ -212,7 +248,10 @@ public partial class FinancialReportsPage : WorkspacePage
         var quarter = GetFilterTag(TransactionQuarterFilter);
         var method = GetFilterTag(TransactionMethodFilter);
         var personId = TransactionPersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
-        return (direction == "All" || direction == row.DirectionFilter) &&
+        var search = TransactionSearchFilter.Text.Trim();
+        return MatchesDateRange(row.TransactionDate, TransactionFromDateFilter, TransactionToDateFilter) &&
+               (search.Length == 0 || ContainsAny(search, row.PersonName, row.Description, row.MethodLabel, row.DirectionLabel)) &&
+               (direction == "All" || direction == row.DirectionFilter) &&
                (year == "All" || row.FiscalYear.ToString(CultureInfo.InvariantCulture) == year) &&
                (quarter == "All" || row.FiscalQuarter.ToString(CultureInfo.InvariantCulture) == quarter) &&
                (method == "All" || row.MethodFilter == method) &&
@@ -224,9 +263,16 @@ public partial class FinancialReportsPage : WorkspacePage
         if (item is not CheckReportRow row) return false;
         var direction = GetFilterTag(CheckDirectionFilter);
         var status = GetFilterTag(CheckStatusFilter);
+        var year = GetFilterTag(CheckYearFilter);
+        var quarter = GetFilterTag(CheckQuarterFilter);
         var personId = CheckPersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
-        return (direction == "All" || row.DirectionFilter == direction) &&
+        var search = CheckSearchFilter.Text.Trim();
+        return MatchesDateRange(row.DueDate, CheckFromDateFilter, CheckToDateFilter) &&
+               (search.Length == 0 || ContainsAny(search, row.CheckNumber, row.PersonName, row.BankName)) &&
+               (direction == "All" || row.DirectionFilter == direction) &&
                (status == "All" || row.StatusFilter == status) &&
+               (year == "All" || row.FiscalYear.ToString(CultureInfo.InvariantCulture) == year) &&
+               (quarter == "All" || row.FiscalQuarter.ToString(CultureInfo.InvariantCulture) == quarter) &&
                (personId == Guid.Empty || row.PersonId == personId);
     }
 
@@ -267,16 +313,262 @@ public partial class FinancialReportsPage : WorkspacePage
         return ("غیرقطعی / سایر", "Other");
     }
 
+    private static bool ContainsAny(string search, params string?[] values) =>
+        values.Any(value => value?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true);
+
+    private static bool MatchesDateRange(DateOnly? date, TextBox fromBox, TextBox toBox)
+    {
+        var from = ParseJalaliDate(fromBox.Text.Trim(), out var invalidFrom);
+        var to = ParseJalaliDate(toBox.Text.Trim(), out var invalidTo);
+        if (invalidFrom || invalidTo || (from.HasValue && to.HasValue && from.Value > to.Value))
+            return false;
+        if (!from.HasValue && !to.HasValue) return true;
+        if (!date.HasValue) return false;
+        return (!from.HasValue || date.Value >= from.Value) && (!to.HasValue || date.Value <= to.Value);
+    }
+
+    private bool AreDateFiltersValid()
+    {
+        var ranges = new[]
+        {
+            (InvoiceFromDateFilter, InvoiceToDateFilter),
+            (TransactionFromDateFilter, TransactionToDateFilter),
+            (CheckFromDateFilter, CheckToDateFilter)
+        };
+        foreach (var (fromBox, toBox) in ranges)
+        {
+            var from = ParseJalaliDate(fromBox.Text.Trim(), out var invalidFrom);
+            var to = ParseJalaliDate(toBox.Text.Trim(), out var invalidTo);
+            if (invalidFrom || invalidTo || (from.HasValue && to.HasValue && from.Value > to.Value))
+                return false;
+        }
+        return true;
+    }
+
+    private static DateOnly? ParseJalaliDate(string value, out bool invalid)
+    {
+        invalid = false;
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = NormalizeDigits(value.Trim()).Replace('-', '/');
+        if (!DateOnly.TryParseExact(normalized, "yyyy/MM/dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var jalali))
+        {
+            invalid = true;
+            return null;
+        }
+        try
+        {
+            return DateOnly.FromDateTime(new PersianCalendar().ToDateTime(
+                jalali.Year, jalali.Month, jalali.Day, 0, 0, 0, 0));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            invalid = true;
+            return null;
+        }
+    }
+
+    private static string NormalizeDigits(string value)
+    {
+        var builder = new System.Text.StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is >= '۰' and <= '۹') builder.Append((char)('0' + character - '۰'));
+            else if (character is >= '٠' and <= '٩') builder.Append((char)('0' + character - '٠'));
+            else builder.Append(character);
+        }
+        return builder.ToString();
+    }
+
     private static string GetFilterTag(ComboBox combo) =>
         (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
 
     private static string FormatRial(long amount) =>
         $"{amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
 
+    private void ExportExcel_Click(object sender, RoutedEventArgs e)
+    {
+        var grid = GetSelectedReportGrid();
+        if (grid is null)
+        {
+            MessageBox.Show(Window.GetWindow(this), "برای دریافت خروجی، یکی از گزارش‌های صورتحساب‌ها، عملیات مالی یا دفتر چک را انتخاب کنید.",
+                "خروجی گزارش", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            ReportOutputService.ExportToExcel(Window.GetWindow(this), grid, GetSelectedReportTitle(),
+                GetSelectedReportMetadata());
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(Window.GetWindow(this), $"ساخت فایل Excel انجام نشد.\n\n{exception.Message}",
+                "خطا در خروجی Excel", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void PrintReport_Click(object sender, RoutedEventArgs e)
+    {
+        var grid = GetSelectedReportGrid();
+        if (grid is null)
+        {
+            MessageBox.Show(Window.GetWindow(this), "برای پیش‌نمایش، یکی از گزارش‌های صورتحساب‌ها، عملیات مالی یا دفتر چک را انتخاب کنید.",
+                "پیش‌نمایش گزارش", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var title = GetSelectedReportTitle();
+        var document = ReportOutputService.CreatePrintDocument(grid, title, GetSelectedReportMetadata());
+        new ReportPrintPreviewWindow(document, title) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private DataGrid? GetSelectedReportGrid() => ReportTabs.SelectedIndex switch
+    {
+        1 => InvoicesGrid, 2 => TransactionsGrid, 3 => ChecksGrid, _ => null
+    };
+
+    private string GetSelectedReportTitle() => ReportTabs.SelectedIndex switch
+    {
+        1 => "گزارش صورتحساب‌ها", 2 => "گزارش پرداخت‌ها و دریافت‌ها", 3 => "دفتر چک‌ها", _ => "گزارش مدیریتی"
+    };
+
+    private string GetSelectedReportMetadata()
+    {
+        var filters = ReportTabs.SelectedIndex switch
+        {
+            1 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(InvoiceDirectionFilter)}",
+                $"سال مالی: {GetSelectedFilterLabel(InvoiceYearFilter)}",
+                $"فصل: {GetSelectedFilterLabel(InvoiceQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(InvoicePersonFilter)}",
+                $"وضعیت: {GetSelectedFilterLabel(InvoiceStatusFilter)}",
+                $"از تاریخ: {InvoiceFromDateFilter.Text.Trim()}",
+                $"تا تاریخ: {InvoiceToDateFilter.Text.Trim()}"
+            },
+            2 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(TransactionDirectionFilter)}",
+                $"سال مالی: {GetSelectedFilterLabel(TransactionYearFilter)}",
+                $"فصل: {GetSelectedFilterLabel(TransactionQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(TransactionPersonFilter)}",
+                $"روش: {GetSelectedFilterLabel(TransactionMethodFilter)}",
+                $"از تاریخ: {TransactionFromDateFilter.Text.Trim()}",
+                $"تا تاریخ: {TransactionToDateFilter.Text.Trim()}"
+            },
+            3 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(CheckDirectionFilter)}",
+                $"وضعیت: {GetSelectedFilterLabel(CheckStatusFilter)}",
+                $"سال مالی سررسید: {GetSelectedFilterLabel(CheckYearFilter)}",
+                $"فصل سررسید: {GetSelectedFilterLabel(CheckQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(CheckPersonFilter)}",
+                $"از سررسید: {CheckFromDateFilter.Text.Trim()}",
+                $"تا سررسید: {CheckToDateFilter.Text.Trim()}"
+            },
+            _ => Array.Empty<string>()
+        };
+        var detail = string.Join(" | ", filters.Where(x => !x.EndsWith(": ", StringComparison.Ordinal)));
+        return $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}" +
+               (detail.Length == 0 ? string.Empty : $" | {detail}");
+    }
+
+    private static string GetSelectedFilterLabel(ComboBox combo)
+    {
+        if (combo.SelectedItem is ComboBoxItem item)
+            return Convert.ToString(item.Content, CultureInfo.CurrentCulture) ?? "همه";
+        return combo.SelectedItem?.GetType().GetProperty("DisplayName")?.GetValue(combo.SelectedItem)?.ToString() ?? "همه";
+    }
+
+    private TabItem BuildManagementTab()
+    {
+        var root = new Grid { Margin = new Thickness(22, 18, 22, 18) };
+        for (var index = 0; index < 4; index++)
+            root.RowDefinitions.Add(new RowDefinition { Height = index == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+        heading.Children.Add(new TextBlock { Text = "نمای مدیریتی", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)) });
+        heading.Children.Add(new TextBlock { Text = "نمای کلی اطلاعات شرکت فعال؛ ارقام بر اساس وضعیت جاری پایگاه داده و قواعد مالی برنامه محاسبه می‌شوند.", Margin = new Thickness(0, 5, 0, 0), Foreground = System.Windows.Media.Brushes.Gray });
+        root.Children.Add(heading);
+        var firstRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 10) };
+        _managementInvoiceCountText = AddManagementCard(firstRow, "تعداد صورتحساب‌ها");
+        _managementOutstandingText = AddManagementCard(firstRow, "مانده باز ثبت‌شده در برنامه");
+        _managementPaymentText = AddManagementCard(firstRow, "مجموع پرداخت‌های ثبت‌شده");
+        _managementReceiptText = AddManagementCard(firstRow, "مجموع دریافت‌های ثبت‌شده");
+        Grid.SetRow(firstRow, 1); root.Children.Add(firstRow);
+        var secondRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 12) };
+        _managementPendingAllocationText = AddManagementCard(secondRow, "تخصیص‌های در انتظار واکنش");
+        _managementPendingChecksText = AddManagementCard(secondRow, "مبلغ چک‌های در انتظار");
+        _managementPurchaseTotalText = AddManagementCard(secondRow, "مبلغ صورتحساب‌های خرید");
+        _managementSalesTotalText = AddManagementCard(secondRow, "مبلغ صورتحساب‌های فروش");
+        Grid.SetRow(secondRow, 2); root.Children.Add(secondRow);
+        var panel = new Border
+        {
+            Background = System.Windows.Media.Brushes.White,
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(222, 229, 238)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12)
+        };
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.Children.Add(new TextBlock { Text = "اشخاص با بیشترین مانده باز", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+        var peopleGrid = new DataGrid
+        {
+            ItemsSource = _managementPeople, AutoGenerateColumns = false, IsReadOnly = true,
+            CanUserAddRows = false, RowHeight = 34, HeadersVisibility = DataGridHeadersVisibility.Column,
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, FlowDirection = FlowDirection.RightToLeft
+        };
+        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "شخص / شرکت", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.PersonName)), Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
+        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "تعداد صورتحساب باز", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.InvoiceCount)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده باز (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        Grid.SetRow(peopleGrid, 1); layout.Children.Add(peopleGrid); panel.Child = layout;
+        Grid.SetRow(panel, 3); root.Children.Add(panel);
+        return new TabItem { Header = "نمای مدیریتی", Content = root };
+    }
+
+    private static TextBlock AddManagementCard(Panel parent, string label)
+    {
+        var border = new Border
+        {
+            Background = System.Windows.Media.Brushes.White,
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(222, 229, 238)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12), Margin = new Thickness(0, 0, 8, 0)
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap });
+        var value = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 7, 0, 0), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)) };
+        stack.Children.Add(value); border.Child = stack; parent.Children.Add(border);
+        return value;
+    }
+
+    private void UpdateManagementSummary()
+    {
+        var eligible = _invoiceRows.Where(x => x.IsOperationallyEligible && x.InternalBalanceRial > 0).ToList();
+        _managementInvoiceCountText.Text = _invoiceRows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        _managementOutstandingText.Text = FormatRial(eligible.Sum(x => x.InternalBalanceRial));
+        _managementPaymentText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.AmountRial));
+        _managementReceiptText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Receipt").Sum(x => x.AmountRial));
+        _managementPendingAllocationText.Text = FormatRial(_transactionRows.Sum(x => x.PendingRial + x.NoResponseRial));
+        _managementPendingChecksText.Text = FormatRial(_checkRows.Where(x => x.StatusFilter == "Pending").Sum(x => x.AmountRial));
+        _managementPurchaseTotalText.Text = FormatRial(_invoiceRows.Where(x => x.DirectionLabel == "خرید").Sum(x => x.TotalAmountRial));
+        _managementSalesTotalText.Text = FormatRial(_invoiceRows.Where(x => x.DirectionLabel == "فروش").Sum(x => x.TotalAmountRial));
+        _managementPeople.Clear();
+        foreach (var person in eligible.GroupBy(x => new { x.PersonId, x.PersonName })
+                     .Select(group => new PersonBalanceReportRow(group.Key.PersonId, group.Key.PersonName, group.Count(), group.Sum(x => x.InternalBalanceRial)))
+                     .OrderByDescending(x => x.BalanceRial).Take(10))
+            _managementPeople.Add(person);
+    }
+
+
+
     private sealed record PersonChoice(Guid Id, string DisplayName);
+    private sealed record PersonBalanceReportRow(Guid PersonId, string PersonName, int InvoiceCount, long BalanceRial)
+    {
+        public string BalanceLabel => BalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+    }
 
     private sealed record InvoiceReportRow(
-        Guid Id, Guid PersonId, string TaxNumber, string DirectionLabel, string IssueDateLabel,
+        Guid Id, Guid PersonId, DateOnly? IssueDate, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
         long TotalAmountRial, long SystemBalanceRial, long InternalBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
@@ -301,7 +593,7 @@ public partial class FinancialReportsPage : WorkspacePage
     }
 
     private sealed record CheckReportRow(
-        Guid Id, string CheckNumber, string DirectionLabel, string DirectionFilter,
+        Guid Id, DateOnly InstrumentDate, DateOnly DueDate, int FiscalYear, int FiscalQuarter, string CheckNumber, string DirectionLabel, string DirectionFilter,
         Guid PersonId, string PersonName, string BankName, long AmountRial,
         string InstrumentDateLabel, string DueDateLabel, string ClearedDateLabel,
         string StatusLabel, string StatusFilter)
