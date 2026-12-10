@@ -146,6 +146,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             {
                 InvoiceId = invoice.Id, TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                 IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
+                RemainingBalanceRial = available,
                 RemainingBalanceLabel = available.ToString("N0"),
                 ExistingAllocationLabel = existing.TryGetValue(invoice.Id, out var value) ? value.ToString("N0") : "۰",
                 AllocationAmountText = "0"
@@ -160,6 +161,27 @@ public partial class AllocationWorkspacePage : WorkspacePage
         }
         StatusText.Text = _rows.Count == 0 ? "صورتحساب بازی با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش وجود ندارد." :
             $"{_rows.Count:N0} صورتحساب با مانده قابل تخصیص در دسترس است.";
+    }
+
+    private void SuggestAllocation_Click(object sender, RoutedEventArgs e)
+    {
+        InvoicesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        InvoicesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (TransactionCombo.SelectedItem is not TransactionChoice transaction)
+        {
+            StatusText.Text = "ابتدا یک عملیات مالی را انتخاب کنید.";
+            return;
+        }
+
+        var remaining = Math.Max(0, transaction.AmountRial - transaction.AllocatedRial);
+        foreach (var row in _rows)
+        {
+            var amount = Math.Min(row.RemainingBalanceRial, remaining);
+            row.AllocationAmountText = amount.ToString(CultureInfo.InvariantCulture);
+            remaining -= amount;
+        }
+        InvoicesGrid.Items.Refresh();
+        StatusText.Text = "پیشنهاد بر اساس قدیمی‌ترین صورتحساب‌ها و ظرفیت آزاد محاسبه شد؛ مبالغ را بازبینی کنید و سپس ثبت کنید.";
     }
 
     private async void SaveAllocation_Click(object sender, RoutedEventArgs e)
@@ -224,6 +246,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         public Guid InvoiceId { get; init; }
         public string TaxInvoiceNumber { get; init; } = "";
         public string IssueDateLabel { get; init; } = "";
+        public long RemainingBalanceRial { get; init; }
         public string RemainingBalanceLabel { get; init; } = "";
         public string ExistingAllocationLabel { get; init; } = "";
         public string AllocationAmountText { get; set; } = "0";
