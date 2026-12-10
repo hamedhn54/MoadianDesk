@@ -521,6 +521,30 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task UpdateNoResponseAllocation_CannotConsumeCapacityReservedByOtherAllocations()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var first = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), null, []));
+        var second = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 11), null, []));
+        await service.AllocateAsync(first.Id, [new FinancialAllocationInput(invoice.Id, 400)]);
+        await service.AllocateAsync(second.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        var firstAllocation = await database.Context.PaymentAllocations.SingleAsync(x => x.FinancialTransactionId == first.Id);
+        await service.ChangeAllocationStatusAsync(firstAllocation.Id, AllocationSystemStatus.NoResponse, "بدون پاسخ");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateAllocationAsync(firstAllocation.Id, new UpdateAllocationInput(800)));
+
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(400, (await database.Context.PaymentAllocations.SingleAsync(x => x.Id == firstAllocation.Id)).AmountRial);
+    }
+
+    [Fact]
     public async Task UpdatePendingAllocation_CannotExceedInvoiceBalanceAfterOtherPendingReservations()
     {
         await using var database = await TestDatabase.CreateAsync();
