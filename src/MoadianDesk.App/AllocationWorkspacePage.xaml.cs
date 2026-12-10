@@ -93,7 +93,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             .Where(c => c.FinancialTransactionId.HasValue && checkIds.Contains(c.FinancialTransactionId.Value) && c.Status == CheckStatus.Cleared)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
         txs = txs.Where(t => t.Method != FinancialTransactionMethod.Check || clearedCheckIds.Contains(t.Id))
-            .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial) > 0)
+            .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial) > 0)
             .OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.CreatedAtUtc).ToList();
         _loading = true;
         try
@@ -101,8 +101,8 @@ public partial class AllocationWorkspacePage : WorkspacePage
             TransactionCombo.ItemsSource = txs.Select(t => new TransactionChoice
             {
                 Id = t.Id, AmountRial = t.AmountRial,
-                AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial),
-                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial):N0}"
+                AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial),
+                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial):N0}"
             }).ToList();
             TransactionCombo.SelectedIndex = txs.Count > 0 ? 0 : -1;
         }
