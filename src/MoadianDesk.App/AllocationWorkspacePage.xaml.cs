@@ -220,7 +220,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             remaining -= amount;
         }
         InvoicesGrid.Items.Refresh();
-        UpdateAllocationSummary("پیشنهاد FIFO محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
+        UpdateAllocationSummary("پیشنهاد بر اساس قدیمی‌ترین صورتحساب‌ها محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
     }
 
     private void InvoicesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
