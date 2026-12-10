@@ -13,7 +13,7 @@ namespace MoadianDesk.App;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
-    private readonly LocalUserSession? _session;
+    private LocalUserSession? _session;
 
     public bool RequestCompanySwitch { get; private set; }
 
@@ -97,7 +97,9 @@ public partial class MainWindow : Window
         if (_session is null) return;
         var settings = new AccountSettingsWindow(_session) { Owner = this };
         settings.ShowDialog();
-        CurrentUserText.Text = $"کاربر: {settings.UpdatedSession.Username}";
+        _session = settings.UpdatedSession;
+        AccessControlContext.SetSession(_session);
+        CurrentUserText.Text = $"کاربر: {_session.Username}";
     }
 
     private void Calendar_Click(object sender, RoutedEventArgs e) =>
