@@ -25,7 +25,7 @@
             </StackPanel>
             <StackPanel Margin="0,0,10,0">
               <TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-              <ComboBox x:Name="PersonCombo" Height="36" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="PersonCombo_SelectionChanged"/>
+              <ComboBox x:Name="PersonCombo" Height="36" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="PersonCombo_SelectionChanged"/>
             </StackPanel>
             <StackPanel>
               <TextBlock Text="عملیات مالی ثبت‌شده و تخصیص‌نیافته" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
