@@ -97,9 +97,10 @@ public partial class MainWindow : Window
         if (_session is null) return;
         var settings = new AccountSettingsWindow(_session) { Owner = this };
         settings.ShowDialog();
-        _session = settings.UpdatedSession;
-        AccessControlContext.SetSession(_session);
-        CurrentUserText.Text = $"کاربر: {_session.Username}";
+        var updatedSession = settings.UpdatedSession;
+        _session = updatedSession;
+        AccessControlContext.SetSession(updatedSession);
+        CurrentUserText.Text = $"کاربر: {updatedSession.Username}";
     }
 
     private void Calendar_Click(object sender, RoutedEventArgs e) =>
