@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
@@ -102,11 +101,11 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.Children.Add(_status);
-        var suggest = new Button { Content = "پیشنهاد تخصیص هوشمند", Padding = new Thickness(15, 9, 15, 9), Margin = new Thickness(6, 0), Background = Brush("#E8EFF8"), BorderBrush = Brush("#C7D5E7"), Foreground = Brush("#263957") };
+        var suggest = new Button { Content = "پیشنهاد تخصیص هوشمند", Padding = new Thickness(15, 9, 15, 9), Margin = new Thickness(6, 0, 6, 0), Background = Brush("#E8EFF8"), BorderBrush = Brush("#C7D5E7"), Foreground = Brush("#263957") };
         suggest.Click += (_, _) => SuggestAllocations();
         Grid.SetColumn(suggest, 1);
         footer.Children.Add(suggest);
-        var save = new Button { Content = "ثبت تخصیص گروهی", Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(6, 0), Background = Brush("#17243A"), BorderThickness = new Thickness(0), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold };
+        var save = new Button { Content = "ثبت تخصیص گروهی", Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(6, 0, 6, 0), Background = Brush("#17243A"), BorderThickness = new Thickness(0), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold };
         save.Click += async (_, _) => await SaveAsync();
         Grid.SetColumn(save, 2);
         footer.Children.Add(save);
@@ -133,13 +132,14 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
 
     private async Task LoadPeopleAsync()
     {
+        List<PersonChoice> people;
         _loading = true;
         try
         {
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var role = Direction == FinancialTransactionDirection.Payment ? PersonRoleType.Supplier : PersonRoleType.Customer;
-            var people = await db.Persons.AsNoTracking().Where(p => p.Roles.Any(r => r.Role == role))
+            people = await db.Persons.AsNoTracking().Where(p => p.Roles.Any(r => r.Role == role))
                 .OrderBy(p => p.DisplayName).Select(p => new PersonChoice { Id = p.Id, DisplayName = p.DisplayName }).ToListAsync();
             _peopleView = CollectionViewSource.GetDefaultView(people);
             _person.ItemsSource = _peopleView;
