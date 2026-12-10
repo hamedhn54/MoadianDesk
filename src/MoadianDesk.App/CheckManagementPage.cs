@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
 using MoadianDesk.Services.Finance;
 
@@ -122,7 +123,7 @@ public sealed class CheckManagementPage : WorkspacePage
             await using var db = MoadianDatabase.CreateContext();
             var events = await db.FinancialTransactionEvents.AsNoTracking().Where(x => x.CheckInstrumentId == selected.Id).ToListAsync();
             var history = string.Join(Environment.NewLine, events.OrderBy(x => x.CreatedAtUtc).Select(x =>
-                $"{x.CreatedAtUtc.ToLocalTime():yyyy/MM/dd HH:mm} | {x.EventType} | {x.AmountRial:N0} ریال" +
+                $"{PersianDateFormatter.Format(x.CreatedAtUtc)} | {x.EventType} | {x.AmountRial:N0} ریال" +
                 (x.EffectiveDate.HasValue ? $" | تاریخ اثر: {FormatDate(x.EffectiveDate.Value)}" : "") +
                 (string.IsNullOrWhiteSpace(x.Notes) ? "" : $" | {x.Notes}")));
             MessageBox.Show(Window.GetWindow(this), string.IsNullOrWhiteSpace(history) ? "برای این چک رویدادی ثبت نشده است." : history,
@@ -136,11 +137,7 @@ public sealed class CheckManagementPage : WorkspacePage
         CheckStatus.Pending => "در انتظار سررسید", CheckStatus.Cleared => "وصول‌شده",
         CheckStatus.Bounced => "برگشتی", CheckStatus.Cancelled => "باطل‌شده", _ => "نامشخص"
     };
-    private static string FormatDate(DateOnly date)
-    {
-        var c = new PersianCalendar(); var value = date.ToDateTime(TimeOnly.MinValue);
-        return $"{c.GetYear(value):0000}/{c.GetMonth(value):00}/{c.GetDayOfMonth(value):00}";
-    }
+    private static string FormatDate(DateOnly date) => PersianDateFormatter.Format(date);
     private static bool TryParseDate(string value, out DateOnly date)
     {
         date = default;
