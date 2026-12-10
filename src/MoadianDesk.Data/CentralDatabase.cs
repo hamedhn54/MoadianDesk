@@ -585,6 +585,51 @@ public sealed class CentralDatabase
         await InsertAuditAsync(connection, null, actor.UserId, "PasswordChangedByUser", null, cancellationToken);
     }
 
+    public async Task<LocalUserSession> RenameOwnUsernameAsync(LocalUserSession actor, string currentPassword, string newUsername, CancellationToken cancellationToken = default)
+    {
+        newUsername = NormalizeRequired(newUsername, "نام کاربری");
+        if (newUsername.Length is < 3 or > 32 || newUsername.Any(c => !char.IsLetterOrDigit(c) && c is not '_' and not '-' and not '.'))
+            throw new InvalidOperationException("نام کاربری باید ۳ تا ۳۲ نویسه و فقط شامل حروف، اعداد، نقطه، خط تیره یا زیرخط باشد.");
+
+        await using var connection = await OpenAsync(cancellationToken);
+        string storedHash, storedSalt;
+        int iterations;
+        await using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT PasswordHash, PasswordSalt, PasswordIterations FROM LocalUsers WHERE Id = $id AND IsActive = 1;";
+            read.Parameters.AddWithValue("$id", actor.UserId.ToString("D"));
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) throw new UnauthorizedAccessException("حساب کاربری فعال پیدا نشد.");
+            storedHash = reader.GetString(0); storedSalt = reader.GetString(1); iterations = reader.GetInt32(2);
+        }
+        if (!VerifyPassword(currentPassword, storedSalt, storedHash, iterations))
+        {
+            await InsertAuditAsync(connection, null, actor.UserId, "UsernameChangeFailed", "رمز عبور فعلی نادرست است.", cancellationToken);
+            throw new UnauthorizedAccessException("رمز عبور فعلی صحیح نیست.");
+        }
+        var normalized = newUsername.ToUpperInvariant();
+        await using (var exists = connection.CreateCommand())
+        {
+            exists.CommandText = "SELECT EXISTS(SELECT 1 FROM LocalUsers WHERE NormalizedUsername = $username AND Id <> $id);";
+            exists.Parameters.AddWithValue("$username", normalized); exists.Parameters.AddWithValue("$id", actor.UserId.ToString("D"));
+            if (Convert.ToInt32(await exists.ExecuteScalarAsync(cancellationToken)) == 1)
+                throw new InvalidOperationException("این نام کاربری قبلاً استفاده شده است.");
+        }
+        await using (var update = connection.CreateCommand())
+        {
+            update.CommandText = "UPDATE LocalUsers SET Username = $username, NormalizedUsername = $normalized WHERE Id = $id AND IsActive = 1;";
+            update.Parameters.AddWithValue("$username", newUsername); update.Parameters.AddWithValue("$normalized", normalized);
+            update.Parameters.AddWithValue("$id", actor.UserId.ToString("D"));
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1) throw new InvalidOperationException("تغییر نام کاربری انجام نشد.");
+        }
+        await InsertAuditAsync(connection, null, actor.UserId, "UsernameChangedByUser", $"نام کاربری جدید: {newUsername}", cancellationToken);
+        return new LocalUserSession
+        {
+            UserId = actor.UserId, Username = newUsername, IsSuperAdmin = actor.IsSuperAdmin,
+            IsOperational = actor.IsOperational, Permissions = actor.Permissions.ToHashSet(StringComparer.Ordinal), Company = actor.Company
+        };
+    }
+
     public async Task ChangePasswordAsync(
         LocalUserSession actor, Guid userId, string newPassword, CancellationToken cancellationToken = default)
     {
