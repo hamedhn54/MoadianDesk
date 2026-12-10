@@ -260,23 +260,6 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.SelectedItem = tab;
     }
 
-    private UIElement BuildPlaceholder(string title, string description, string nextStep)
-    {
-        var outer = new Grid { Margin = new Thickness(2, 8, 2, 18) };
-        var card = Card();
-        card.Padding = new Thickness(30);
-        card.VerticalAlignment = VerticalAlignment.Top;
-        var body = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Center };
-        body.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Brush("#1D2B42"), Margin = new Thickness(0, 0, 0, 12) });
-        body.Children.Add(new TextBlock { Text = description, FontSize = 13, Foreground = Brush("#526176"), TextWrapping = TextWrapping.Wrap, LineHeight = 25 });
-        var note = new Border { Background = Brush("#F1F5F9"), CornerRadius = new CornerRadius(9), Padding = new Thickness(14), Margin = new Thickness(0, 20, 0, 0) };
-        note.Child = new TextBlock { Text = nextStep, FontSize = 11, Foreground = Brush("#526176"), TextWrapping = TextWrapping.Wrap };
-        body.Children.Add(note);
-        card.Child = body;
-        outer.Children.Add(card);
-        return outer;
-    }
-
     private Border MetricCard(string title, TextBlock value, string caption, string accent)
     {
         var card = Card();
