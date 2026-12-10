@@ -31,6 +31,7 @@ public partial class FinancialReportsPage : WorkspacePage
     private TextBlock _managementPendingChecksText = null!;
     private TextBlock _managementPurchaseTotalText = null!;
     private TextBlock _managementSalesTotalText = null!;
+    private readonly List<(Border Panel, Func<(string Label, long Value)[]> ValuesFactory)> _managementCharts = [];
 
     public FinancialReportsPage()
     {
@@ -181,6 +182,7 @@ public partial class FinancialReportsPage : WorkspacePage
 
             ApplyFilters();
             UpdateManagementSummary();
+            RefreshManagementCharts();
             StatusText.Text = $"گزارش‌ها به‌روزرسانی شد | صورتحساب: {_invoiceRows.Count:N0} | عملیات مالی: {_transactionRows.Count:N0} | چک: {_checkRows.Count:N0}";
         }
         catch (Exception exception)
@@ -569,7 +571,7 @@ public partial class FinancialReportsPage : WorkspacePage
         } };
     }
 
-    private static Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory)
+    private Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory)
     {
         var panel = new Border
         {
@@ -578,11 +580,28 @@ public partial class FinancialReportsPage : WorkspacePage
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12), Margin = new Thickness(0, 0, 8, 8)
         };
+        _managementCharts.Add((panel, valuesFactory));
+        RenderChartPanel(panel, title, valuesFactory());
+        return panel;
+    }
+
+    private void RefreshManagementCharts()
+    {
+        foreach (var (panel, valuesFactory) in _managementCharts)
+        {
+            var title = (panel.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text
+                ?? string.Empty;
+            RenderChartPanel(panel, title, valuesFactory());
+        }
+    }
+
+    private static void RenderChartPanel(Border panel, string title, (string Label, long Value)[] sourceValues)
+    {
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold,
             Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)),
             Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap });
-        var values = valuesFactory().Where(x => x.Value >= 0).ToArray();
+        var values = sourceValues.Where(x => x.Value >= 0).ToArray();
         var max = values.Select(x => x.Value).DefaultIfEmpty(0).Max();
         if (values.Length == 0 || max == 0)
         {
@@ -613,7 +632,6 @@ public partial class FinancialReportsPage : WorkspacePage
             }
         }
         panel.Child = stack;
-        return panel;
     }
 
     private static TextBlock AddManagementCard(Panel parent, string label)
