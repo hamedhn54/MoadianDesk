@@ -290,7 +290,7 @@ public partial class AllocationManagementPage : WorkspacePage
         AllocationSystemStatus.Pending => "در انتظار واکنش",
         AllocationSystemStatus.Confirmed => "تأییدشده",
         AllocationSystemStatus.Rejected => "ردشده",
-        AllocationSystemStatus.NoResponse => "عدم امکان واکنش",
+        AllocationSystemStatus.NoResponse => "بدون پاسخ",
         _ => "نامشخص"
     };
 
@@ -316,7 +316,7 @@ public partial class AllocationManagementPage : WorkspacePage
             new() { Value = AllocationSystemStatus.Pending, Label = "در انتظار واکنش" },
             new() { Value = AllocationSystemStatus.Confirmed, Label = "تأییدشده" },
             new() { Value = AllocationSystemStatus.Rejected, Label = "ردشده" },
-            new() { Value = AllocationSystemStatus.NoResponse, Label = "عدم امکان واکنش" }
+            new() { Value = AllocationSystemStatus.NoResponse, Label = "بدون پاسخ" }
         ];
     }
 
