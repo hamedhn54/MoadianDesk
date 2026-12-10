@@ -7,7 +7,8 @@ namespace MoadianDesk.App;
 public sealed class CompanySelectionWindow : Window
 {
     private readonly CentralDatabase _central;
-    private readonly LocalUserSession _user;
+    private LocalUserSession _user;
+    private readonly TextBlock _userLabel = new() { Margin = new Thickness(0, 7, 0, 15), Foreground = System.Windows.Media.Brushes.DimGray };
     private readonly ListBox _companies = new() { MinHeight = 180, DisplayMemberPath = nameof(LocalCompany.Name) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.DimGray };
 
@@ -27,7 +28,8 @@ public sealed class CompanySelectionWindow : Window
 
         var root = new StackPanel { Margin = new Thickness(28) };
         root.Children.Add(new TextBlock { Text = "انتخاب محیط شرکت", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = System.Windows.Media.Brushes.DarkSlateBlue });
-        root.Children.Add(new TextBlock { Text = $"کاربر: {_user.Username}", Margin = new Thickness(0, 7, 0, 15), Foreground = System.Windows.Media.Brushes.DimGray });
+        _userLabel.Text = $"کاربر: {_user.Username}";
+        root.Children.Add(_userLabel);
         root.Children.Add(_companies);
         var actions = new WrapPanel { Margin = new Thickness(0, 16, 0, 10) };
         var open = new Button { Content = "ورود به شرکت انتخاب‌شده", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0) };
@@ -36,6 +38,9 @@ public sealed class CompanySelectionWindow : Window
         var changePassword = new Button { Content = "تغییر رمز عبور", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0) };
         changePassword.Click += ChangePassword_Click;
         actions.Children.Add(changePassword);
+        var changeUsername = new Button { Content = "تغییر نام کاربری", Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 0) };
+        changeUsername.Click += ChangeUsername_Click;
+        actions.Children.Add(changeUsername);
         if (_user.IsSuperAdmin)
         {
             var manage = new Button { Content = "مدیریت شرکت‌ها و کاربران", Padding = new Thickness(14, 8, 14, 8) };
@@ -80,6 +85,17 @@ public sealed class CompanySelectionWindow : Window
     private void ChangePassword_Click(object sender, RoutedEventArgs e)
     {
         new ChangeOwnPasswordWindow(_central, _user) { Owner = this }.ShowDialog();
+    }
+
+    private void ChangeUsername_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new ChangeOwnUsernameWindow(_central, _user) { Owner = this };
+        if (window.ShowDialog() == true && window.UpdatedSession is not null)
+        {
+            _user = window.UpdatedSession;
+            _userLabel.Text = $"کاربر: {_user.Username}";
+            _status.Text = "نام کاربری حساب با موفقیت به‌روزرسانی شد.";
+        }
     }
 
     private async void Manage_Click(object sender, RoutedEventArgs e)
