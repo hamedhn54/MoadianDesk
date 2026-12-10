@@ -28,6 +28,12 @@ public partial class MainWindow : Window
             CurrentCompanyText.Text = company.Name;
             Title = $"MoadianDesk | {company.Name}";
         }
+        if (session is not null) CurrentUserText.Text = $"کاربر: {session.Username}";
+        else
+        {
+            UserBadge.Visibility = Visibility.Collapsed;
+            AccountSettingsButton.Visibility = Visibility.Collapsed;
+        }
         ApplyPermissions();
         WorkspaceTabs.SelectedItem = session is null || session.HasPermission(CompanyPermission.ViewDashboard) ? DashboardTab : null;
         UpdateCurrentDate();
@@ -85,6 +91,17 @@ public partial class MainWindow : Window
         if (_session is not { IsSuperAdmin: true }) return;
         new CompanyManagementWindow(new CentralDatabase(), _session) { Owner = this }.ShowDialog();
     }
+
+    private void AccountSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null) return;
+        var settings = new AccountSettingsWindow(_session) { Owner = this };
+        settings.ShowDialog();
+        CurrentUserText.Text = $"کاربر: {settings.UpdatedSession.Username}";
+    }
+
+    private void Calendar_Click(object sender, RoutedEventArgs e) =>
+        OpenTab("تقویم شمسی", "jalali-calendar", new JalaliCalendarPage());
 
     private void UpdateCurrentDate()
     {
