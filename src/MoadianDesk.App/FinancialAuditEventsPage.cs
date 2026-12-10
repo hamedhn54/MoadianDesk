@@ -111,7 +111,7 @@ public sealed class FinancialAuditEventsPage : WorkspacePage
                         : "جزئیات محدود";
                     var notes = canSeeCheckDetails ? x.Notes ?? "—" : "جزئیات چک نیازمند مجوز مدیریت چک است.";
                     return new EventRow(
-                        PersianDateFormatter.Format(x.CreatedAtUtc) + " " + x.CreatedAtUtc.ToLocalTime().ToString("HH:mm"),
+                        PersianDateFormatter.Format(x.CreatedAtUtc),
                         EventLabel(x.EventType), personName, reference,
                         x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")),
                         x.EffectiveDate.HasValue ? PersianDateFormatter.Format(x.EffectiveDate.Value) : "—",
