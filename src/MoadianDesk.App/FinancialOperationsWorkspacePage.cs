@@ -72,7 +72,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildTransactionsWorkspace(), "transactions"));
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", new AllocationManagementPage(), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
-        _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
+        _spaces.Items.Add(CreateTab("مدیریت چک‌ها", new CheckManagementPage(), "checks"));
         ApplySessionPermissions();
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
@@ -528,7 +528,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             "transactions" => "ثبت دریافت و پرداخت · عملیات عادی و اطلاعات چک در فرم‌های مستقل ثبت می‌شوند.",
             "allocations" => "مدیریت تخصیص · تخصیص‌ها، وضعیت واکنش و اثر آن‌ها بر مانده صورتحساب‌ها.",
             "tracking" => "پیگیری و سوابق · فهرست جامع عملیات دریافت و پرداخت با فیلترهای کاربردی.",
-            "checks" => "مدیریت چک‌ها · نمای چرخه عمر چک‌ها در بسته توسعه مربوط تکمیل می‌شود.",
+            "checks" => "مدیریت چک‌ها · فهرست یکپارچه، فیلتر وضعیت، وصول، برگشت و تاریخچه حسابرسی.",
             _ => $"فضای کاری «{tab.Header}»"
         };
         if (tab.Tag?.ToString() == "overview" && _loaded)
