@@ -138,6 +138,7 @@ public partial class FinancialReportsPage : WorkspacePage
                 var confirmed = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
                 var pending = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
                 var noResponse = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).Sum(x => x.AmountRial);
+                var rejected = transaction.Allocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Rejected).Sum(x => x.AmountRial);
                 var (year, quarter) = JalaliFiscalCalendar.GetPeriod(transaction.TransactionDate);
                 var method = transaction.Method switch
                 {
@@ -152,7 +153,7 @@ public partial class FinancialReportsPage : WorkspacePage
                     year, quarter, transaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     transaction.Direction == FinancialTransactionDirection.Payment ? "Payment" : "Receipt",
                     transaction.PersonId, transaction.Person.DisplayName, transaction.Method.ToString(), method,
-                    transaction.AmountRial, allocated, confirmed, pending, noResponse,
+                    transaction.AmountRial, allocated, confirmed, pending, noResponse, rejected,
                     Math.Max(0, transaction.AmountRial - allocated), transaction.Description ?? ""));
             }
 
@@ -482,8 +483,11 @@ public partial class FinancialReportsPage : WorkspacePage
     private TabItem BuildManagementTab()
     {
         var root = new Grid { Margin = new Thickness(22, 18, 22, 18) };
-        for (var index = 0; index < 4; index++)
-            root.RowDefinitions.Add(new RowDefinition { Height = index == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
         heading.Children.Add(new TextBlock { Text = "نمای مدیریتی", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)) });
         heading.Children.Add(new TextBlock { Text = "نمای کلی اطلاعات شرکت فعال؛ ارقام بر اساس وضعیت جاری پایگاه داده و قواعد مالی برنامه محاسبه می‌شوند.", Margin = new Thickness(0, 5, 0, 0), Foreground = System.Windows.Media.Brushes.Gray });
@@ -500,6 +504,42 @@ public partial class FinancialReportsPage : WorkspacePage
         _managementPurchaseTotalText = AddManagementCard(secondRow, "مبلغ صورتحساب‌های خرید");
         _managementSalesTotalText = AddManagementCard(secondRow, "مبلغ صورتحساب‌های فروش");
         Grid.SetRow(secondRow, 2); root.Children.Add(secondRow);
+        var charts = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        charts.ColumnDefinitions.Add(new ColumnDefinition());
+        charts.ColumnDefinitions.Add(new ColumnDefinition());
+        charts.RowDefinitions.Add(new RowDefinition());
+        charts.RowDefinitions.Add(new RowDefinition());
+        charts.Children.Add(BuildChartPanel("مانده باز نسیه به تفکیک خرید و فروش", () =>
+        [
+            ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial)),
+            ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial))
+        ]));
+        var allocationChart = BuildChartPanel("تخصیص‌ها و پرداخت / دریافت تأییدشده", () =>
+        [
+            ("پرداخت تأییدشده", _transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.ConfirmedRial)),
+            ("دریافت تأییدشده", _transactionRows.Where(x => x.DirectionFilter == "Receipt").Sum(x => x.ConfirmedRial)),
+            ("در انتظار واکنش", _transactionRows.Sum(x => x.PendingRial)),
+            ("بدون پاسخ", _transactionRows.Sum(x => x.NoResponseRial)),
+            ("ردشده", _transactionRows.Sum(x => x.RejectedRial))
+        ]);
+        Grid.SetColumn(allocationChart, 1); charts.Children.Add(allocationChart);
+        var checkChart = BuildChartPanel("وضعیت چک‌ها بر اساس مبلغ", () =>
+        [
+            ("در انتظار", _checkRows.Where(x => x.StatusFilter == "Pending").Sum(x => x.AmountRial)),
+            ("وصول‌شده", _checkRows.Where(x => x.StatusFilter == "Cleared").Sum(x => x.AmountRial)),
+            ("برگشتی", _checkRows.Where(x => x.StatusFilter == "Bounced").Sum(x => x.AmountRial)),
+            ("باطل‌شده", _checkRows.Where(x => x.StatusFilter == "Cancelled").Sum(x => x.AmountRial))
+        ]);
+        Grid.SetRow(checkChart, 1); charts.Children.Add(checkChart);
+        var quarterChart = BuildChartPanel("مقایسه مبلغ صورتحساب‌های خرید و فروش بر اساس فصل", () =>
+            Enumerable.Range(1, 4).SelectMany(q => new[]
+            {
+                ($"فصل {q} خرید", _invoiceRows.Where(x => x.FiscalQuarter == q && x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.TotalAmountRial)),
+                ($"فصل {q} فروش", _invoiceRows.Where(x => x.FiscalQuarter == q && x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.TotalAmountRial))
+            }).ToArray());
+        Grid.SetRow(quarterChart, 1); Grid.SetColumn(quarterChart, 1); charts.Children.Add(quarterChart);
+        Grid.SetRow(charts, 3); root.Children.Add(charts);
+
         var panel = new Border
         {
             Background = System.Windows.Media.Brushes.White,
@@ -520,8 +560,60 @@ public partial class FinancialReportsPage : WorkspacePage
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "تعداد صورتحساب باز", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.InvoiceCount)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده باز (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         Grid.SetRow(peopleGrid, 1); layout.Children.Add(peopleGrid); panel.Child = layout;
-        Grid.SetRow(panel, 3); root.Children.Add(panel);
-        return new TabItem { Header = "نمای مدیریتی", Content = root };
+        Grid.SetRow(panel, 4); root.Children.Add(panel);
+        return new TabItem { Header = "نمای مدیریتی", Content = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = root
+        } };
+    }
+
+    private static Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory)
+    {
+        var panel = new Border
+        {
+            Background = System.Windows.Media.Brushes.White,
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(222, 229, 238)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12), Margin = new Thickness(0, 0, 8, 8)
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)),
+            Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap });
+        var values = valuesFactory().Where(x => x.Value >= 0).ToArray();
+        var max = values.Select(x => x.Value).DefaultIfEmpty(0).Max();
+        if (values.Length == 0 || max == 0)
+        {
+            stack.Children.Add(new TextBlock { Text = "داده‌ای برای نمایش وجود ندارد.", Foreground = System.Windows.Media.Brushes.Gray,
+                Margin = new Thickness(0, 8, 0, 8) });
+        }
+        else
+        {
+            foreach (var item in values)
+            {
+                var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { Text = item.Label, FontSize = 10, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = System.Windows.Media.Brushes.DimGray, TextTrimming = TextTrimming.CharacterEllipsis };
+                var track = new Border { Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(238, 242, 247)),
+                    Height = 12, CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center };
+                var bar = new Border { Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(58, 125, 145)),
+                    Height = 12, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left,
+                    Width = Math.Max(2, 150d * item.Value / max) };
+                track.Child = bar;
+                var amount = new TextBlock { Text = item.Value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")),
+                    FontSize = 10, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center, Foreground = System.Windows.Media.Brushes.DarkSlateGray };
+                Grid.SetColumn(label, 0); Grid.SetColumn(track, 1); Grid.SetColumn(amount, 2);
+                row.Children.Add(label); row.Children.Add(track); row.Children.Add(amount); stack.Children.Add(row);
+            }
+        }
+        panel.Child = stack;
+        return panel;
     }
 
     private static TextBlock AddManagementCard(Panel parent, string label)
@@ -582,7 +674,7 @@ public partial class FinancialReportsPage : WorkspacePage
         Guid Id, DateOnly TransactionDate, string DateLabel, int FiscalYear, int FiscalQuarter,
         string DirectionLabel, string DirectionFilter, Guid PersonId, string PersonName,
         string MethodFilter, string MethodLabel, long AmountRial, long AllocatedRial,
-        long ConfirmedRial, long PendingRial, long NoResponseRial, long UnallocatedRial, string Description)
+        long ConfirmedRial, long PendingRial, long NoResponseRial, long RejectedRial, long UnallocatedRial, string Description)
     {
         public string AmountLabel => AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string AllocatedLabel => AllocatedRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
