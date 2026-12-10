@@ -310,6 +310,26 @@ public sealed class MultiCompanyTests
         }
     }
 
+    [Fact]
+    public async Task User_can_change_own_username_after_password_confirmation()
+    {
+        var root = NewRoot();
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت نخست");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var renamed = await central.RenameOwnUsernameAsync(admin, "Strong-Pass-123!", "hamedhn");
+            Assert.Equal("hamedhn", renamed.Username);
+            Assert.Null(await central.AuthenticateAsync("admin", "Strong-Pass-123!"));
+            Assert.NotNull(await central.AuthenticateAsync("hamedhn", "Strong-Pass-123!"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                central.RenameOwnUsernameAsync(renamed, "wrong-password", "hamedhn2"));
+        }
+        finally { DeleteRoot(root); }
+    }
+
     private static string NewRoot() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}");
     private static string NewDatabasePath() => Path.Combine(Path.GetTempPath(), $"moadian-multicompany-{Guid.NewGuid():N}.db");
 
