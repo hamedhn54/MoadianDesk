@@ -85,8 +85,13 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var reversedIds = await db.CheckInstruments.AsNoTracking()
             .Where(c => (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled) && c.FinancialTransactionId.HasValue)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+        var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
         var txs = await db.FinancialTransactions.AsNoTracking().Include(t => t.Allocations)
-            .Where(t => t.PersonId == personId && t.Direction == Direction && !reversedIds.Contains(t.Id))
+            .Where(t => t.PersonId == personId && t.Direction == Direction &&
+                !reversedIds.Contains(t.Id) && !voidedIds.Contains(t.Id))
             .ToListAsync();
         var checkIds = txs.Where(t => t.Method == FinancialTransactionMethod.Check).Select(t => t.Id).ToList();
         var clearedCheckIds = await db.CheckInstruments.AsNoTracking()
