@@ -197,8 +197,9 @@ public partial class AllocationWorkspacePage : WorkspacePage
             AllocatedAmountText.Text = choice.AllocatedRial.ToString("N0");
             UnallocatedAmountText.Text = (choice.AmountRial - choice.AllocatedRial).ToString("N0");
         }
-        StatusText.Text = _rows.Count == 0 ? "صورتحساب بازی با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش وجود ندارد." :
+        StatusText.Text = _rows.Count == 0 ? "صورتحساب باز با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش و بدون پاسخ وجود ندارد." :
             $"{_rows.Count:N0} صورتحساب با مانده قابل تخصیص در دسترس است.";
+        UpdateAllocationSummary();
     }
 
     private void SuggestAllocation_Click(object sender, RoutedEventArgs e)
@@ -219,7 +220,37 @@ public partial class AllocationWorkspacePage : WorkspacePage
             remaining -= amount;
         }
         InvoicesGrid.Items.Refresh();
-        StatusText.Text = "پیشنهاد بر اساس قدیمی‌ترین صورتحساب‌ها و ظرفیت آزاد محاسبه شد؛ مبالغ را بازبینی کنید و سپس ثبت کنید.";
+        UpdateAllocationSummary("پیشنهاد FIFO محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
+    }
+
+    private void InvoicesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        Dispatcher.BeginInvoke(new Action(UpdateAllocationSummary));
+    }
+
+    private void UpdateAllocationSummary(string? prefix = null)
+    {
+        if (TransactionCombo.SelectedItem is not TransactionChoice transaction)
+        {
+            StatusText.Text = prefix ?? "ابتدا نوع عملیات، شخص و عملیات مالی را انتخاب کنید.";
+            return;
+        }
+        var free = Math.Max(0, transaction.AmountRial - transaction.AllocatedRial);
+        long total = 0;
+        var invalid = false;
+        var exceedsInvoice = false;
+        foreach (var row in _rows)
+        {
+            if (!TryParseRial(row.AllocationAmountText, out var amount) || amount < 0) { invalid = true; continue; }
+            total += amount;
+            if (amount > row.RemainingBalanceRial) exceedsInvoice = true;
+        }
+        var remaining = free - total;
+        var message = $"سبد تخصیص: {total:N0} ریال | ظرفیت آزاد عملیات: {free:N0} ریال | مانده ظرفیت: {Math.Max(0, remaining):N0} ریال";
+        if (invalid) message += " | مبلغ نامعتبر";
+        if (exceedsInvoice) message += " | تجاوز از مانده یک یا چند صورتحساب";
+        if (remaining < 0) message += " | مجموع سبد از ظرفیت عملیات بیشتر است";
+        StatusText.Text = string.IsNullOrWhiteSpace(prefix) ? message : $"{prefix}  {message}";
     }
 
     private async void SaveAllocation_Click(object sender, RoutedEventArgs e)
