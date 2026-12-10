@@ -150,7 +150,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         var attention = Card();
         var attentionPanel = new StackPanel();
         attentionPanel.Children.Add(SectionTitle("اقدام‌های موردنیاز"));
-        attentionPanel.Children.Add(ActionRow("بررسی تخصیص‌های در انتظار واکنش", "مشاهده وضعیت تخصیص‌ها و پاسخ‌های ثبت‌نشده", 2));
+        attentionPanel.Children.Add(ActionRow("بررسی تخصیص‌های نیازمند پیگیری", "مشاهده وضعیت تخصیص‌ها و پاسخ‌های ثبت‌نشده", 2));
         attentionPanel.Children.Add(Separator());
         attentionPanel.Children.Add(ActionRow("پیگیری چک‌های نزدیک سررسید", "کنترل چک‌های معوق و سررسیدشونده", 4));
         attentionPanel.Children.Add(Separator());
