@@ -225,7 +225,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
 
     private void InvoicesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
     {
-        Dispatcher.BeginInvoke(new Action(UpdateAllocationSummary));
+        Dispatcher.BeginInvoke(new Action(() => UpdateAllocationSummary()));
     }
 
     private void UpdateAllocationSummary(string? prefix = null)
