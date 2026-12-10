@@ -478,7 +478,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 return new
                 {
                     Date = FormatDate(x.TransactionDate),
-                    Period = JalaliFiscalCalendar.GetPeriod(x.TransactionDate) is var period ? $"{period.Year} / فصل {period.Quarter}" : "",
+                    Period = $"{JalaliFiscalCalendar.GetPeriod(x.TransactionDate).Year} / فصل {JalaliFiscalCalendar.GetPeriod(x.TransactionDate).Quarter}",
                     Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     Person = x.Person.DisplayName,
                     InvoiceNumbers = canViewAllocations
