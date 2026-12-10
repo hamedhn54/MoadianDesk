@@ -486,8 +486,8 @@ public partial class FinancialReportsPage : WorkspacePage
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
         heading.Children.Add(new TextBlock { Text = "نمای مدیریتی", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)) });
         heading.Children.Add(new TextBlock { Text = "نمای کلی اطلاعات شرکت فعال؛ ارقام بر اساس وضعیت جاری پایگاه داده و قواعد مالی برنامه محاسبه می‌شوند.", Margin = new Thickness(0, 5, 0, 0), Foreground = System.Windows.Media.Brushes.Gray });
@@ -514,9 +514,10 @@ public partial class FinancialReportsPage : WorkspacePage
             ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial)),
             ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial))
         ]));
-        var allocationChart = BuildChartPanel("وضعیت تخصیص‌ها بر اساس مبلغ", () =>
+        var allocationChart = BuildChartPanel("تخصیص‌ها و پرداخت / دریافت تأییدشده", () =>
         [
-            ("تأییدشده", _transactionRows.Sum(x => x.ConfirmedRial)),
+            ("پرداخت تأییدشده", _transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.ConfirmedRial)),
+            ("دریافت تأییدشده", _transactionRows.Where(x => x.DirectionFilter == "Receipt").Sum(x => x.ConfirmedRial)),
             ("در انتظار واکنش", _transactionRows.Sum(x => x.PendingRial)),
             ("بدون پاسخ", _transactionRows.Sum(x => x.NoResponseRial)),
             ("ردشده", _transactionRows.Sum(x => x.RejectedRial))
@@ -560,7 +561,12 @@ public partial class FinancialReportsPage : WorkspacePage
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده باز (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         Grid.SetRow(peopleGrid, 1); layout.Children.Add(peopleGrid); panel.Child = layout;
         Grid.SetRow(panel, 4); root.Children.Add(panel);
-        return new TabItem { Header = "نمای مدیریتی", Content = root };
+        return new TabItem { Header = "نمای مدیریتی", Content = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = root
+        } };
     }
 
     private static Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory)
