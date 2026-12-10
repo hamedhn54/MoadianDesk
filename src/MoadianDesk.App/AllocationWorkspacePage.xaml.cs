@@ -134,7 +134,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var invoiceIds = invoices.Select(i => i.Id).ToList();
         var pendingAllocations = await db.PaymentAllocations.AsNoTracking()
             .Where(a => invoiceIds.Contains(a.InvoiceId) && !a.IsFinanciallyReversed &&
-                a.SystemStatus == AllocationSystemStatus.Pending).ToListAsync();
+                (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse)).ToListAsync();
         var pendingReserved = pendingAllocations.GroupBy(a => a.InvoiceId)
             .ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
         foreach (var invoice in invoices)
