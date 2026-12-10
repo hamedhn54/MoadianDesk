@@ -13,16 +13,77 @@ namespace MoadianDesk.App;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly LocalUserSession? _session;
 
-    public MainWindow()
+    public bool RequestCompanySwitch { get; private set; }
+
+    public MainWindow() : this(AccessControlContext.Current) { }
+
+    public MainWindow(LocalUserSession? session)
     {
+        _session = session;
         InitializeComponent();
-        WorkspaceTabs.SelectedIndex = 0;
+        if (session?.Company is { } company)
+        {
+            CurrentCompanyText.Text = company.Name;
+            Title = $"MoadianDesk | {company.Name}";
+        }
+        ApplyPermissions();
+        WorkspaceTabs.SelectedItem = session is null || session.HasPermission(CompanyPermission.ViewDashboard) ? DashboardTab : null;
         UpdateCurrentDate();
         _dateTimer.Tick += (_, _) => UpdateCurrentDate();
         _dateTimer.Start();
         Closed += (_, _) => _dateTimer.Stop();
         Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private void ApplyPermissions()
+    {
+        if (_session is null) return;
+        DashboardTab.Visibility = _session.HasPermission(CompanyPermission.ViewDashboard) ? Visibility.Visible : Visibility.Collapsed;
+        DashboardSidebar.Visibility = DashboardTab.Visibility;
+        PurchaseInvoicesButton.Visibility = _session.HasPermission(CompanyPermission.ViewInvoices) ? Visibility.Visible : Visibility.Collapsed;
+        SalesInvoicesButton.Visibility = PurchaseInvoicesButton.Visibility;
+        PurchaseImportButton.Visibility = _session.HasPermission(CompanyPermission.ImportExcel) ? Visibility.Visible : Visibility.Collapsed;
+        SalesImportButton.Visibility = PurchaseImportButton.Visibility;
+        SuppliersButton.Visibility = _session.HasPermission(CompanyPermission.ViewPeople) ? Visibility.Visible : Visibility.Collapsed;
+        CustomersButton.Visibility = SuppliersButton.Visibility;
+        var financeAccess = new[]
+        {
+            CompanyPermission.ViewFinancialOperations, CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt,
+            CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations,
+            CompanyPermission.ViewAllocations, CompanyPermission.ManageAllocations,
+            CompanyPermission.ManageChecks
+        }.Any(_session.HasPermission);
+        FinancialOperationsButton.Visibility = financeAccess ? Visibility.Visible : Visibility.Collapsed;
+        FinancialReportsButton.Visibility = _session.HasPermission(CompanyPermission.ViewReports) ? Visibility.Visible : Visibility.Collapsed;
+        BackupRestoreButton.Visibility = _session.HasPermission(CompanyPermission.BackupCompany) ||
+                                         _session.HasPermission(CompanyPermission.RestoreCompany)
+            ? Visibility.Visible : Visibility.Collapsed;
+        OperationalResetButton.Visibility = _session.IsSuperAdmin ? Visibility.Visible : Visibility.Collapsed;
+        CompanyManagementButton.Visibility = _session.IsSuperAdmin ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Demand(string permission)
+    {
+        if (_session is null) return;
+        _session.Demand(permission);
+    }
+
+    private void SwitchCompany_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            "با تغییر شرکت، همه Workspaceهای باز و فرم‌های ثبت‌نشده بسته می‌شوند و اطلاعات ذخیره‌نشده منتقل نخواهد شد.\n\nآیا می‌خواهید به انتخاب شرکت بازگردید؟",
+            "تغییر شرکت فعال", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        RequestCompanySwitch = true;
+        Close();
+    }
+
+    private void CompanyManagement_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not { IsSuperAdmin: true }) return;
+        new CompanyManagementWindow(new CentralDatabase(), _session) { Owner = this }.ShowDialog();
     }
 
     private void UpdateCurrentDate()
@@ -34,7 +95,7 @@ public partial class MainWindow : Window
 
     private async void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.Source, WorkspaceTabs) || WorkspaceTabs.SelectedIndex != 0)
+        if (!ReferenceEquals(e.Source, WorkspaceTabs) || !ReferenceEquals(WorkspaceTabs.SelectedItem, DashboardTab))
             return;
 
         await LoadDashboardAsync();
@@ -42,6 +103,24 @@ public partial class MainWindow : Window
 
     private async Task LoadDashboardAsync()
     {
+        try
+        {
+            Demand(CompanyPermission.ViewDashboard);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            PurchaseBalanceText.Text = "بدون مجوز";
+            SalesBalanceText.Text = "بدون مجوز";
+            PendingAllocationsText.Text = "—";
+            ConfirmedAllocationsText.Text = "—";
+            PendingAllocationAmountText.Text = "دسترسی داشبورد مجاز نیست";
+            ConfirmedAllocationAmountText.Text = "دسترسی داشبورد مجاز نیست";
+            PersonsCountText.Text = "—";
+            PaymentsSummaryText.Text = "—";
+            ReceiptsSummaryText.Text = "—";
+            return;
+        }
+
         try
         {
             await using var db = MoadianDatabase.CreateContext();
@@ -149,16 +228,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PurchaseImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase));
-    private void SalesImport_Click(object sender, RoutedEventArgs e) => OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales));
+    private void PurchaseImport_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ImportExcel); OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase)); }
+    private void SalesImport_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ImportExcel); OpenTab("ورود اطلاعات فروش", "import-sales", new ImportWindow(ImportDirection.Sales)); }
     private void Suppliers_Click(object sender, RoutedEventArgs e)
     {
+        Demand(CompanyPermission.ViewPeople);
         var page = new DataBrowserWindow(DataBrowserMode.Suppliers);
         page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab("تأمین‌کنندگان", "suppliers", page);
     }
     private void Customers_Click(object sender, RoutedEventArgs e)
     {
+        Demand(CompanyPermission.ViewPeople);
         var page = new DataBrowserWindow(DataBrowserMode.Customers);
         page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab("مشتریان", "customers", page);
@@ -166,6 +247,7 @@ public partial class MainWindow : Window
 
     private void OpenPersonWorkspace(Guid personId, PersonRoleType role)
     {
+        Demand(CompanyPermission.ViewPeople);
         var key = $"person-{personId:N}-{role}";
         var existing = WorkspaceTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, key));
         if (existing is not null)
@@ -181,12 +263,14 @@ public partial class MainWindow : Window
     }
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
+        Demand(CompanyPermission.ViewInvoices);
         var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های خرید", "purchase-invoices", page);
     }
     private void SalesInvoices_Click(object sender, RoutedEventArgs e)
     {
+        Demand(CompanyPermission.ViewInvoices);
         var page = new DataBrowserWindow(DataBrowserMode.SalesInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های فروش", "sales-invoices", page);
@@ -194,21 +278,30 @@ public partial class MainWindow : Window
 
     private void OpenInvoiceWorkspace(Guid invoiceId, string taxInvoiceNumber)
     {
+        Demand(CompanyPermission.ViewInvoices);
         var page = new InvoiceWorkspacePage(invoiceId);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         page.PersonOpenRequested += OpenPersonWorkspace;
         OpenTab($"پرونده {taxInvoiceNumber}", $"invoice-{invoiceId:N}", page);
     }
-    private void FinancialOperations_Click(object sender, RoutedEventArgs e) =>
+    private void FinancialOperations_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not null && !new[] { CompanyPermission.ViewFinancialOperations, CompanyPermission.CreatePayment, CompanyPermission.CreateReceipt, CompanyPermission.EditFinancialOperations, CompanyPermission.VoidFinancialOperations, CompanyPermission.ViewAllocations, CompanyPermission.ManageAllocations, CompanyPermission.ManageChecks }.Any(_session.HasPermission))
+            throw new UnauthorizedAccessException("دسترسی به مرکز عملیات مالی برای این کاربر فعال نیست.");
         OpenTab("مرکز عملیات مالی", "financial-operations", new FinancialOperationsWorkspacePage());
+    }
 
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
     private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
     private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationManagementPage());
-    private void OperationalReset_Click(object sender, RoutedEventArgs e) => OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
-    private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow());
-    private void FinancialReports_Click(object sender, RoutedEventArgs e) => OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage());
+    private void OperationalReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not { IsSuperAdmin: true }) throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند اطلاعات عملیاتی را بازنشانی کند.");
+        OpenTab("ریست اطلاعات عملیاتی", "operational-reset", new OperationalResetWindow());
+    }
+    private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow(_session));
+    private void FinancialReports_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ViewReports); OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage()); }
 
     private void UpdateWorkspaceTabTitle(string key, string title)
     {

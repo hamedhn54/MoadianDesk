@@ -8,7 +8,10 @@ namespace MoadianDesk.App;
 
 public partial class BackupRestoreWindow : WorkspacePage
 {
-    private const int CurrentSchemaVersion = 6;
+    private const int CurrentSchemaVersion = 7;
+    private readonly LocalUserSession? _session;
+
+    private readonly CompanyBackupService _companyBackupService = new();
     private static readonly string[] RequiredTables =
     [
         "SchemaVersions",
@@ -21,23 +24,31 @@ public partial class BackupRestoreWindow : WorkspacePage
 
     private bool _isRunning;
 
-    public BackupRestoreWindow()
+    public BackupRestoreWindow() : this(AccessControlContext.Current) { }
+
+    public BackupRestoreWindow(LocalUserSession? session)
     {
+        _session = session;
         InitializeComponent();
         DatabasePathText.Text = MoadianDatabase.GetDefaultDatabasePath();
+        CreateBackupButton.Visibility = session is null || session.HasPermission(CompanyPermission.BackupCompany)
+            ? Visibility.Visible : Visibility.Collapsed;
+        RestoreButton.Visibility = session is null || session.HasPermission(CompanyPermission.RestoreCompany)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void CreateBackup_Click(object sender, RoutedEventArgs e)
     {
         if (_isRunning) return;
+        _session?.Demand(CompanyPermission.BackupCompany);
 
         var dialog = new SaveFileDialog
         {
             Title = "ذخیره نسخه پشتیبان",
-            Filter = "پایگاه داده SQLite (*.db)|*.db",
-            DefaultExt = ".db",
+            Filter = "نسخه پشتیبان MoadianDesk (*.mdbackup)|*.mdbackup",
+            DefaultExt = ".mdbackup",
             AddExtension = true,
-            FileName = $"moadian-desk-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db",
+            FileName = $"moadian-desk-backup-{DateTime.Now:yyyyMMdd-HHmmss}.mdbackup",
             OverwritePrompt = true
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -53,7 +64,9 @@ public partial class BackupRestoreWindow : WorkspacePage
         SetBusy(true, "در حال تهیه نسخه پشتیبان و بررسی سلامت فایل...");
         try
         {
-            await Task.Run(() => CreateVerifiedBackup(databasePath, dialog.FileName));
+            if (_session?.Company is not { } company)
+                throw new InvalidOperationException("شرکت فعال برای تهیه نسخه پشتیبان مشخص نیست.");
+            await Task.Run(() => _companyBackupService.CreateBackup(databasePath, dialog.FileName, company));
             StatusText.Text = $"نسخه پشتیبان با موفقیت تهیه و اعتبارسنجی شد:\n{dialog.FileName}";
             MessageBox.Show(Window.GetWindow(this), $"نسخه پشتیبان با موفقیت ذخیره شد:\n{dialog.FileName}",
                 "پشتیبان‌گیری موفق", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -73,11 +86,12 @@ public partial class BackupRestoreWindow : WorkspacePage
     private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
     {
         if (_isRunning) return;
+        _session?.Demand(CompanyPermission.RestoreCompany);
 
         var dialog = new OpenFileDialog
         {
             Title = "انتخاب نسخه پشتیبان برای بازیابی",
-            Filter = "پایگاه داده SQLite (*.db)|*.db|همه فایل‌ها (*.*)|*.*",
+            Filter = "نسخه پشتیبان MoadianDesk (*.mdbackup)|*.mdbackup",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -91,11 +105,15 @@ public partial class BackupRestoreWindow : WorkspacePage
             return;
         }
 
-        SetBusy(true, "در حال بررسی سلامت و ساختار فایل پشتیبان...");
+        SetBusy(true, "در حال بررسی سلامت، شناسه شرکت و ساختار فایل پشتیبان...");
+        CompanyBackupPayload? extractedBackup = null;
         try
         {
-            var validation = await Task.Run(() => ValidateBackup(dialog.FileName));
-            SetBusy(false, $"فایل معتبر است؛ نسخه ساختار پایگاه داده: {validation.SchemaVersion}");
+            if (_session?.Company is not { } company)
+                throw new InvalidOperationException("شرکت مقصد برای بازیابی مشخص نیست.");
+            extractedBackup = await Task.Run(() => _companyBackupService.ExtractAndValidate(dialog.FileName, company.Id));
+            var payload = extractedBackup;
+            SetBusy(false, $"فایل معتبر است؛ نسخه ساختار پایگاه داده: {payload.SchemaVersion}");
 
             var answer = MessageBox.Show(Window.GetWindow(this),
                 "با ادامه بازیابی، تمام اطلاعات فعلی با اطلاعات فایل پشتیبان جایگزین می‌شود.\n\n" +
@@ -105,7 +123,7 @@ public partial class BackupRestoreWindow : WorkspacePage
             if (answer != MessageBoxResult.Yes) return;
 
             SetBusy(true, "در حال تهیه نسخه ایمنی و بازیابی اطلاعات...");
-            var safetyBackup = await Task.Run(() => RestoreDatabase(databasePath, dialog.FileName));
+            var safetyBackup = await Task.Run(() => RestoreDatabase(databasePath, payload.DatabasePath));
             StatusText.Text = $"بازیابی با موفقیت انجام شد.\nنسخه ایمنی اطلاعات قبلی: {safetyBackup}";
             MessageBox.Show(Window.GetWindow(this),
                 "اطلاعات با موفقیت بازیابی شد. برای بارگذاری کامل اطلاعات جدید، برنامه را ببندید و دوباره اجرا کنید.\n\n" +
@@ -121,6 +139,7 @@ public partial class BackupRestoreWindow : WorkspacePage
         }
         finally
         {
+            extractedBackup?.Dispose();
             SetBusy(false, StatusText.Text);
         }
     }
@@ -128,26 +147,48 @@ public partial class BackupRestoreWindow : WorkspacePage
     private static string CreateVerifiedBackup(string sourcePath, string destinationPath)
     {
         if (!File.Exists(sourcePath))
-            throw new FileNotFoundException("پایگاه داده اصلی برنامه پیدا نشد.", sourcePath);
+            throw new FileNotFoundException("پایگاه داده مبدأ پیدا نشد.", sourcePath);
 
-        var destinationDirectory = Path.GetDirectoryName(destinationPath);
-        if (!string.IsNullOrWhiteSpace(destinationDirectory))
-            Directory.CreateDirectory(destinationDirectory);
-
-        if (File.Exists(destinationPath))
-            File.Delete(destinationPath);
-
-        CopyDatabase(sourcePath, destinationPath);
-        try
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            _ = ValidateBackup(destinationPath);
-            return destinationPath;
-        }
-        catch
+            DataSource = sourcePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString()))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            TryDelete(destinationPath);
-            throw;
+            DataSource = destinationPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
         }
+        NormalizeSnapshot(destinationPath);
+        _ = ValidateBackup(destinationPath);
+        return destinationPath;
+    }
+
+    private static void NormalizeSnapshot(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false
+        }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;";
+            command.ExecuteNonQuery();
+        }
+        TryDelete(path + "-wal");
+        TryDelete(path + "-shm");
     }
 
     private static string RestoreDatabase(string databasePath, string backupPath)
@@ -174,9 +215,8 @@ public partial class BackupRestoreWindow : WorkspacePage
             CopyDatabase(backupPath, temporaryPath);
             _ = ValidateBackup(temporaryPath);
 
+            NormalizeSnapshot(databasePath);
             SqliteConnection.ClearAllPools();
-            TryDelete(databasePath + "-wal");
-            TryDelete(databasePath + "-shm");
             ReplaceDatabaseFile(temporaryPath, databasePath);
 
             try
@@ -187,6 +227,7 @@ public partial class BackupRestoreWindow : WorkspacePage
             {
                 var rollbackPath = temporaryPath + ".rollback";
                 CopyDatabase(safetyBackup, rollbackPath);
+                try { NormalizeSnapshot(databasePath); } catch { }
                 SqliteConnection.ClearAllPools();
                 ReplaceDatabaseFile(rollbackPath, databasePath);
                 TryDelete(rollbackPath);
@@ -204,22 +245,24 @@ public partial class BackupRestoreWindow : WorkspacePage
 
     private static void CopyDatabase(string sourcePath, string destinationPath)
     {
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = sourcePath,
             Mode = SqliteOpenMode.ReadOnly,
             Pooling = false
-        }.ToString());
-        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        }.ToString()))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false
-        }.ToString());
-
-        source.Open();
-        destination.Open();
-        source.BackupDatabase(destination);
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
+        }
+        NormalizeSnapshot(destinationPath);
     }
 
     private static (int SchemaVersion, string Integrity) ValidateBackup(string path)

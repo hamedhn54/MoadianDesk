@@ -105,7 +105,13 @@ public sealed class PersonWorkspacePage : WorkspacePage
         header.Child = headerGrid;
         root.Children.Add(header);
 
-        var balanceGrid = new Grid { Margin = new Thickness(0, 10, 0, 12) };
+        var session = AccessControlContext.Current;
+        var canViewInvoices = session is null || session.HasPermission(CompanyPermission.ViewInvoices);
+        var canViewOperations = session is null || session.HasPermission(CompanyPermission.ViewFinancialOperations);
+        var canViewAllocations = session is null || session.HasPermission(CompanyPermission.ViewAllocations) || session.HasPermission(CompanyPermission.ManageAllocations);
+        var canViewChecks = session is null || session.HasPermission(CompanyPermission.ManageChecks);
+
+        var balanceGrid = new Grid { Margin = new Thickness(0, 10, 0, 12), Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed };
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
         var internalCard = BalanceCard("مانده داخلی " + BalanceTitle, _internalAmount, _internalDetails, "#EAF4F0");
@@ -115,11 +121,24 @@ public sealed class PersonWorkspacePage : WorkspacePage
         Grid.SetRow(balanceGrid, 1); root.Children.Add(balanceGrid);
 
         var tabs = new TabControl { Background = BrushResource("Brush.Canvas"), BorderThickness = new Thickness(0) };
-        tabs.Items.Add(CreateOverviewTab());
-        tabs.Items.Add(CreateInvoicesTab());
-        tabs.Items.Add(CreateTransactionsTab());
-        tabs.Items.Add(CreateAllocationsTab());
-        tabs.Items.Add(CreateHistoryTab());
+        var overviewTab = CreateOverviewTab();
+        var invoicesTab = CreateInvoicesTab();
+        var transactionsTab = CreateTransactionsTab();
+        var allocationsTab = CreateAllocationsTab();
+        var historyTab = CreateHistoryTab();
+        overviewTab.Visibility = canViewInvoices || canViewOperations || canViewAllocations ? Visibility.Visible : Visibility.Collapsed;
+        invoicesTab.Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed;
+        transactionsTab.Visibility = canViewOperations ? Visibility.Visible : Visibility.Collapsed;
+        allocationsTab.Visibility = canViewAllocations ? Visibility.Visible : Visibility.Collapsed;
+        historyTab.Visibility = canViewInvoices || canViewOperations || canViewAllocations || canViewChecks
+            ? Visibility.Visible : Visibility.Collapsed;
+        tabs.Items.Add(overviewTab);
+        tabs.Items.Add(invoicesTab);
+        tabs.Items.Add(transactionsTab);
+        tabs.Items.Add(allocationsTab);
+        tabs.Items.Add(historyTab);
+        if (!canViewInvoices && !canViewOperations && !canViewAllocations && !canViewChecks)
+            tabs.Visibility = Visibility.Collapsed;
         Grid.SetRow(tabs, 2); root.Children.Add(tabs);
 
         _status.Text = "اطلاعات پرونده از پایگاه داده محلی خوانده می‌شود.";
@@ -201,6 +220,10 @@ public sealed class PersonWorkspacePage : WorkspacePage
         ConfigureTransactionGrid();
         var panel = Card(); panel.Padding = new Thickness(10); panel.Margin = new Thickness(4, 12, 4, 10);
         panel.Child = _transactionGrid;
+        if (AccessControlContext.Current is { } session &&
+            !session.HasPermission(CompanyPermission.ViewAllocations) &&
+            !session.HasPermission(CompanyPermission.ManageAllocations) && _transactionGrid.Columns.Count > 4)
+            _transactionGrid.Columns[4].Visibility = Visibility.Collapsed;
         return new TabItem { Header = "عملیات مالی", Content = panel };
     }
 
@@ -258,6 +281,12 @@ public sealed class PersonWorkspacePage : WorkspacePage
         _loadStarted = true;
         try
         {
+            AccessControlContext.Demand(CompanyPermission.ViewPeople);
+            var session = AccessControlContext.Current;
+            var canViewInvoices = session is null || session.HasPermission(CompanyPermission.ViewInvoices);
+            var canViewOperations = session is null || session.HasPermission(CompanyPermission.ViewFinancialOperations);
+            var canViewAllocations = session is null || session.HasPermission(CompanyPermission.ViewAllocations) || session.HasPermission(CompanyPermission.ManageAllocations);
+            var canViewChecks = session is null || session.HasPermission(CompanyPermission.ManageChecks);
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             _person = await db.Persons.AsNoTracking().Include(x => x.Identifiers).Include(x => x.Roles)
@@ -265,20 +294,20 @@ public sealed class PersonWorkspacePage : WorkspacePage
             if (_person is null) { _status.Text = "شخص موردنظر پیدا نشد."; return; }
             if (!_person.Roles.Any(x => x.Role == _role)) { _status.Text = "این نقش برای شخص ثبت نشده است."; return; }
 
-            _personInvoices = await db.Invoices.AsNoTracking()
+            _personInvoices = canViewInvoices ? await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == _personId && x.Direction == Direction)
-                .OrderByDescending(x => x.IssueDate).ToListAsync();
-            _personTransactions = await db.FinancialTransactions.AsNoTracking()
-                .Include(x => x.Allocations)
-                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection)
-                .ToListAsync();
+                .OrderByDescending(x => x.IssueDate).ToListAsync() : [];
+            var transactionQuery = db.FinancialTransactions.AsNoTracking()
+                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection);
+            if (canViewAllocations) transactionQuery = transactionQuery.Include(x => x.Allocations);
+            _personTransactions = canViewOperations ? await transactionQuery.ToListAsync() : [];
             _personTransactions = _personTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).ToList();
-            _personAllocations = (await db.PaymentAllocations.AsNoTracking()
+            _personAllocations = canViewAllocations ? (await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.Invoice).Include(x => x.FinancialTransaction)
                 .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
                 .ToListAsync())
                 .OrderByDescending(x => x.CreatedAtUtc)
-                .ToList();
+                .ToList() : [];
 
             _name.Text = _person.DisplayName;
             PersonNameLoaded?.Invoke(_person.DisplayName);
@@ -302,32 +331,41 @@ public sealed class PersonWorkspacePage : WorkspacePage
             var confirmed = _personAllocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
             var pending = _personAllocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
             var total = validInvoices.Sum(x => x.TotalAmountRial);
-            _overviewMetricTexts[0].Text = _personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            _overviewMetricTexts[1].Text = FormatRial(total);
-            _overviewMetricTexts[2].Text = _personTransactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            _overviewMetricTexts[3].Text = FormatRial(_personTransactions.Sum(x => x.AmountRial));
-            _overviewMetricTexts[4].Text = FormatRial(confirmed);
-            _overviewMetricTexts[5].Text = FormatRial(pending);
+            _overviewMetricTexts[0].Text = canViewInvoices ? _personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
+            _overviewMetricTexts[1].Text = canViewInvoices ? FormatRial(total) : "—";
+            _overviewMetricTexts[2].Text = canViewOperations ? _personTransactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
+            _overviewMetricTexts[3].Text = canViewOperations ? FormatRial(_personTransactions.Sum(x => x.AmountRial)) : "—";
+            _overviewMetricTexts[4].Text = canViewAllocations ? FormatRial(confirmed) : "—";
+            _overviewMetricTexts[5].Text = canViewAllocations ? FormatRial(pending) : "—";
             _transactionGrid.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(_transactionGrid.SelectedItem as TransactionRow);
 
             var allEvents = new List<HistoryRow>();
-            var invoiceChanges = await db.InvoiceChangeHistory.AsNoTracking().Include(x => x.Invoice)
-                .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
-                .ToListAsync();
-            allEvents.AddRange(invoiceChanges.Select(x => new HistoryRow(PersianDateFormatter.Format(x.ObservedAtUtc), "تغییر صورتحساب", x.Invoice.TaxInvoiceNumber, 0, x.ChangeType)));
-            var allocationHistory = await db.PaymentAllocationStatusHistory.AsNoTracking().Include(x => x.PaymentAllocation).ThenInclude(x => x.Invoice)
-                .Where(x => x.PaymentAllocation.Invoice.PersonId == _personId && x.PaymentAllocation.Invoice.Direction == Direction)
-                .ToListAsync();
-            allEvents.AddRange(allocationHistory.Select(x => new HistoryRow(PersianDateFormatter.Format(x.ChangedAtUtc), "تغییر وضعیت تخصیص", x.PaymentAllocation.Invoice.TaxInvoiceNumber, x.PaymentAllocation.AmountRial, $"{x.PreviousStatus?.ToString() ?? "—"} ← {x.NewStatus}؛ {x.Notes}")));
-            var checkDirectionForRole = _role == PersonRoleType.Customer ? CheckDirection.Received : CheckDirection.Issued;
-            var financialEvents = await db.FinancialTransactionEvents.AsNoTracking()
-                .Where(x =>
-                    (x.FinancialTransaction != null && x.FinancialTransaction.PersonId == _personId &&
-                     x.FinancialTransaction.Direction == TransactionDirection) ||
-                    (x.CheckInstrument != null && x.CheckInstrument.PersonId == _personId &&
-                     x.CheckInstrument.Direction == checkDirectionForRole))
-                .ToListAsync();
-            allEvents.AddRange(financialEvents.Select(x => new HistoryRow(PersianDateFormatter.Format(x.CreatedAtUtc), "رویداد مالی", x.CheckInstrumentId?.ToString() ?? x.FinancialTransactionId?.ToString() ?? "—", x.AmountRial, x.Notes ?? x.EventType.ToString())));
+            if (canViewInvoices)
+            {
+                var invoiceChanges = await db.InvoiceChangeHistory.AsNoTracking().Include(x => x.Invoice)
+                    .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
+                    .ToListAsync();
+                allEvents.AddRange(invoiceChanges.Select(x => new HistoryRow(PersianDateFormatter.Format(x.ObservedAtUtc), "تغییر صورتحساب", x.Invoice.TaxInvoiceNumber, 0, x.ChangeType)));
+            }
+            if (canViewAllocations)
+            {
+                var allocationHistory = await db.PaymentAllocationStatusHistory.AsNoTracking().Include(x => x.PaymentAllocation).ThenInclude(x => x.Invoice)
+                    .Where(x => x.PaymentAllocation.Invoice.PersonId == _personId && x.PaymentAllocation.Invoice.Direction == Direction)
+                    .ToListAsync();
+                allEvents.AddRange(allocationHistory.Select(x => new HistoryRow(PersianDateFormatter.Format(x.ChangedAtUtc), "تغییر وضعیت تخصیص", x.PaymentAllocation.Invoice.TaxInvoiceNumber, x.PaymentAllocation.AmountRial, $"{x.PreviousStatus?.ToString() ?? "—"} ← {x.NewStatus}؛ {x.Notes}")));
+            }
+            if (canViewOperations || canViewChecks)
+            {
+                var checkDirectionForRole = _role == PersonRoleType.Customer ? CheckDirection.Received : CheckDirection.Issued;
+                var financialEvents = await db.FinancialTransactionEvents.AsNoTracking()
+                    .Where(x =>
+                        (canViewOperations && x.FinancialTransaction != null && x.FinancialTransaction.PersonId == _personId &&
+                         x.FinancialTransaction.Direction == TransactionDirection) ||
+                        (canViewChecks && x.CheckInstrument != null && x.CheckInstrument.PersonId == _personId &&
+                         x.CheckInstrument.Direction == checkDirectionForRole))
+                    .ToListAsync();
+                allEvents.AddRange(financialEvents.Select(x => new HistoryRow(PersianDateFormatter.Format(x.CreatedAtUtc), "رویداد مالی", x.CheckInstrumentId?.ToString() ?? x.FinancialTransactionId?.ToString() ?? "—", x.AmountRial, x.Notes ?? x.EventType.ToString())));
+            }
             foreach (var item in allEvents.OrderByDescending(x => x.SortKey)) _history.Add(item);
             _invoiceGrid.ItemsSource = _invoices;
             _transactionGrid.ItemsSource = _transactions;
@@ -344,6 +382,10 @@ public sealed class PersonWorkspacePage : WorkspacePage
 
     private async Task ShowTransactionDetailsAsync(TransactionRow? row)
     {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        if (AccessControlContext.Current is { } session &&
+            !session.HasPermission(CompanyPermission.ViewAllocations) &&
+            !session.HasPermission(CompanyPermission.ManageAllocations)) return;
         if (row is null) return;
         try
         {

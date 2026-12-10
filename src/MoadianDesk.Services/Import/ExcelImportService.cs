@@ -15,8 +15,11 @@ public sealed class ExcelImportService(MoadianDbContext db)
     public Task<ImportPreviewResult> PreviewAsync(
         string filePath,
         ImportDirection direction,
-        CancellationToken cancellationToken = default) =>
-        PreviewInternalAsync(filePath, direction, null, null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        AccessControlContext.Demand(CompanyPermission.ImportExcel);
+        return PreviewInternalAsync(filePath, direction, null, null, cancellationToken);
+    }
 
     public Task<ImportPreviewResult> PreviewAsync(
         string filePath,
@@ -25,6 +28,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         int fiscalQuarter,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ImportExcel);
         if (jalaliYear < 1300 || jalaliYear > 1600)
             throw new ArgumentOutOfRangeException(nameof(jalaliYear));
         if (fiscalQuarter is < 1 or > 4)
@@ -428,6 +432,7 @@ public sealed class ExcelImportService(MoadianDbContext db)
         ImportPreviewResult preview,
         CancellationToken cancellationToken = default)
     {
+        AccessControlContext.Demand(CompanyPermission.ImportExcel);
         if (preview.RequiresDecision)
             throw new InvalidOperationException("در فایل مغایرت سال/فصل تاریخ صدور یا تغییر روش تسویه صورتحساب قبلی شناسایی شده است؛ پیش از ثبت نهایی باید تعیین تکلیف شود.");
         if (preview.JalaliYear is < 1300 or > 1600 || preview.FiscalQuarter is < 1 or > 4)

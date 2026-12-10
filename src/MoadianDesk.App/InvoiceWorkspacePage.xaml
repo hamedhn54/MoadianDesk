@@ -41,7 +41,7 @@
             </Grid>
         </Border>
         <TabControl Grid.Row="1" Grid.RowSpan="2" x:Name="InvoiceTabs" Background="{StaticResource Brush.Canvas}" BorderThickness="0">
-            <TabItem Header="نمای کلی">
+            <TabItem x:Name="OverviewTab" Header="نمای کلی">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="4,14">
                         <UniformGrid Columns="4" Margin="0,0,0,14">
@@ -67,7 +67,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="عملیات مالی">
+            <TabItem x:Name="TransactionsTab" Header="عملیات مالی">
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition x:Name="TransactionListRow" Height="2*"/><RowDefinition x:Name="TransactionDetailsRow" Height="0"/></Grid.RowDefinitions>
@@ -103,7 +103,7 @@
                     </Grid>
                 </Border>
             </TabItem>
-            <TabItem Header="تخصیص‌ها">
+            <TabItem x:Name="AllocationsTab" Header="تخصیص‌ها">
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
                     <DataGrid x:Name="AllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12">
                         <DataGrid.Columns>
@@ -117,7 +117,7 @@
                     </DataGrid>
                 </Border>
             </TabItem>
-            <TabItem Header="پیگیری وضعیت">
+            <TabItem x:Name="StatusHistoryTab" Header="پیگیری وضعیت">
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
                     <DataGrid x:Name="StatusHistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12">
                         <DataGrid.Columns>
@@ -130,7 +130,7 @@
                     </DataGrid>
                 </Border>
             </TabItem>
-            <TabItem Header="تاریخچه و رویدادها">
+            <TabItem x:Name="EventsTab" Header="تاریخچه و رویدادها">
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
                     <DataGrid x:Name="EventsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12">
                         <DataGrid.Columns>

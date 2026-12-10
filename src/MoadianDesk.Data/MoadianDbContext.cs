@@ -19,6 +19,110 @@ public sealed class MoadianDbContext(DbContextOptions<MoadianDbContext> options)
     public DbSet<CheckInstrument> CheckInstruments => Set<CheckInstrument>();
     public DbSet<FinancialTransactionEvent> FinancialTransactionEvents => Set<FinancialTransactionEvent>();
 
+    public override int SaveChanges()
+    {
+        EnforceWritePermissions();
+        return base.SaveChanges();
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceWritePermissions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        EnforceWritePermissions();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceWritePermissions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnforceWritePermissions()
+    {
+        var changedCheckEntries = ChangeTracker.Entries<CheckInstrument>()
+            .Where(x => x.State == EntityState.Modified).ToList();
+        var changedCheckIds = changedCheckEntries.Select(x => x.Entity.Id).ToHashSet();
+        var checkTransactionIds = changedCheckEntries
+            .Where(x => x.Property(c => c.Status).IsModified &&
+                        (x.Entity.Status is CheckStatus.Cleared or CheckStatus.Bounced or CheckStatus.Cancelled) &&
+                        x.Entity.FinancialTransactionId.HasValue)
+            .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
+
+        var changedAllocations = ChangeTracker.Entries<PaymentAllocation>()
+            .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToList();
+        var allocationIds = changedAllocations.Select(x => x.Entity.Id).ToHashSet();
+        var allocationTransactionIds = changedAllocations.Select(x => x.Entity.FinancialTransactionId).ToHashSet();
+        var allocationInvoiceIds = changedAllocations.Select(x => x.Entity.InvoiceId).ToHashSet();
+
+        var voidTransactionIds = ChangeTracker.Entries<FinancialTransactionEvent>()
+            .Where(x => (x.State is EntityState.Added or EntityState.Modified) &&
+                        x.Entity.EventType == FinancialEventType.Reversed &&
+                        x.Entity.Notes != null && x.Entity.Notes.StartsWith("ابطال عملیات مالی") &&
+                        x.Entity.FinancialTransactionId.HasValue)
+            .Select(x => x.Entity.FinancialTransactionId!.Value).ToHashSet();
+        var voidInvoiceIds = changedAllocations
+            .Where(x => voidTransactionIds.Contains(x.Entity.FinancialTransactionId))
+            .Select(x => x.Entity.InvoiceId).ToHashSet();
+        var checkInvoiceIds = changedAllocations
+            .Where(x => checkTransactionIds.Contains(x.Entity.FinancialTransactionId))
+            .Select(x => x.Entity.InvoiceId).ToHashSet();
+
+        foreach (var entry in ChangeTracker.Entries()
+                     .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var isBalanceOnlyInvoiceChange = entry.Entity is Invoice &&
+                entry.Properties.Where(x => x.IsModified).All(x => x.Metadata.Name == nameof(Invoice.InternalBalanceRial));
+
+            var isCheckLifecycleMutation = entry.Entity switch
+            {
+                FinancialTransaction transaction => checkTransactionIds.Contains(transaction.Id),
+                PaymentAllocation allocation => checkTransactionIds.Contains(allocation.FinancialTransactionId),
+                PaymentAllocationStatusHistory history => ChangeTracker.Entries<PaymentAllocation>()
+                    .Any(x => x.Entity.Id == history.PaymentAllocationId &&
+                              checkTransactionIds.Contains(x.Entity.FinancialTransactionId)),
+                FinancialTransactionEvent transactionEvent =>
+                    (transactionEvent.FinancialTransactionId.HasValue &&
+                     checkTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value)) ||
+                    (transactionEvent.CheckInstrumentId.HasValue &&
+                     changedCheckIds.Contains(transactionEvent.CheckInstrumentId.Value)),
+                Invoice invoice => isBalanceOnlyInvoiceChange && checkInvoiceIds.Contains(invoice.Id),
+                _ => false
+            };
+
+            var isVoidLifecycleMutation = entry.Entity switch
+            {
+                PaymentAllocation allocation => voidTransactionIds.Contains(allocation.FinancialTransactionId),
+                PaymentAllocationStatusHistory history => ChangeTracker.Entries<PaymentAllocation>()
+                    .Any(x => x.Entity.Id == history.PaymentAllocationId &&
+                              voidTransactionIds.Contains(x.Entity.FinancialTransactionId)),
+                FinancialTransactionEvent transactionEvent => transactionEvent.FinancialTransactionId.HasValue &&
+                    voidTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value),
+                Invoice invoice => isBalanceOnlyInvoiceChange && voidInvoiceIds.Contains(invoice.Id),
+                _ => false
+            };
+
+            var isAllocationMutation = entry.Entity switch
+            {
+                PaymentAllocation => true,
+                PaymentAllocationStatusHistory history => allocationIds.Contains(history.PaymentAllocationId),
+                FinancialTransactionEvent transactionEvent => transactionEvent.EventType != FinancialEventType.Created &&
+                    transactionEvent.FinancialTransactionId.HasValue &&
+                    allocationTransactionIds.Contains(transactionEvent.FinancialTransactionId.Value),
+                Invoice invoice => isBalanceOnlyInvoiceChange && allocationInvoiceIds.Contains(invoice.Id),
+                _ => false
+            };
+
+            AccessControlContext.DemandForEntity(
+                entry.Entity, entry.State, isCheckLifecycleMutation, isVoidLifecycleMutation, isAllocationMutation);
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -7,12 +7,28 @@ namespace MoadianDesk.Data;
 public static class MoadianDatabase
 {
     public const string DatabaseFileName = "moadian-desk.db";
+    private static string? _activeDatabasePath;
 
-    public static string GetDefaultDatabasePath()
+    public static string GetLegacyDatabasePath()
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "MoadianDesk", DatabaseFileName);
     }
+
+    public static string GetDefaultDatabasePath() =>
+        Volatile.Read(ref _activeDatabasePath) ?? GetLegacyDatabasePath();
+
+    public static void SetActiveDatabasePath(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        var fullPath = Path.GetFullPath(databasePath);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+        Volatile.Write(ref _activeDatabasePath, fullPath);
+    }
+
+    public static void ClearActiveDatabasePath() =>
+        Volatile.Write(ref _activeDatabasePath, null);
 
     public static MoadianDbContext CreateContext(string? databasePath = null)
     {
@@ -30,6 +46,7 @@ public static class MoadianDatabase
     /// </summary>
     public static async Task InitializeAsync(MoadianDbContext db, CancellationToken cancellationToken = default)
     {
+        using var accessScope = AccessControlContext.Suspend();
         await db.Database.EnsureCreatedAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS "SchemaVersions" (

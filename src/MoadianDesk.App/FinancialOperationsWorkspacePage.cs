@@ -22,6 +22,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private TabItem? _paymentTab;
     private TabItem? _receiptTab;
     private bool _loaded;
+    private readonly LocalUserSession? _session = AccessControlContext.Current;
 
     public FinancialOperationsWorkspacePage()
     {
@@ -72,6 +73,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.Items.Add(CreateTab("مدیریت تخصیص", BuildPlaceholder("مدیریت تخصیص", "محیط تطبیق عملیات با صورتحساب‌ها؛ شامل تخصیص یک عملیات به چند صورتحساب و تخصیص چند عملیات به یک صورتحساب، با نمایش ظرفیت آزاد، ظرفیت رزروشده و مبلغ تأییدشده.", "در بسته سوم، گردش‌کار دوطرفه، تخصیص گروهی و پیشنهاد هوشمند به این بخش متصل می‌شود."), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", BuildPlaceholder("مدیریت چک‌ها", "نمای متمرکز چک‌های دریافتی و پرداختی برای پیگیری سررسید، وصول و برگشت. ثبت چک همچنان در فرم دریافت یا پرداخت و با انتخاب روش چک انجام خواهد شد.", "در بسته چهارم، نمای چرخه عمر چک‌ها و اقدامات مجاز هر وضعیت به این بخش متصل می‌شود."), "checks"));
+        ApplySessionPermissions();
         Grid.SetRow(_spaces, 1);
         root.Children.Add(_spaces);
 
@@ -84,6 +86,42 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         root.Children.Add(footer);
         return root;
     }
+
+    private void ApplySessionPermissions()
+    {
+        if (_session is null) return;
+        var canViewDashboard = _session.HasPermission(CompanyPermission.ViewDashboard);
+        var canCreateOrEditTransactions = _session.HasPermission(CompanyPermission.CreatePayment) ||
+            _session.HasPermission(CompanyPermission.CreateReceipt) ||
+            (_session.HasPermission(CompanyPermission.ViewFinancialOperations) &&
+             (_session.HasPermission(CompanyPermission.EditFinancialOperations) || _session.HasPermission(CompanyPermission.VoidFinancialOperations)));
+        var canViewOperations = _session.HasPermission(CompanyPermission.ViewFinancialOperations);
+        var canViewAllocations = _session.HasPermission(CompanyPermission.ViewAllocations) ||
+                                 _session.HasPermission(CompanyPermission.ManageAllocations);
+        foreach (var tab in _spaces.Items.OfType<TabItem>())
+        {
+            var allowed = tab.Tag?.ToString() switch
+            {
+                "overview" => canViewDashboard,
+                "transactions" => canCreateOrEditTransactions || _session.HasPermission(CompanyPermission.ManageChecks) || canViewOperations,
+                "allocations" => canViewAllocations,
+                "tracking" => canViewOperations,
+                "checks" => _session.HasPermission(CompanyPermission.ManageChecks),
+                _ => false
+            };
+            tab.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        var firstAllowed = _spaces.Items.OfType<TabItem>().FirstOrDefault(x => x.Visibility == Visibility.Visible);
+        if (firstAllowed is not null) _spaces.SelectedItem = firstAllowed;
+        else
+        {
+            _spaces.Visibility = Visibility.Collapsed;
+            _status.Text = "برای هیچ‌یک از فضاهای کاری مرکز عملیات مالی مجوزی صادر نشده است.";
+        }
+    }
+
+    private void Demand(string permission) => AccessControlContext.Demand(permission);
 
     private TabItem CreateTab(string title, UIElement content, string key)
     {
@@ -124,10 +162,14 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         quick.Margin = new Thickness(12, 0, 0, 0);
         var quickPanel = new StackPanel();
         quickPanel.Children.Add(SectionTitle("دسترسی سریع"));
-        quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فرم دریافت از مشتریان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Receipt)));
-        quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فرم پرداخت به تأمین‌کنندگان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Payment)));
-        quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2, () => OpenAllocationWorkspace()));
-        quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
+        if (_session is null || _session.HasPermission(CompanyPermission.CreateReceipt))
+            quickPanel.Children.Add(QuickAction("ثبت دریافت", "ورود به فرم دریافت از مشتریان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Receipt)));
+        if (_session is null || _session.HasPermission(CompanyPermission.CreatePayment))
+            quickPanel.Children.Add(QuickAction("ثبت پرداخت", "ورود به فرم پرداخت به تأمین‌کنندگان", 1, () => OpenTransactionForm(FinancialTransactionDirection.Payment)));
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations))
+            quickPanel.Children.Add(QuickAction("مدیریت تخصیص", "تطبیق عملیات و صورتحساب‌ها", 2, () => OpenAllocationWorkspace()));
+        if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+            quickPanel.Children.Add(QuickAction("پیگیری چک‌ها", "مشاهده چرخه عمر چک", 4));
         quick.Child = quickPanel;
         Grid.SetColumn(quick, 1);
         actionsGrid.Children.Add(quick);
@@ -168,29 +210,49 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent
         };
-        var payment = new FinancialTransactionsWindow(FinancialTransactionDirection.Payment);
-        var receipt = new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt);
-        payment.AllocationRequested += (_, _) => OpenAllocationWorkspace();
-        receipt.AllocationRequested += (_, _) => OpenAllocationWorkspace();
-        payment.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
-        receipt.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
-        _paymentTab = new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment };
-        _receiptTab = new TabItem { Header = "دریافت از مشتریان", Content = receipt };
-        tabs.Items.Add(_paymentTab);
-        tabs.Items.Add(_receiptTab);
+        var canPayment = _session is null || _session.HasPermission(CompanyPermission.CreatePayment) ||
+                         _session.HasPermission(CompanyPermission.ViewFinancialOperations) ||
+                         _session.HasPermission(CompanyPermission.ManageChecks);
+        var canReceipt = _session is null || _session.HasPermission(CompanyPermission.CreateReceipt) ||
+                         _session.HasPermission(CompanyPermission.ViewFinancialOperations) ||
+                         _session.HasPermission(CompanyPermission.ManageChecks);
+        if (canPayment)
+        {
+            var payment = new FinancialTransactionsWindow(FinancialTransactionDirection.Payment, _session);
+            payment.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+            payment.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+            _paymentTab = new TabItem { Header = "پرداخت به تأمین‌کنندگان", Content = payment };
+            tabs.Items.Add(_paymentTab);
+        }
+        if (canReceipt)
+        {
+            var receipt = new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt, _session);
+            receipt.AllocationRequested += (_, _) => OpenAllocationWorkspace();
+            receipt.OverviewRequested += (_, _) => _spaces.SelectedIndex = 0;
+            _receiptTab = new TabItem { Header = "دریافت از مشتریان", Content = receipt };
+            tabs.Items.Add(_receiptTab);
+        }
         _transactionTabs = tabs;
         return tabs;
     }
 
     private void OpenTransactionForm(FinancialTransactionDirection direction)
     {
+        Demand(direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        var required = direction == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt;
+        Demand(required);
         _spaces.SelectedIndex = 1;
         if (_transactionTabs is not null)
-            _transactionTabs.SelectedItem = direction == FinancialTransactionDirection.Payment ? _paymentTab : _receiptTab;
+        {
+            var tab = direction == FinancialTransactionDirection.Payment ? _paymentTab : _receiptTab;
+            if (tab is not null) _transactionTabs.SelectedItem = tab;
+        }
     }
 
     private void OpenAllocationWorkspace()
     {
+        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageAllocations) && !_session.HasPermission(CompanyPermission.ViewAllocations))
+            throw new UnauthorizedAccessException("دسترسی به مدیریت تخصیص‌ها فعال نیست.");
         if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
             return;
         if (tab.Content is not AllocationManagementPage)
@@ -316,17 +378,24 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
         async Task LoadRows()
         {
+            if (_session is not null && !_session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                return;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            var all = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person).Include(x => x.Allocations).ToListAsync();
+            IQueryable<FinancialTransaction> query = db.FinancialTransactions.AsNoTracking().Include(x => x.Person);
+            var canViewAllocations = _session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations);
+            var canViewChecks = _session is null || _session.HasPermission(CompanyPermission.ManageChecks);
+            if (canViewAllocations) query = query.Include(x => x.Allocations);
+            var all = await query.ToListAsync();
             var voidedIds = (await db.FinancialTransactionEvents.AsNoTracking()
                 .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                     e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
                 .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
-            var checkStatuses = await db.CheckInstruments.AsNoTracking()
+            var checkStatuses = canViewChecks ? await db.CheckInstruments.AsNoTracking()
                 .Where(c => c.FinancialTransactionId.HasValue)
                 .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.Status })
-                .ToDictionaryAsync(c => c.TransactionId, c => c.Status);
+                .ToDictionaryAsync(c => c.TransactionId, c => c.Status)
+                : new Dictionary<Guid, CheckStatus>();
             var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var methodTag = (method.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var personId = person.SelectedValue is Guid id && id != Guid.Empty ? id : (Guid?)null;
@@ -343,7 +412,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Select(x => new { Date = FormatDate(x.TransactionDate),
                     Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     Person = x.Person.DisplayName, Method = MethodLabel(x.Method), Amount = FormatRial(x.AmountRial),
-                    Allocated = FormatRial(x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)),
+                    Allocated = canViewAllocations ? FormatRial(x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)) : "—",
                     Status = voidedIds.Contains(x.Id) ? "باطل‌شده" :
                         checkStatuses.TryGetValue(x.Id, out var checkStatus) ? checkStatus switch
                         {
@@ -360,6 +429,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         apply.Click += async (_, _) => await LoadRows();
         root.Loaded += async (_, _) =>
         {
+            if (_session is not null && !_session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                return;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var people = await db.Persons.AsNoTracking().OrderBy(x => x.DisplayName)
@@ -395,6 +466,12 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     {
         try
         {
+            if (_session is not null && !_session.HasPermission(CompanyPermission.ViewDashboard))
+            {
+                _operationsMetric.Text = _freeMetric.Text = _pendingMetric.Text = _checksMetric.Text = "—";
+                _status.Text = "مجوز مشاهده داشبورد مرکز عملیات مالی برای این کاربر صادر نشده است.";
+                return;
+            }
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
             var transactions = await db.FinancialTransactions.AsNoTracking()

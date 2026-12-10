@@ -21,6 +21,21 @@ public partial class AllocationManagementPage : WorkspacePage
     {
         InitializeComponent();
         AllocationsGrid.ItemsSource = _rows;
+        if (AccessControlContext.Current is { } session)
+        {
+            if (!session.HasPermission(CompanyPermission.ViewAllocations) &&
+                !session.HasPermission(CompanyPermission.ManageAllocations))
+                throw new UnauthorizedAccessException("دسترسی مشاهده تخصیص‌ها به کاربر داده نشده است.");
+            if (!session.HasPermission(CompanyPermission.ManageAllocations))
+            {
+                if (AllocationsGrid.Columns.Count > 8)
+                {
+                    AllocationsGrid.Columns[7].Visibility = Visibility.Collapsed;
+                    AllocationsGrid.Columns[8].Visibility = Visibility.Collapsed;
+                }
+                StatusNoteTextBox.Visibility = Visibility.Collapsed;
+            }
+        }
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -99,6 +114,19 @@ public partial class AllocationManagementPage : WorkspacePage
     {
         try
         {
+            if (AccessControlContext.Current is { } session &&
+                !session.HasPermission(CompanyPermission.ViewAllocations) &&
+                !session.HasPermission(CompanyPermission.ManageAllocations))
+                throw new UnauthorizedAccessException("دسترسی مشاهده تخصیص‌ها به کاربر داده نشده است.");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+            return;
+        }
+
+        try
+        {
             _loading = true;
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
@@ -166,6 +194,7 @@ public partial class AllocationManagementPage : WorkspacePage
 
     private async void EditAllocation_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
         if ((sender as FrameworkElement)?.Tag is not AllocationRow row) return;
         var owner = Window.GetWindow(this);
         if (owner is null) return;
@@ -190,6 +219,7 @@ public partial class AllocationManagementPage : WorkspacePage
 
     private async void ChangeStatus_Click(object sender, RoutedEventArgs e)
     {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
         if ((sender as FrameworkElement)?.Tag is not AllocationRow row) return;
         if (row.SelectedStatus == row.Status)
         {
