@@ -423,6 +423,30 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task AllocateAsync_ReservesNoResponseCapacityOnInvoice()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var first = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), null, []));
+        var second = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 11), null, []));
+
+        await service.AllocateAsync(first.Id, [new FinancialAllocationInput(invoice.Id, 700)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.NoResponse, "عدم دریافت پاسخ");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AllocateAsync(second.Id, [new FinancialAllocationInput(invoice.Id, 400)]));
+
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Equal(1, await database.Context.PaymentAllocations.CountAsync());
+    }
+
+    [Fact]
     public async Task UpdateAllocation_ChangesPendingReservationAndAuditTrail()
     {
         await using var database = await TestDatabase.CreateAsync();
