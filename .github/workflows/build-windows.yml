@@ -53,7 +53,7 @@ jobs:
       - name: Run tests
         run: dotnet test tests/MoadianDesk.Tests/MoadianDesk.Tests.csproj --configuration Release --no-build
       - name: Publish self-contained Windows application
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
         run: >
           dotnet publish src/MoadianDesk.App/MoadianDesk.App.csproj
           --configuration Release
@@ -63,13 +63,13 @@ jobs:
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableWindowsTargeting=true
-      - name: Package preview
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true
+      - name: Package Windows release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
         shell: pwsh
         run: |
           Compress-Archive -Path "publish/win-x64/*" -DestinationPath "MoadianDesk-Windows-x64.zip" -CompressionLevel Optimal
-      - name: Upload Windows preview
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true
+      - name: Upload Windows release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
         uses: actions/upload-artifact@v5
         with:
           name: MoadianDesk-Windows-x64
