@@ -214,7 +214,7 @@ internal sealed class ReportPrintPreviewWindow : Window
         layout.Children.Add(new FlowDocumentReader
         {
             Document = _document, ViewingMode = FlowDocumentReaderViewingMode.Page,
-            IsFindEnabled = true, IsPrintEnabled = false, IsPageNumberSelectionEnabled = true,
+            IsFindEnabled = true, IsPrintEnabled = false,
             Zoom = 100, Background = Brushes.White, Margin = new Thickness(12)
         });
         Content = layout;
