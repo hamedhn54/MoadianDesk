@@ -17,8 +17,14 @@
                 <TextBlock Text="گزارش‌های مالی و صورتحساب‌ها" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
                 <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با تفکیک مانده سامانه از مانده داخلی" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="به‌روزرسانی گزارش" Click="Refresh_Click" Padding="18,10" VerticalAlignment="Center"
-                    Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="خروجی Excel" Click="ExportExcel_Click" Padding="14,10" Margin="0,0,8,0"
+                        Background="#E8EEF6" Foreground="{StaticResource Brush.Navy}" BorderBrush="#CBD5E1"/>
+                <Button Content="پیش‌نمایش و چاپ" Click="PrintReport_Click" Padding="14,10" Margin="0,0,8,0"
+                        Background="#E8EEF6" Foreground="{StaticResource Brush.Navy}" BorderBrush="#CBD5E1"/>
+                <Button Content="به‌روزرسانی" Click="Refresh_Click" Padding="16,10"
+                        Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0"/>
+            </StackPanel>
         </Grid>
         <TabControl Grid.Row="1" x:Name="ReportTabs" SelectionChanged="ReportTabs_SelectionChanged">
             <TabItem Header="صورتحساب‌ها">
@@ -31,7 +37,10 @@
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="فصل" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceQuarterFilter" Width="145" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه فصل‌ها" Tag="All"/><ComboBoxItem Content="بهار" Tag="1"/><ComboBoxItem Content="تابستان" Tag="2"/><ComboBoxItem Content="پاییز" Tag="3"/><ComboBoxItem Content="زمستان" Tag="4"/><ComboBoxItem Content="نامشخص" Tag="Unknown"/></ComboBox></StackPanel>
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoicePersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
                             <StackPanel Margin="0,0,0,6"><TextBlock Text="وضعیت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="InvoiceStatusFilter" Width="175" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه وضعیت‌ها" Tag="All"/><ComboBoxItem Content="قابل اتکا در مانده قطعی" Tag="Eligible"/><ComboBoxItem Content="در انتظار واکنش" Tag="Awaiting"/><ComboBoxItem Content="ردشده" Tag="Rejected"/><ComboBoxItem Content="باطل‌شده" Tag="Voided"/><ComboBoxItem Content="غیرقطعی / سایر" Tag="Other"/></ComboBox></StackPanel>
-                        </WrapPanel>
+                                                    <StackPanel Margin="0,0,12,6"><TextBlock Text="جست‌وجو" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="InvoiceSearchFilter" Width="175" ToolTip="شماره مالیاتی، شخص یا وضعیت" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="از تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="InvoiceFromDateFilter" Width="105" ToolTip="۱۴۰۴/۰۱/۰۱" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,0,6"><TextBlock Text="تا تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="InvoiceToDateFilter" Width="105" ToolTip="۱۴۰۴/۱۲/۲۹" TextChanged="Filter_TextChanged"/></StackPanel>
+</WrapPanel>
                     </Border>
                     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد صورتحساب" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
@@ -69,7 +78,10 @@
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="فصل عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionQuarterFilter" Width="145" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه فصل‌ها" Tag="All"/><ComboBoxItem Content="بهار" Tag="1"/><ComboBoxItem Content="تابستان" Tag="2"/><ComboBoxItem Content="پاییز" Tag="3"/><ComboBoxItem Content="زمستان" Tag="4"/></ComboBox></StackPanel>
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionPersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
                             <StackPanel Margin="0,0,0,6"><TextBlock Text="روش عملیات" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="TransactionMethodFilter" Width="170" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه روش‌ها" Tag="All"/><ComboBoxItem Content="حواله بانکی" Tag="BankTransfer"/><ComboBoxItem Content="تهاتر" Tag="Setoff"/><ComboBoxItem Content="اعتبار اسنادی" Tag="LetterOfCredit"/><ComboBoxItem Content="چک نقدشده" Tag="Check"/></ComboBox></StackPanel>
-                        </WrapPanel>
+                                                    <StackPanel Margin="0,0,12,6"><TextBlock Text="جست‌وجو" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="TransactionSearchFilter" Width="175" ToolTip="شخص، شرح یا روش عملیات" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="از تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="TransactionFromDateFilter" Width="105" ToolTip="۱۴۰۴/۰۱/۰۱" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,0,6"><TextBlock Text="تا تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="TransactionToDateFilter" Width="105" ToolTip="۱۴۰۴/۱۲/۲۹" TextChanged="Filter_TextChanged"/></StackPanel>
+</WrapPanel>
                     </Border>
                     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد عملیات" Style="{StaticResource MutedText}"/><TextBlock x:Name="TransactionCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
@@ -106,7 +118,10 @@
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="جهت چک" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckDirectionFilter" Width="130" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه" Tag="All"/><ComboBoxItem Content="صادره" Tag="Issued"/><ComboBoxItem Content="دریافتی" Tag="Received"/></ComboBox></StackPanel>
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="وضعیت چک" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckStatusFilter" Width="150" SelectionChanged="Filter_SelectionChanged"><ComboBoxItem Content="همه وضعیت‌ها" Tag="All"/><ComboBoxItem Content="در انتظار" Tag="Pending"/><ComboBoxItem Content="وصول‌شده" Tag="Cleared"/><ComboBoxItem Content="برگشتی" Tag="Bounced"/><ComboBoxItem Content="باطل‌شده" Tag="Cancelled"/></ComboBox></StackPanel>
                             <StackPanel Margin="0,0,12,6"><TextBlock Text="شخص / شرکت" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><ComboBox x:Name="CheckPersonFilter" Width="210" DisplayMemberPath="DisplayName" SelectedValuePath="Id" SelectionChanged="Filter_SelectionChanged"/></StackPanel>
-                        </WrapPanel>
+                                                    <StackPanel Margin="0,0,12,6"><TextBlock Text="جست‌وجو" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="CheckSearchFilter" Width="175" ToolTip="شماره چک، شخص یا بانک" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,12,6"><TextBlock Text="از سررسید شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="CheckFromDateFilter" Width="105" ToolTip="۱۴۰۴/۰۱/۰۱" TextChanged="Filter_TextChanged"/></StackPanel>
+                            <StackPanel Margin="0,0,0,6"><TextBlock Text="تا سررسید شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="CheckToDateFilter" Width="105" ToolTip="۱۴۰۴/۱۲/۲۹" TextChanged="Filter_TextChanged"/></StackPanel>
+</WrapPanel>
                     </Border>
                     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد چک" Style="{StaticResource MutedText}"/><TextBlock x:Name="CheckCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
