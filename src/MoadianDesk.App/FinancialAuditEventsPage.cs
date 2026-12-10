@@ -38,8 +38,8 @@ public sealed class FinancialAuditEventsPage : WorkspacePage
         AddType(FinancialEventType.AllocationReversed, "برگشت تخصیص");
         AddType(FinancialEventType.AllocationStatusChanged, "تغییر وضعیت تخصیص");
         _type.SelectedIndex = 0;
-        var refresh = new Button { Content = "اعمال فیلتر", Padding = new Thickness(15, 7, 15, 7), Margin = new Thickness(4) };
-        refresh.Click += async (_, _) => await ApplyFiltersAsync();
+        var refresh = new Button { Content = "به‌روزرسانی و اعمال فیلتر", Padding = new Thickness(15, 7, 15, 7), Margin = new Thickness(4) };
+        refresh.Click += async (_, _) => await LoadAsync();
         filters.Children.Add(_type); filters.Children.Add(_search); filters.Children.Add(_from); filters.Children.Add(_to); filters.Children.Add(refresh);
         root.Children.Add(filters);
 
@@ -87,20 +87,35 @@ public sealed class FinancialAuditEventsPage : WorkspacePage
 
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
-            var events = await db.FinancialTransactionEvents.AsNoTracking()
+            IQueryable<FinancialTransactionEvent> eventQuery = db.FinancialTransactionEvents.AsNoTracking();
+            if (!canViewChecks)
+                eventQuery = eventQuery.Where(x => !x.CheckInstrumentId.HasValue &&
+                    x.EventType != FinancialEventType.Cleared && x.EventType != FinancialEventType.Bounced);
+            if (!canViewAllocations)
+                eventQuery = eventQuery.Where(x => x.EventType != FinancialEventType.AllocationCreated &&
+                    x.EventType != FinancialEventType.AllocationReversed && x.EventType != FinancialEventType.AllocationStatusChanged);
+            if (!canViewFinance)
+            {
+                if (canViewChecks && canViewAllocations)
+                    eventQuery = eventQuery.Where(x => x.CheckInstrumentId.HasValue ||
+                        x.EventType == FinancialEventType.Cleared || x.EventType == FinancialEventType.Bounced ||
+                        x.EventType == FinancialEventType.AllocationCreated || x.EventType == FinancialEventType.AllocationReversed ||
+                        x.EventType == FinancialEventType.AllocationStatusChanged);
+                else if (canViewChecks)
+                    eventQuery = eventQuery.Where(x => x.CheckInstrumentId.HasValue ||
+                        x.EventType == FinancialEventType.Cleared || x.EventType == FinancialEventType.Bounced);
+                else if (canViewAllocations)
+                    eventQuery = eventQuery.Where(x => x.EventType == FinancialEventType.AllocationCreated ||
+                        x.EventType == FinancialEventType.AllocationReversed || x.EventType == FinancialEventType.AllocationStatusChanged);
+            }
+            var events = await eventQuery
                 .Include(x => x.FinancialTransaction).ThenInclude(x => x!.Person)
                 .Include(x => x.CheckInstrument).ThenInclude(x => x!.Person)
                 .ToListAsync();
 
-            static bool IsAllocationEvent(FinancialEventType type) =>
-                type is FinancialEventType.AllocationCreated or FinancialEventType.AllocationReversed or FinancialEventType.AllocationStatusChanged;
             static bool IsCheckEvent(FinancialTransactionEvent item) =>
                 item.CheckInstrumentId.HasValue || item.EventType is FinancialEventType.Cleared or FinancialEventType.Bounced;
-            _rows = events.Where(x =>
-                    (IsAllocationEvent(x.EventType) && canViewAllocations) ||
-                    (IsCheckEvent(x) && canViewChecks) ||
-                    (!IsAllocationEvent(x.EventType) && !IsCheckEvent(x) && canViewFinance))
-                .OrderByDescending(x => x.CreatedAtUtc)
+            _rows = events.OrderByDescending(x => x.CreatedAtUtc)
                 .Select(x =>
                 {
                     var isCheck = IsCheckEvent(x);
