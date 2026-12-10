@@ -161,7 +161,7 @@ public partial class AllocationManagementPage : WorkspacePage
                     Status = status,
                     StatusLabel = GetStatusText(status),
                     SelectedStatus = status,
-                    CanChangeStatus = !voidedTransactionIds.Contains(a.FinancialTransactionId),
+                    CanChangeStatus = !a.IsFinanciallyReversed && !voidedTransactionIds.Contains(a.FinancialTransactionId),
                     CanEdit = !a.IsFinanciallyReversed && !voidedTransactionIds.Contains(a.FinancialTransactionId),
                     IsFinanciallyReversed = a.IsFinanciallyReversed,
                     StatusOptions = StatusChoices.All
