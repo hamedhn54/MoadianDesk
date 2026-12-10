@@ -425,7 +425,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
         var reserved = await _db.PaymentAllocations
             .Where(x => x.InvoiceId == invoiceId && !x.IsFinanciallyReversed &&
-                x.SystemStatus == AllocationSystemStatus.Pending)
+                (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
             .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
         if (allocationAmountRial > invoice.InternalBalanceRial - reserved)
             throw new InvalidOperationException("مبلغ تخصیص از مانده قابل تخصیص صورتحساب پس از کسر موارد در انتظار واکنش بیشتر است.");
@@ -542,7 +542,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
 
             var reserved = await _db.PaymentAllocations
                 .Where(a => a.InvoiceId == invoice.Id && !a.IsFinanciallyReversed &&
-                    a.SystemStatus == AllocationSystemStatus.Pending)
+                    (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse))
                 .SumAsync(a => (long?)a.AmountRial, cancellationToken) ?? 0;
             if (item.AmountRial > invoice.InternalBalanceRial - reserved)
                 throw new InvalidOperationException($"مبلغ تخصیص صورتحساب {invoice.TaxInvoiceNumber} از مانده قابل تخصیص پس از کسر موارد در انتظار واکنش بیشتر است.");
@@ -620,7 +620,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         var delta = input.AmountRial - allocation.AmountRial;
         var pendingReserved = await _db.PaymentAllocations
             .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
-                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                !x.IsFinanciallyReversed && (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
             .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
 
         if (allocation.SystemStatus == AllocationSystemStatus.Confirmed)
@@ -639,7 +639,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 allocation.Invoice.InternalBalanceRial += -delta;
             }
         }
-        else if (allocation.SystemStatus == AllocationSystemStatus.Pending)
+        else if (allocation.SystemStatus is AllocationSystemStatus.Pending or AllocationSystemStatus.NoResponse)
         {
             if (delta > 0 && (!allocation.Invoice.IsEligibleForDefinitiveBalance || allocation.Invoice.IsRejected ||
                 allocation.Invoice.IsVoided || allocation.Invoice.IsAwaitingResponse))
@@ -709,18 +709,18 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                     throw new InvalidOperationException("صورتحساب دیگر واجد شرایط تأیید تخصیص نیست.");
                 var pendingReserved = await _db.PaymentAllocations
                     .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
-                        !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                        !x.IsFinanciallyReversed && (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
                     .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
                 if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
                     throw new InvalidOperationException("مانده قابل تخصیص صورتحساب پس از درنظرگرفتن تخصیص‌های در انتظار واکنش برای تأیید این مورد کافی نیست.");
                 allocation.Invoice.InternalBalanceRial -= allocation.AmountRial;
             }
             else if (oldStatus != AllocationSystemStatus.Confirmed &&
-                newStatus == AllocationSystemStatus.Pending && oldStatus != AllocationSystemStatus.Pending)
+                newStatus is AllocationSystemStatus.Pending or AllocationSystemStatus.NoResponse)
             {
                 var pendingReserved = await _db.PaymentAllocations
                     .Where(x => x.InvoiceId == allocation.InvoiceId && x.Id != allocation.Id &&
-                        !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending)
+                        !x.IsFinanciallyReversed && (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
                     .SumAsync(x => (long?)x.AmountRial, cancellationToken) ?? 0;
                 if (allocation.AmountRial > allocation.Invoice.InternalBalanceRial - pendingReserved)
                     throw new InvalidOperationException("مانده قابل تخصیص صورتحساب برای بازگرداندن این تخصیص به وضعیت در انتظار واکنش کافی نیست.");
@@ -811,7 +811,7 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
                 throw new InvalidOperationException("فقط صورتحساب نسیه تأییدشده و دارای مانده قابل تخصیص است.");
             var pendingReserved = await _db.PaymentAllocations
                 .Where(a => a.InvoiceId == invoice.Id && !a.IsFinanciallyReversed &&
-                    a.SystemStatus == AllocationSystemStatus.Pending)
+                    (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse))
                 .SumAsync(a => (long?)a.AmountRial, cancellationToken) ?? 0;
             if (allocation.AmountRial > invoice.InternalBalanceRial - pendingReserved)
                 throw new InvalidOperationException($"مبلغ تخصیص به صورتحساب {invoice.TaxInvoiceNumber} از مانده قابل تخصیص پس از کسر موارد در انتظار واکنش بیشتر است.");
