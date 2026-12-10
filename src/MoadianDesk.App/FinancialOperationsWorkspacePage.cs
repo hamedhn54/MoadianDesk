@@ -70,7 +70,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         _spaces.SelectionChanged += (_, _) => UpdateWorkspaceStatus();
         _spaces.Items.Add(CreateTab("نمای کلی", BuildOverview(), "overview"));
         _spaces.Items.Add(CreateTab("دریافت و پرداخت", BuildTransactionsWorkspace(), "transactions"));
-        _spaces.Items.Add(CreateTab("مدیریت تخصیص", new AllocationManagementPage(), "allocations"));
+        _spaces.Items.Add(CreateTab("مدیریت تخصیص", new AllocationReconciliationWorkspacePage(), "allocations"));
         _spaces.Items.Add(CreateTab("پیگیری و سوابق", BuildGlobalHistory(), "tracking"));
         _spaces.Items.Add(CreateTab("مدیریت چک‌ها", new CheckManagementPage(), "checks"));
         ApplySessionPermissions();
@@ -255,8 +255,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             throw new UnauthorizedAccessException("دسترسی به مدیریت تخصیص‌ها فعال نیست.");
         if (_spaces.Items.OfType<TabItem>().FirstOrDefault(x => Equals(x.Tag, "allocations")) is not { } tab)
             return;
-        if (tab.Content is not AllocationManagementPage)
-            tab.Content = new AllocationManagementPage();
+        if (tab.Content is not AllocationReconciliationWorkspacePage)
+            tab.Content = new AllocationReconciliationWorkspacePage();
         _spaces.SelectedItem = tab;
     }
 
@@ -520,8 +520,8 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     private void UpdateWorkspaceStatus()
     {
         if (_spaces.SelectedItem is not TabItem tab) return;
-        if (tab.Tag?.ToString() == "allocations" && tab.Content is not AllocationManagementPage)
-            tab.Content = new AllocationManagementPage();
+        if (tab.Tag?.ToString() == "allocations" && tab.Content is not AllocationReconciliationWorkspacePage)
+            tab.Content = new AllocationReconciliationWorkspacePage();
         _status.Text = tab.Tag?.ToString() switch
         {
             "overview" => "نمای کلی مرکز مالی · شاخص‌ها از داده‌های ثبت‌شده در برنامه محاسبه می‌شوند.",
