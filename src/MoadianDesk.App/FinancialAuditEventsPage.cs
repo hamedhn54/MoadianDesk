@@ -92,26 +92,32 @@ public sealed class FinancialAuditEventsPage : WorkspacePage
                 .Include(x => x.CheckInstrument).ThenInclude(x => x!.Person)
                 .ToListAsync();
 
+            static bool IsAllocationEvent(FinancialEventType type) =>
+                type is FinancialEventType.AllocationCreated or FinancialEventType.AllocationReversed or FinancialEventType.AllocationStatusChanged;
+            static bool IsCheckEvent(FinancialTransactionEvent item) =>
+                item.CheckInstrumentId.HasValue || item.EventType is FinancialEventType.Cleared or FinancialEventType.Bounced;
             _rows = events.Where(x =>
-                    (canViewChecks && x.CheckInstrumentId.HasValue) ||
-                    (canViewFinance && x.FinancialTransactionId.HasValue) ||
-                    (canViewAllocations && x.EventType is FinancialEventType.AllocationCreated or FinancialEventType.AllocationReversed or FinancialEventType.AllocationStatusChanged))
+                    (IsAllocationEvent(x.EventType) && canViewAllocations) ||
+                    (IsCheckEvent(x) && canViewChecks) ||
+                    (!IsAllocationEvent(x.EventType) && !IsCheckEvent(x) && canViewFinance))
                 .OrderByDescending(x => x.CreatedAtUtc)
-                .Select(x => new EventRow(
-                    PersianDateFormatter.Format(x.CreatedAtUtc) + " " + x.CreatedAtUtc.ToLocalTime().ToString("HH:mm"),
-                    EventLabel(x.EventType),
-                    x.FinancialTransaction?.Person?.DisplayName ?? x.CheckInstrument?.Person?.DisplayName ?? "—",
-                    x.CheckInstrument?.CheckNumber ?? x.FinancialTransactionId?.ToString("N") ?? "—",
-                    x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")),
-                    x.EffectiveDate.HasValue ? PersianDateFormatter.Format(x.EffectiveDate.Value) : "—",
-                    x.Notes ?? "—",
-                    x.CreatedAtUtc,
-                    x.EventType.ToString(),
-                    x.FinancialTransaction?.Person?.DisplayName ?? x.CheckInstrument?.Person?.DisplayName ?? "",
-                    x.CheckInstrument?.CheckNumber ?? x.FinancialTransactionId?.ToString("N") ?? "",
-                    x.AmountRial,
-                    x.Notes ?? ""))
-                .ToList();
+                .Select(x =>
+                {
+                    var isCheck = IsCheckEvent(x);
+                    var canSeeCheckDetails = !isCheck || canViewChecks;
+                    var personName = x.FinancialTransaction?.Person?.DisplayName ?? x.CheckInstrument?.Person?.DisplayName ?? "—";
+                    var reference = canSeeCheckDetails
+                        ? x.CheckInstrument?.CheckNumber ?? x.FinancialTransactionId?.ToString("N") ?? "—"
+                        : "جزئیات محدود";
+                    var notes = canSeeCheckDetails ? x.Notes ?? "—" : "جزئیات چک نیازمند مجوز مدیریت چک است.";
+                    return new EventRow(
+                        PersianDateFormatter.Format(x.CreatedAtUtc) + " " + x.CreatedAtUtc.ToLocalTime().ToString("HH:mm"),
+                        EventLabel(x.EventType), personName, reference,
+                        x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")),
+                        x.EffectiveDate.HasValue ? PersianDateFormatter.Format(x.EffectiveDate.Value) : "—",
+                        notes, x.CreatedAtUtc, x.EventType.ToString(), personName,
+                        reference, x.AmountRial, notes);
+                }).ToList();
             await ApplyFiltersAsync();
         }
         catch (Exception ex)
