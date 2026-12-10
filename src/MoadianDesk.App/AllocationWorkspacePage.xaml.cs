@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
@@ -15,10 +18,13 @@ public partial class AllocationWorkspacePage : WorkspacePage
     private readonly ObservableCollection<InvoiceAllocationRow> _rows = [];
     private bool _ready;
     private bool _loading;
+    private bool _suppressPersonFilter;
+    private ICollectionView? _peopleView;
 
     public AllocationWorkspacePage()
     {
         InitializeComponent();
+        PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
         InvoicesGrid.ItemsSource = _rows;
         DirectionCombo.SelectedIndex = 0;
     }
@@ -41,7 +47,33 @@ public partial class AllocationWorkspacePage : WorkspacePage
 
     private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready && !_loading) await LoadTransactionsAsync();
+        if (!_ready || _loading) return;
+        if (PersonCombo.SelectedItem is PersonChoice selected)
+        {
+            _suppressPersonFilter = true;
+            if (_peopleView is not null) _peopleView.Filter = null;
+            PersonCombo.Text = selected.DisplayName;
+            _suppressPersonFilter = false;
+        }
+        await LoadTransactionsAsync();
+    }
+
+    private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressPersonFilter || _loading || _peopleView is null) return;
+        var search = PersonCombo.Text?.Trim() ?? string.Empty;
+        if (PersonCombo.SelectedItem is PersonChoice selected &&
+            !string.Equals(search, selected.DisplayName, StringComparison.CurrentCulture))
+        {
+            _suppressPersonFilter = true;
+            PersonCombo.SelectedIndex = -1;
+            PersonCombo.Text = search;
+            _suppressPersonFilter = false;
+        }
+        _peopleView.Filter = item => item is PersonChoice person &&
+            (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+        _peopleView.Refresh();
+        PersonCombo.IsDropDownOpen = true;
     }
 
     private async void TransactionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -62,17 +94,18 @@ public partial class AllocationWorkspacePage : WorkspacePage
         _loading = true;
         try
         {
-            PersonCombo.ItemsSource = people;
-            PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+            _peopleView = CollectionViewSource.GetDefaultView(people);
+            PersonCombo.ItemsSource = _peopleView;
+            PersonCombo.SelectedIndex = -1;
+            PersonCombo.Text = string.Empty;
         }
         finally { _loading = false; }
-        if (people.Count == 0)
-        {
-            TransactionCombo.ItemsSource = null;
-            _rows.Clear();
-            StatusText.Text = "برای این نوع عملیات هنوز شخصی ثبت نشده است.";
-        }
-        else await LoadTransactionsAsync();
+        TransactionCombo.ItemsSource = null;
+        _rows.Clear();
+        TotalAmountText.Text = AllocatedAmountText.Text = UnallocatedAmountText.Text = "—";
+        StatusText.Text = people.Count == 0
+            ? "برای این نوع عملیات هنوز شخصی ثبت نشده است."
+            : "شخص را جست‌وجو و از فهرست نتایج انتخاب کنید.";
     }
 
     private async Task LoadTransactionsAsync()
