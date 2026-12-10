@@ -35,8 +35,8 @@ The customer workspace is scoped to sales invoices and receipts; the supplier wo
 - Clicking the person name in an invoice header opens the matching role workspace.
 - Double-clicking an invoice in a person workspace opens its invoice workspace.
 
-## Deletion safety
+## History and deletion safety
 
-A role-specific case may be deleted only when that role has no invoices, financial transactions, or checks. If the person has another role, the shared identity is retained. The common person identity is deleted only when no other role and no financial records of any direction remain.
+Person identities and their financial history are retained. The application does not physically delete people or their role records from the operational database. This protects invoice links, payment history, check history, allocations, and audit trails. Inactive or duplicate records must be resolved through controlled data workflows rather than destructive deletion.
 
 No database migration is required for this phase.
