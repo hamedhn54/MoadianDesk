@@ -30,6 +30,10 @@
                     <Border x:Name="CompanyBadge" Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="11,7" Margin="0,0,10,0">
                         <TextBlock x:Name="CurrentCompanyText" Text="شرکت فعال" Foreground="#F3D9A8" FontSize="11" VerticalAlignment="Center" />
                     </Border>
+                    <Border x:Name="UserBadge" Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="11,7" Margin="0,0,10,0">
+                        <TextBlock x:Name="CurrentUserText" Text="کاربر" Foreground="#D4DCE8" FontSize="11" VerticalAlignment="Center" />
+                    </Border>
+                    <Button x:Name="AccountSettingsButton" Content="حساب کاربری" Click="AccountSettings_Click" Padding="11,7" Margin="0,0,10,0" Background="#344967" BorderBrush="#536985" Foreground="White" />
                     <Button x:Name="SwitchCompanyButton" Content="تغییر شرکت" Click="SwitchCompany_Click" Padding="11,7" Margin="0,0,12,0" Background="#344967" BorderBrush="#536985" Foreground="White" />
                     <Border Background="#263957" BorderBrush="#3B4D6B" BorderThickness="1" CornerRadius="9" Padding="13,8" Margin="0,0,14,0">
                         <StackPanel Orientation="Horizontal">
@@ -79,6 +83,7 @@
                         <Button x:Name="FinancialOperationsButton" Content="◈   مرکز یکپارچه عملیات مالی" Click="FinancialOperations_Click" Margin="4,2" Padding="10,9" HorizontalContentAlignment="Left" Background="#263957" BorderThickness="0" Foreground="White" FontSize="13" FontWeight="SemiBold" Cursor="Hand" />
                         <Border Height="1" Background="#2A3A56" Margin="8,8" />
                         <TextBlock Text="گزارش‌ها و تنظیمات" Foreground="#7F91AF" FontSize="10" FontWeight="SemiBold" Margin="8,8,0,12" />
+                        <Button x:Name="CalendarButton" Content="▦   تقویم شمسی" Click="Calendar_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
                         <Button x:Name="FinancialReportsButton" Content="▥   گزارش‌های مالی" Click="FinancialReports_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" />
                         <Button x:Name="BackupRestoreButton" Content="▣   پشتیبان‌گیری و بازیابی" Click="BackupRestore_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#C4CDDD" FontSize="13" Cursor="Hand" />
                         <Button x:Name="OperationalResetButton" Content="⚠   ریست اطلاعات عملیاتی" Click="OperationalReset_Click" Margin="4,3" Padding="10,9" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Foreground="#F2C6C3" FontSize="13" Cursor="Hand" />
