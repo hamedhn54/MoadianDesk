@@ -44,9 +44,10 @@
             <TabItem x:Name="OverviewTab" Header="نمای کلی">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="4,14">
-                        <UniformGrid Columns="4" Margin="0,0,0,14">
+                        <UniformGrid Columns="5" Margin="0,0,0,14">
                             <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="14"><StackPanel><TextBlock Text="تخصیص تأییدشده" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="ConfirmedAmountText" Text="۰ ریال" Foreground="{StaticResource Brush.Green}" FontSize="17" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel></Border>
                             <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="14"><StackPanel><TextBlock Text="در انتظار واکنش" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="PendingAmountText" Text="۰ ریال" Foreground="{StaticResource Brush.Orange}" FontSize="17" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="14"><StackPanel><TextBlock Text="بدون پاسخ" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="NoResponseAmountText" Text="۰ ریال" Foreground="{StaticResource Brush.Orange}" FontSize="17" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel></Border>
                             <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="14"><StackPanel><TextBlock Text="تخصیص ردشده" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="RejectedAmountText" Text="۰ ریال" Foreground="{StaticResource Brush.Text}" FontSize="17" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel></Border>
                             <Border Style="{StaticResource Card}" Padding="14"><StackPanel><TextBlock Text="تعداد عملیات مرتبط" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="TransactionCountText" Text="۰" Foreground="{StaticResource Brush.Text}" FontSize="17" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel></Border>
                         </UniformGrid>
