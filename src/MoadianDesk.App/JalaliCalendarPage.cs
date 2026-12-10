@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using MoadianDesk.Core.Formatting;
 
 namespace MoadianDesk.App;
 
@@ -115,7 +116,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private void RenderMonth()
     {
-        _monthTitle.Text = $"{MonthNames[_month - 1]} {_year}";
+        _monthTitle.Text = $"{MonthNames[_month - 1]} {ToPersianDigits(_year.ToString(CultureInfo.InvariantCulture))}";
         _selectedLabel.Text = $"تاریخ انتخاب‌شده: {FormatDate(_selectedDate)}";
         _days.Children.Clear();
         var first = _calendar.ToDateTime(_year, _month, 1, 0, 0, 0, 0);
@@ -140,7 +141,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
             var isToday = date == today;
             var button = new Button
             {
-                Content = day.ToString(CultureInfo.GetCultureInfo("fa-IR")),
+                Content = ToPersianDigits(day.ToString(CultureInfo.InvariantCulture)),
                 Margin = new Thickness(3),
                 MinHeight = 48,
                 FontSize = 15,
@@ -170,12 +171,12 @@ public sealed class JalaliCalendarPage : WorkspacePage
         return button;
     }
 
-    private static string FormatDate(DateOnly date)
-    {
-        var calendar = new PersianCalendar();
-        var value = date.ToDateTime(TimeOnly.MinValue);
-        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
-    }
+    private static string FormatDate(DateOnly date) => PersianDateFormatter.Format(date);
+
+    private static string ToPersianDigits(string value) => value
+        .Replace('0', '۰').Replace('1', '۱').Replace('2', '۲').Replace('3', '۳')
+        .Replace('4', '۴').Replace('5', '۵').Replace('6', '۶').Replace('7', '۷')
+        .Replace('8', '۸').Replace('9', '۹');
 
     private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
 }
