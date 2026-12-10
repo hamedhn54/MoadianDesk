@@ -71,10 +71,11 @@
           </DockPanel>
         </Border>
         <Grid Grid.Row="4" Margin="0,0,0,12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock x:Name="StatusText" Text="ابتدا نوع عملیات، شخص و عملیات مالی را انتخاب کنید." Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Content="ثبت تخصیص" Click="SaveAllocation_Click" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
-          <Button Grid.Column="2" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
+          <Button Grid.Column="1" Content="پیشنهاد تخصیص هوشمند" Click="SuggestAllocation_Click" Padding="16,10" Margin="8,0" Background="#E8EFF8" Foreground="{StaticResource Brush.Navy}" BorderBrush="#C7D5E7"/>
+          <Button Grid.Column="2" Content="ثبت تخصیص" Click="SaveAllocation_Click" Padding="22,10" Margin="8,0" Background="{StaticResource Brush.Navy}" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+          <Button Grid.Column="3" Content="بستن" Click="Close_Click" Padding="18,10" Background="{StaticResource Brush.Surface}" Foreground="{StaticResource Brush.Text}" BorderBrush="{StaticResource Brush.Border}"/>
         </Grid>
     </Grid>
 </local:WorkspacePage>
