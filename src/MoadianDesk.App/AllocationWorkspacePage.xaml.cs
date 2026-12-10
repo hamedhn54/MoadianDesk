@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
@@ -15,10 +18,13 @@ public partial class AllocationWorkspacePage : WorkspacePage
     private readonly ObservableCollection<InvoiceAllocationRow> _rows = [];
     private bool _ready;
     private bool _loading;
+    private bool _suppressPersonFilter;
+    private ICollectionView? _peopleView;
 
     public AllocationWorkspacePage()
     {
         InitializeComponent();
+        PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
         InvoicesGrid.ItemsSource = _rows;
         DirectionCombo.SelectedIndex = 0;
     }
@@ -41,7 +47,33 @@ public partial class AllocationWorkspacePage : WorkspacePage
 
     private async void PersonCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready && !_loading) await LoadTransactionsAsync();
+        if (!_ready || _loading) return;
+        if (PersonCombo.SelectedItem is PersonChoice selected)
+        {
+            _suppressPersonFilter = true;
+            if (_peopleView is not null) _peopleView.Filter = null;
+            PersonCombo.Text = selected.DisplayName;
+            _suppressPersonFilter = false;
+        }
+        await LoadTransactionsAsync();
+    }
+
+    private void PersonCombo_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressPersonFilter || _loading || _peopleView is null) return;
+        var search = PersonCombo.Text?.Trim() ?? string.Empty;
+        if (PersonCombo.SelectedItem is PersonChoice selected &&
+            !string.Equals(search, selected.DisplayName, StringComparison.CurrentCulture))
+        {
+            _suppressPersonFilter = true;
+            PersonCombo.SelectedIndex = -1;
+            PersonCombo.Text = search;
+            _suppressPersonFilter = false;
+        }
+        _peopleView.Filter = item => item is PersonChoice person &&
+            (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+        _peopleView.Refresh();
+        PersonCombo.IsDropDownOpen = true;
     }
 
     private async void TransactionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -62,17 +94,18 @@ public partial class AllocationWorkspacePage : WorkspacePage
         _loading = true;
         try
         {
-            PersonCombo.ItemsSource = people;
-            PersonCombo.SelectedIndex = people.Count > 0 ? 0 : -1;
+            _peopleView = CollectionViewSource.GetDefaultView(people);
+            PersonCombo.ItemsSource = _peopleView;
+            PersonCombo.SelectedIndex = -1;
+            PersonCombo.Text = string.Empty;
         }
         finally { _loading = false; }
-        if (people.Count == 0)
-        {
-            TransactionCombo.ItemsSource = null;
-            _rows.Clear();
-            StatusText.Text = "برای این نوع عملیات هنوز شخصی ثبت نشده است.";
-        }
-        else await LoadTransactionsAsync();
+        TransactionCombo.ItemsSource = null;
+        _rows.Clear();
+        TotalAmountText.Text = AllocatedAmountText.Text = UnallocatedAmountText.Text = "—";
+        StatusText.Text = people.Count == 0
+            ? "برای این نوع عملیات هنوز شخصی ثبت نشده است."
+            : "شخص را جست‌وجو و از فهرست نتایج انتخاب کنید.";
     }
 
     private async Task LoadTransactionsAsync()
@@ -85,15 +118,20 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var reversedIds = await db.CheckInstruments.AsNoTracking()
             .Where(c => (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled) && c.FinancialTransactionId.HasValue)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+        var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
         var txs = await db.FinancialTransactions.AsNoTracking().Include(t => t.Allocations)
-            .Where(t => t.PersonId == personId && t.Direction == Direction && !reversedIds.Contains(t.Id))
+            .Where(t => t.PersonId == personId && t.Direction == Direction &&
+                !reversedIds.Contains(t.Id) && !voidedIds.Contains(t.Id))
             .ToListAsync();
         var checkIds = txs.Where(t => t.Method == FinancialTransactionMethod.Check).Select(t => t.Id).ToList();
         var clearedCheckIds = await db.CheckInstruments.AsNoTracking()
             .Where(c => c.FinancialTransactionId.HasValue && checkIds.Contains(c.FinancialTransactionId.Value) && c.Status == CheckStatus.Cleared)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
         txs = txs.Where(t => t.Method != FinancialTransactionMethod.Check || clearedCheckIds.Contains(t.Id))
-            .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial) > 0)
+            .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial) > 0)
             .OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.CreatedAtUtc).ToList();
         _loading = true;
         try
@@ -101,8 +139,8 @@ public partial class AllocationWorkspacePage : WorkspacePage
             TransactionCombo.ItemsSource = txs.Select(t => new TransactionChoice
             {
                 Id = t.Id, AmountRial = t.AmountRial,
-                AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial),
-                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial):N0}"
+                AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial),
+                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial):N0}"
             }).ToList();
             TransactionCombo.SelectedIndex = txs.Count > 0 ? 0 : -1;
         }
@@ -134,7 +172,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var invoiceIds = invoices.Select(i => i.Id).ToList();
         var pendingAllocations = await db.PaymentAllocations.AsNoTracking()
             .Where(a => invoiceIds.Contains(a.InvoiceId) && !a.IsFinanciallyReversed &&
-                a.SystemStatus == AllocationSystemStatus.Pending).ToListAsync();
+                (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse)).ToListAsync();
         var pendingReserved = pendingAllocations.GroupBy(a => a.InvoiceId)
             .ToDictionary(g => g.Key, g => g.Sum(a => a.AmountRial));
         foreach (var invoice in invoices)
@@ -146,6 +184,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             {
                 InvoiceId = invoice.Id, TaxInvoiceNumber = invoice.TaxInvoiceNumber,
                 IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
+                RemainingBalanceRial = available,
                 RemainingBalanceLabel = available.ToString("N0"),
                 ExistingAllocationLabel = existing.TryGetValue(invoice.Id, out var value) ? value.ToString("N0") : "۰",
                 AllocationAmountText = "0"
@@ -158,8 +197,60 @@ public partial class AllocationWorkspacePage : WorkspacePage
             AllocatedAmountText.Text = choice.AllocatedRial.ToString("N0");
             UnallocatedAmountText.Text = (choice.AmountRial - choice.AllocatedRial).ToString("N0");
         }
-        StatusText.Text = _rows.Count == 0 ? "صورتحساب بازی با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش وجود ندارد." :
+        StatusText.Text = _rows.Count == 0 ? "صورتحساب باز با مانده قابل تخصیص پس از کسر موارد در انتظار واکنش و بدون پاسخ وجود ندارد." :
             $"{_rows.Count:N0} صورتحساب با مانده قابل تخصیص در دسترس است.";
+        UpdateAllocationSummary();
+    }
+
+    private void SuggestAllocation_Click(object sender, RoutedEventArgs e)
+    {
+        InvoicesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        InvoicesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (TransactionCombo.SelectedItem is not TransactionChoice transaction)
+        {
+            StatusText.Text = "ابتدا یک عملیات مالی را انتخاب کنید.";
+            return;
+        }
+
+        var remaining = Math.Max(0, transaction.AmountRial - transaction.AllocatedRial);
+        foreach (var row in _rows)
+        {
+            var amount = Math.Min(row.RemainingBalanceRial, remaining);
+            row.AllocationAmountText = amount.ToString(CultureInfo.InvariantCulture);
+            remaining -= amount;
+        }
+        InvoicesGrid.Items.Refresh();
+        UpdateAllocationSummary("پیشنهاد بر اساس قدیمی‌ترین صورتحساب‌ها محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
+    }
+
+    private void InvoicesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        Dispatcher.BeginInvoke(new Action(() => UpdateAllocationSummary()));
+    }
+
+    private void UpdateAllocationSummary(string? prefix = null)
+    {
+        if (TransactionCombo.SelectedItem is not TransactionChoice transaction)
+        {
+            StatusText.Text = prefix ?? "ابتدا نوع عملیات، شخص و عملیات مالی را انتخاب کنید.";
+            return;
+        }
+        var free = Math.Max(0, transaction.AmountRial - transaction.AllocatedRial);
+        long total = 0;
+        var invalid = false;
+        var exceedsInvoice = false;
+        foreach (var row in _rows)
+        {
+            if (!TryParseRial(row.AllocationAmountText, out var amount) || amount < 0) { invalid = true; continue; }
+            total += amount;
+            if (amount > row.RemainingBalanceRial) exceedsInvoice = true;
+        }
+        var remaining = free - total;
+        var message = $"سبد تخصیص: {total:N0} ریال | ظرفیت آزاد عملیات: {free:N0} ریال | مانده ظرفیت: {Math.Max(0, remaining):N0} ریال";
+        if (invalid) message += " | مبلغ نامعتبر";
+        if (exceedsInvoice) message += " | تجاوز از مانده یک یا چند صورتحساب";
+        if (remaining < 0) message += " | مجموع سبد از ظرفیت عملیات بیشتر است";
+        StatusText.Text = string.IsNullOrWhiteSpace(prefix) ? message : $"{prefix}  {message}";
     }
 
     private async void SaveAllocation_Click(object sender, RoutedEventArgs e)
@@ -202,12 +293,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out amount);
     }
 
-    private static string FormatJalali(DateOnly date)
-    {
-        var calendar = new PersianCalendar();
-        var value = date.ToDateTime(TimeOnly.MinValue);
-        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
-    }
+    private static string FormatJalali(DateOnly date) => PersianDateFormatter.Format(date);
 
     private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 
@@ -224,6 +310,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         public Guid InvoiceId { get; init; }
         public string TaxInvoiceNumber { get; init; } = "";
         public string IssueDateLabel { get; init; } = "";
+        public long RemainingBalanceRial { get; init; }
         public string RemainingBalanceLabel { get; init; } = "";
         public string ExistingAllocationLabel { get; init; } = "";
         public string AllocationAmountText { get; set; } = "0";

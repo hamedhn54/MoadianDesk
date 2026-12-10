@@ -13,7 +13,7 @@ namespace MoadianDesk.App;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
-    private readonly LocalUserSession? _session;
+    private LocalUserSession? _session;
 
     public bool RequestCompanySwitch { get; private set; }
 
@@ -27,6 +27,12 @@ public partial class MainWindow : Window
         {
             CurrentCompanyText.Text = company.Name;
             Title = $"MoadianDesk | {company.Name}";
+        }
+        if (session is not null) CurrentUserText.Text = $"کاربر: {session.Username}";
+        else
+        {
+            UserBadge.Visibility = Visibility.Collapsed;
+            AccountSettingsButton.Visibility = Visibility.Collapsed;
         }
         ApplyPermissions();
         WorkspaceTabs.SelectedItem = session is null || session.HasPermission(CompanyPermission.ViewDashboard) ? DashboardTab : null;
@@ -86,6 +92,20 @@ public partial class MainWindow : Window
         new CompanyManagementWindow(new CentralDatabase(), _session) { Owner = this }.ShowDialog();
     }
 
+    private void AccountSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null) return;
+        var settings = new AccountSettingsWindow(_session) { Owner = this };
+        settings.ShowDialog();
+        var updatedSession = settings.UpdatedSession;
+        _session = updatedSession;
+        AccessControlContext.SetSession(updatedSession);
+        CurrentUserText.Text = $"کاربر: {updatedSession.Username}";
+    }
+
+    private void Calendar_Click(object sender, RoutedEventArgs e) =>
+        OpenTab("تقویم شمسی", "jalali-calendar", new JalaliCalendarPage());
+
     private void UpdateCurrentDate()
     {
         var calendar = new PersianCalendar();
@@ -141,7 +161,8 @@ public partial class MainWindow : Window
             var salesCount = await openSalesInvoices.CountAsync();
 
             var pendingAllocations = db.PaymentAllocations.Where(x =>
-                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending);
+                !x.IsFinanciallyReversed &&
+                (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse));
             var confirmedAllocations = db.PaymentAllocations.Where(x =>
                 !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed);
 
@@ -150,15 +171,26 @@ public partial class MainWindow : Window
             var confirmedCount = await confirmedAllocations.CountAsync();
             var confirmedAmount = await confirmedAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
 
+            var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+            var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.FinancialTransactionId.HasValue &&
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled))
+                .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+            var operationalTransactions = db.FinancialTransactions.Where(x =>
+                !voidedTransactionIds.Contains(x.Id) && !reversedCheckTransactionIds.Contains(x.Id));
+
             var personCount = await db.Persons.CountAsync();
-            var paymentCount = await db.FinancialTransactions
+            var paymentCount = await operationalTransactions
                 .CountAsync(x => x.Direction == FinancialTransactionDirection.Payment);
-            var paymentAmount = await db.FinancialTransactions
+            var paymentAmount = await operationalTransactions
                 .Where(x => x.Direction == FinancialTransactionDirection.Payment)
                 .SumAsync(x => (long?)x.AmountRial) ?? 0;
-            var receiptCount = await db.FinancialTransactions
+            var receiptCount = await operationalTransactions
                 .CountAsync(x => x.Direction == FinancialTransactionDirection.Receipt);
-            var receiptAmount = await db.FinancialTransactions
+            var receiptAmount = await operationalTransactions
                 .Where(x => x.Direction == FinancialTransactionDirection.Receipt)
                 .SumAsync(x => (long?)x.AmountRial) ?? 0;
 
@@ -293,8 +325,8 @@ public partial class MainWindow : Window
 
     private void Payments_Click(object sender, RoutedEventArgs e) => OpenTab("پرداخت‌ها", "payments", new FinancialTransactionsWindow(FinancialTransactionDirection.Payment));
     private void Receipts_Click(object sender, RoutedEventArgs e) => OpenTab("دریافت‌ها", "receipts", new FinancialTransactionsWindow(FinancialTransactionDirection.Receipt));
-    private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationWorkspacePage());
-    private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationManagementPage());
+    private void Allocations_Click(object sender, RoutedEventArgs e) => OpenTab("تخصیص به صورتحساب", "invoice-allocations", new AllocationReconciliationWorkspacePage());
+    private void AllocationManagement_Click(object sender, RoutedEventArgs e) => OpenTab("مدیریت تخصیص‌ها", "allocation-management", new AllocationReconciliationWorkspacePage());
     private void OperationalReset_Click(object sender, RoutedEventArgs e)
     {
         if (_session is not { IsSuperAdmin: true }) throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند اطلاعات عملیاتی را بازنشانی کند.");

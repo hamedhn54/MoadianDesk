@@ -1,34 +1,41 @@
-# MoadianDesk completion roadmap
+# نقشه تکمیل و معیارهای پذیرش نهایی MoadianDesk
 
-Approved implementation order (December 2026):
+این سند جایگزین فهرست مرحله‌ای قدیمی است و وضعیت قابلیت‌ها را بر مبنای تصمیم‌های مصوب پروژه و کد فعلی ثبت می‌کند.
 
-1. **Financial operation completeness**
-   - Audited editing of allocation amounts with correct invoice balance recalculation.
-   - Audited editing of checks that have not entered the clearing lifecycle.
-   - Keep cleared, bounced, and cancelled checks protected from ordinary edits.
-2. **Live management dashboard**
-   - Replace placeholder values with metrics calculated from the local database.
-   - Show purchase/sales open balances, pending allocation responses, and operational indicators.
-3. **Backup and restore**
-   - Provide a dedicated backup/restore workspace.
-   - Validate backup integrity and protect the current database before restore.
-4. **Financial and invoice reports**
-   - Implement filterable reports for fiscal year, quarter, person, direction, invoice and allocation status.
-   - Keep system settlement balances distinct from internal registered balances.
-5. **Application-wide UI completion**
-   - Standardize the remaining forms, grids, filters, typography and responsive workspace layouts.
-   - Add interaction feedback and subtle transitions without changing accounting behavior.
-6. **Verification**
-   - Add service and integration tests for each business rule.
-   - Require GitHub Actions and the user's Codespaces build/test before merging each stage.
-   - Validate Windows behavior with the generated artifact before merging.
+## قابلیت‌های محصول
 
-## Financial editing safety rules
+- ورود مستقل اکسل خرید و فروش؛ نگهداری عملیاتی فقط برای صورتحساب‌های نسیه؛ پیش‌نمایش، کنترل دوره مالی، همگام‌سازی اشخاص و تاریخچه ورود.
+- پرونده مشترک اشخاص با نقش مشتری/تأمین‌کننده و پنج فضای کاری: نمای کلی، صورتحساب‌ها، عملیات مالی، تخصیص‌ها و تاریخچه.
+- تفکیک مانده سامانه از «مانده باز ثبت‌شده در برنامه»؛ فقط تخصیص تأییدشده مانده داخلی را کاهش می‌دهد.
+- ثبت عملیات دریافت و پرداخت مستقل از تخصیص؛ روش‌های چک، تهاتر و حواله بانکی؛ اعتبار اسنادی فقط در پرداخت.
+- ثبت چک در فرم پرداخت/دریافت و مدیریت متمرکز چرخه عمر چک؛ وصول، برگشت، ابطال، و سابقه حسابرسی.
+- تخصیص یک عملیات به چند صورتحساب و چند عملیات به یک صورتحساب؛ تخصیص جزئی، رزرو Pending و NoResponse، آزادسازی Rejected و پیشنهاد تخصیص بر اساس قدیمی‌ترین موارد با تأیید کاربر.
+- مرکز مالی پنج‌گانه: نمای کلی، دریافت/پرداخت، مدیریت تخصیص، پیگیری و سوابق، مدیریت چک.
+- تقویم ماهانه شمسی مستقل، انتخاب روز و جابه‌جایی ماه.
+- گزارش‌های صورتحساب، عملیات مالی و دفتر چک با فیلترهای سال، فصل، شخص، جهت، روش و وضعیت.
+- پشتیبان‌گیری و بازیابی مستقل هر شرکت و پایگاه مرکزی؛ اعتبارسنجی سلامت و نسخه ایمنی پیش از بازیابی.
+- چندشرکتی محلی با پایگاه مرکزی، پایگاه مستقل هر شرکت، کاربران چندشرکتی، سطح دسترسی، تغییر شرکت فعال و ثبت رویدادهای امنیتی.
+- تنظیمات حساب برای تغییر نام کاربری با تأیید رمز فعلی و تغییر رمز عبور.
+- حفظ تاریخچه مالی؛ عدم حذف فیزیکی اشخاص، عملیات، تخصیص‌ها و رویدادهای حسابرسی.
 
-- An allocation cannot exceed the remaining amount of its financial transaction.
-- An allocation cannot reserve or confirm more than the eligible invoice balance after other pending reservations.
-- Editing a confirmed allocation applies only the amount difference to the invoice internal balance.
-- Financially reversed allocations are immutable.
-- Check details may be edited only while the check is pending and has no linked financial transaction.
-- Once a check is cleared, bounced, or cancelled, ordinary edit is blocked; corrections must use audited lifecycle operations.
-- Every successful edit records a financial event and keeps prior audit events.
+## قواعد غیرقابل نقض
+
+- هیچ حساب بانکی یا صندوقی در برنامه تعریف نمی‌شود.
+- چک وصول‌نشده عملیات پرداخت/دریافت نهایی یا تخصیص ایجاد نمی‌کند.
+- تخصیص در انتظار واکنش و بدون پاسخ ظرفیت عملیات و صورتحساب را رزرو می‌کند، اما مانده داخلی را کاهش نمی‌دهد.
+- تخصیص ردشده ظرفیت را آزاد می‌کند.
+- تخصیص تأییدشده تنها وضعیت کاهنده مانده داخلی است.
+- مبالغ به ریال صحیح ذخیره می‌شوند؛ تاریخ‌ها شمسی و سال مالی از فروردین تا اسفند است.
+- اطلاعات هر شرکت از شرکت دیگر جدا می‌ماند.
+
+## وضعیت اعتبارسنجی
+
+- آزمون‌های سرویس و یکپارچگی باید از GitHub Actions عبور کنند.
+- Build ویندوز برای کنترل سازگاری کد ممکن است در CI اجرا شود؛ انتشار بسته قابل نصب یا ارائه نسخه ویندوز فقط با درخواست کاربر انجام می‌شود.
+- آزمون کاربردی محیط ویندوز، مهاجرت داده موجود، گردش کامل دو شرکت و پشتیبان/بازیابی باید پیش از اعلام تأیید عملیاتی نهایی انجام شود.
+- هیچ ادعای تکمیل نهایی نباید جایگزین آزمون‌هایی شود که هنوز اجرا نشده‌اند.
+
+## موارد نیازمند تصمیم یا تأیید عملیاتی
+
+- تغییر روش تسویه صورتحسابی که قبلاً به‌عنوان نسیه وارد شده و در اکسل جدید نقدی یا فاقد روش تسویه شده است، باید با توقف ثبت و بازبینی کنترل‌شده انجام شود؛ رکورد و تاریخچه قبلی نباید خودکار حذف شوند.
+- نسخه نهایی عملیاتی پس از عبور CI و تأیید آزمون‌های ویندوز و بازیابی پشتیبان اعلام می‌شود.

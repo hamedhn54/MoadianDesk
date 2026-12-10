@@ -111,10 +111,11 @@ public partial class FinancialReportsPage : WorkspacePage
             _transactionRows.Clear();
             foreach (var transaction in transactions)
             {
-                var activeAllocations = transaction.Allocations.Where(x => !x.IsFinanciallyReversed).ToList();
+                var activeAllocations = transaction.Allocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus != AllocationSystemStatus.Rejected).ToList();
                 var allocated = activeAllocations.Sum(x => x.AmountRial);
                 var confirmed = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
                 var pending = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
+                var noResponse = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).Sum(x => x.AmountRial);
                 var (year, quarter) = JalaliFiscalCalendar.GetPeriod(transaction.TransactionDate);
                 var method = transaction.Method switch
                 {
@@ -129,7 +130,7 @@ public partial class FinancialReportsPage : WorkspacePage
                     year, quarter, transaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                     transaction.Direction == FinancialTransactionDirection.Payment ? "Payment" : "Receipt",
                     transaction.PersonId, transaction.Person.DisplayName, transaction.Method.ToString(), method,
-                    transaction.AmountRial, allocated, confirmed, pending,
+                    transaction.AmountRial, allocated, confirmed, pending, noResponse,
                     Math.Max(0, transaction.AmountRial - allocated), transaction.Description ?? ""));
             }
 
@@ -289,12 +290,13 @@ public partial class FinancialReportsPage : WorkspacePage
         Guid Id, DateOnly TransactionDate, string DateLabel, int FiscalYear, int FiscalQuarter,
         string DirectionLabel, string DirectionFilter, Guid PersonId, string PersonName,
         string MethodFilter, string MethodLabel, long AmountRial, long AllocatedRial,
-        long ConfirmedRial, long PendingRial, long UnallocatedRial, string Description)
+        long ConfirmedRial, long PendingRial, long NoResponseRial, long UnallocatedRial, string Description)
     {
         public string AmountLabel => AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string AllocatedLabel => AllocatedRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string ConfirmedLabel => ConfirmedRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string PendingLabel => PendingRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        public string NoResponseLabel => NoResponseRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string UnallocatedLabel => UnallocatedRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 

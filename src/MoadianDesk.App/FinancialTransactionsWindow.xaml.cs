@@ -504,7 +504,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             MethodLabel = MethodLabel(transaction.Method),
             AmountLabel = transaction.AmountRial.ToString("N0"),
             AllocatedLabel = _session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations)
-                ? transaction.Allocations.Sum(allocation => allocation.AmountRial).ToString("N0") : "—"
+                ? transaction.Allocations.Where(allocation => !allocation.IsFinanciallyReversed && allocation.SystemStatus != AllocationSystemStatus.Rejected).Sum(allocation => allocation.AmountRial).ToString("N0") : "—"
         }).ToList();
     }
 

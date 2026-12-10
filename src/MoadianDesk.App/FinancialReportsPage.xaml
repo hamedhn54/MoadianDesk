@@ -90,6 +90,7 @@
                                 <DataGridTextColumn Header="مبلغ تخصیص‌یافته" Binding="{Binding AllocatedLabel}" Width="145"/>
                                 <DataGridTextColumn Header="تخصیص تأییدشده" Binding="{Binding ConfirmedLabel}" Width="145"/>
                                 <DataGridTextColumn Header="در انتظار واکنش" Binding="{Binding PendingLabel}" Width="140"/>
+                                <DataGridTextColumn Header="بدون پاسخ" Binding="{Binding NoResponseLabel}" Width="120"/>
                                 <DataGridTextColumn Header="تخصیص‌نیافته" Binding="{Binding UnallocatedLabel}" Width="135"/>
                                 <DataGridTextColumn Header="شرح" Binding="{Binding Description}" Width="220"/>
                             </DataGrid.Columns>

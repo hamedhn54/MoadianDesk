@@ -169,7 +169,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     {
         var panel = new StackPanel { Margin = new Thickness(4, 12, 4, 10) };
         var metrics = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "تعداد عملیات مالی", "مجموع عملیات مالی", "تخصیص تأییدشده", "تخصیص در انتظار واکنش" })
+        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "تعداد عملیات مالی", "مجموع عملیات مالی", "تخصیص تأییدشده", "تخصیص‌های نیازمند پیگیری" })
         {
             var value = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 8, 0, 0) };
             var box = Card(); box.Padding = new Thickness(13); box.Margin = new Thickness(0, 0, 7, 0);
@@ -329,7 +329,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
                 _allocations.Add(new AllocationRow(allocation));
 
             var confirmed = _personAllocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
-            var pending = _personAllocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
+            var pending = _personAllocations.Where(x => !x.IsFinanciallyReversed &&
+                (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse)).Sum(x => x.AmountRial);
             var total = validInvoices.Sum(x => x.TotalAmountRial);
             _overviewMetricTexts[0].Text = canViewInvoices ? _personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
             _overviewMetricTexts[1].Text = canViewInvoices ? FormatRial(total) : "—";
@@ -491,7 +492,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         public TransactionRow(FinancialTransaction x) : this(x.Id, PersianDateFormatter.Format(x.TransactionDate),
             x.Direction == FinancialTransactionDirection.Receipt ? "دریافت" : "پرداخت",
             x.Method switch { FinancialTransactionMethod.Check => "چک", FinancialTransactionMethod.Setoff => "تهاتر", FinancialTransactionMethod.BankTransfer => "حواله بانکی", FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی", _ => "—" },
-            x.AmountRial.ToString("N0"), x.Allocations.Sum(a => a.AmountRial).ToString("N0"), x.Description ?? "—") { }
+            x.AmountRial.ToString("N0"), x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial).ToString("N0"), x.Description ?? "—") { }
     }
     private sealed record AllocationRow(string Date, string TaxNumber, string InvoiceDirection, string Amount, string Status, string Created, string Notes)
     {
