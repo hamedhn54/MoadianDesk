@@ -339,6 +339,13 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         methodFilter.Items.Add(new ComboBoxItem { Content = "تهاتر", Tag = "Setoff" });
         methodFilter.Items.Add(new ComboBoxItem { Content = "چک", Tag = "Check" });
         methodFilter.Items.Add(new ComboBoxItem { Content = "اعتبار اسنادی", Tag = "LetterOfCredit" });
+        ComboBox operationStatus = FilterCombo("همه وضعیت‌های عملیات");
+        operationStatus.Items.Add(new ComboBoxItem { Content = "فعال", Tag = "Active" });
+        operationStatus.Items.Add(new ComboBoxItem { Content = "باطل‌شده", Tag = "Voided" });
+        operationStatus.Items.Add(new ComboBoxItem { Content = "چک در انتظار سررسید", Tag = "CheckPending" });
+        operationStatus.Items.Add(new ComboBoxItem { Content = "چک وصول‌شده", Tag = "CheckCleared" });
+        operationStatus.Items.Add(new ComboBoxItem { Content = "چک برگشتی", Tag = "CheckBounced" });
+        operationStatus.Items.Add(new ComboBoxItem { Content = "چک باطل‌شده", Tag = "CheckCancelled" });
         ComboBox person = new() { MinWidth = 155, Height = 34, Margin = new Thickness(4), Padding = new Thickness(6) };
         ComboBox year = FilterCombo("همه سال‌ها");
         for (var fiscalYear = 1402; fiscalYear <= 1410; fiscalYear++)
@@ -358,7 +365,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         var fromDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "از تاریخ شمسی" };
         var toDate = new TextBox { Width = 112, Height = 34, Margin = new Thickness(4), Padding = new Thickness(7), ToolTip = "تا تاریخ شمسی" };
         var apply = new Button { Content = "اعمال فیلتر", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(4), Background = Brush("#17243A"), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
-        filters.Children.Add(direction); filters.Children.Add(methodFilter); filters.Children.Add(person);
+        filters.Children.Add(direction); filters.Children.Add(methodFilter); filters.Children.Add(operationStatus); filters.Children.Add(person);
         filters.Children.Add(year); filters.Children.Add(quarter); filters.Children.Add(allocationStatus);
         filters.Children.Add(search); filters.Children.Add(fromDate); filters.Children.Add(toDate); filters.Children.Add(apply);
         Grid.SetRow(filters, 0); root.Children.Add(filters);
@@ -413,6 +420,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
 
             var directionTag = (direction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var methodTag = (methodFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+            var operationStatusTag = (operationStatus.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var yearTag = (year.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var quarterTag = (quarter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
             var allocationStatusTag = (allocationStatus.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
@@ -432,6 +440,16 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                     !((directionTag == "Payment" && x.Direction == FinancialTransactionDirection.Payment) ||
                       (directionTag == "Receipt" && x.Direction == FinancialTransactionDirection.Receipt))) return false;
                 if (methodTag != "All" && x.Method.ToString() != methodTag) return false;
+                var operationStatusCode = voidedIds.Contains(x.Id) ? "Voided" :
+                    checkStatuses.TryGetValue(x.Id, out var operationCheckStatus) ? operationCheckStatus switch
+                    {
+                        CheckStatus.Pending => "CheckPending",
+                        CheckStatus.Cleared => "CheckCleared",
+                        CheckStatus.Bounced => "CheckBounced",
+                        CheckStatus.Cancelled => "CheckCancelled",
+                        _ => "Active"
+                    } : "Active";
+                if (operationStatusTag != "All" && operationStatusTag != operationStatusCode) return false;
                 if (personId.HasValue && x.PersonId != personId.Value) return false;
                 if (from.HasValue && x.TransactionDate < from.Value) return false;
                 if (to.HasValue && x.TransactionDate > to.Value) return false;
@@ -503,7 +521,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             grid.ItemsSource = rows;
         }
 
-        direction.SelectedIndex = 0; methodFilter.SelectedIndex = 0; person.SelectedIndex = 0;
+        direction.SelectedIndex = 0; methodFilter.SelectedIndex = 0; operationStatus.SelectedIndex = 0; person.SelectedIndex = 0;
         year.SelectedIndex = 0; quarter.SelectedIndex = 0; allocationStatus.SelectedIndex = 0;
         apply.Click += async (_, _) => await LoadRows();
         root.Loaded += async (_, _) =>
