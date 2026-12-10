@@ -405,6 +405,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             await MoadianDatabase.InitializeAsync(db);
             var canViewAllocations = _session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations);
             var canViewChecks = _session is null || _session.HasPermission(CompanyPermission.ManageChecks);
+            foreach (ComboBoxItem item in operationStatus.Items)
+                if (item.Tag?.ToString().StartsWith("Check", StringComparison.Ordinal) == true)
+                    item.IsEnabled = canViewChecks;
             IQueryable<FinancialTransaction> query = db.FinancialTransactions.AsNoTracking().Include(x => x.Person);
             if (canViewAllocations) query = query.Include(x => x.Allocations).ThenInclude(a => a.Invoice);
             var all = await query.ToListAsync();
