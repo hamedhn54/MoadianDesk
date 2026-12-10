@@ -154,9 +154,11 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             var activeAllocations = _allocations.Where(x => !x.IsFinanciallyReversed).ToList();
             var confirmed = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).Sum(x => x.AmountRial);
             var pending = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).Sum(x => x.AmountRial);
+            var noResponse = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).Sum(x => x.AmountRial);
             var rejected = activeAllocations.Where(x => x.SystemStatus == AllocationSystemStatus.Rejected).Sum(x => x.AmountRial);
             ConfirmedAmountText.Text = canViewAllocations ? $"{FormatRial(confirmed)} ریال" : "—";
             PendingAmountText.Text = canViewAllocations ? $"{FormatRial(pending)} ریال" : "—";
+            NoResponseAmountText.Text = canViewAllocations ? $"{FormatRial(noResponse)} ریال" : "—";
             RejectedAmountText.Text = canViewAllocations ? $"{FormatRial(rejected)} ریال" : "—";
             TransactionCountText.Text = canViewOperations ? transactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
 
@@ -179,8 +181,8 @@ public partial class InvoiceWorkspacePage : WorkspacePage
                 DirectionLabel = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                 MethodLabel = MethodLabel(x.Method),
                 AmountLabel = FormatRial(x.AmountRial),
-                InvoiceAllocatedLabel = FormatRial(x.Allocations.Where(a => a.InvoiceId == _invoiceId && !a.IsFinanciallyReversed).Sum(a => a.AmountRial)),
-                UnallocatedLabel = FormatRial(Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed).Sum(a => a.AmountRial)))
+                InvoiceAllocatedLabel = FormatRial(x.Allocations.Where(a => a.InvoiceId == _invoiceId && !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)),
+                UnallocatedLabel = FormatRial(Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)))
             }).ToList();
 
             StatusHistoryGrid.ItemsSource = statusHistory.Select(x => new StatusHistoryRow
