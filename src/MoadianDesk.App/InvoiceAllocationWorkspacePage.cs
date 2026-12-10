@@ -80,8 +80,9 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         _grid.Columns.Add(Column("مبلغ عملیات (ریال)", "AmountLabel", 145));
         _grid.Columns.Add(Column("ظرفیت آزاد (ریال)", "FreeLabel", 150));
         var amountColumn = new DataGridTextColumn { Header = "مبلغ تخصیص جدید (ریال)", Binding = new Binding(nameof(TransactionAllocationRow.AllocationAmountText)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }, Width = 190 };
-        amountColumn.EditingElementStyle = new Style(typeof(TextBox));
-        amountColumn.EditingElementStyle.Setters.Add(new Setter(TextBoxBase.TextProperty, new Binding(nameof(TransactionAllocationRow.AllocationAmountText)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }));
+        var amountStyle = new Style(typeof(TextBox));
+        amountStyle.Setters.Add(new Setter(AmountTextBoxBehavior.IsEnabledProperty, true));
+        amountColumn.EditingElementStyle = amountStyle;
         _grid.Columns.Add(amountColumn);
         _grid.ItemsSource = _rows;
         Grid.SetRow(_grid, 1);
@@ -208,7 +209,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
                     x.Allocations.Select(a => new AllocationCapacityEntry(a.AmountRial, a.SystemStatus, a.IsFinanciallyReversed)));
                 return new TransactionAllocationRow
                 {
-                    Id = x.Id, DateLabel = PersianDateFormatter.Format(x.TransactionDate),
+                    Id = x.Id, DateLabel = PersianDateFormatter.Format(x.TransactionDate), DateSort = x.TransactionDate,
                     MethodLabel = MethodLabel(x.Method), AmountRial = x.AmountRial,
                     FreeRial = free, AmountLabel = FormatRial(x.AmountRial),
                     FreeLabel = FormatRial(free), AllocationAmountText = "0"
