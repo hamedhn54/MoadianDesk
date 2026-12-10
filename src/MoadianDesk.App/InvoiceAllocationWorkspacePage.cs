@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +17,7 @@ namespace MoadianDesk.App;
 public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
 {
     private readonly ComboBox _direction = new() { Height = 36, MinWidth = 160, Margin = new Thickness(4) };
-    private readonly ComboBox _person = new() { Height = 36, MinWidth = 220, Margin = new Thickness(4), DisplayMemberPath = "DisplayName", SelectedValuePath = "Id" };
+    private readonly ComboBox _person = new() { Height = 36, MinWidth = 220, Margin = new Thickness(4), IsEditable = true, IsTextSearchEnabled = false, StaysOpenOnEdit = true, DisplayMemberPath = "DisplayName", SelectedValuePath = "Id" };
     private readonly ComboBox _invoice = new() { Height = 36, MinWidth = 320, Margin = new Thickness(4), DisplayMemberPath = "DisplayLabel", SelectedValuePath = "Id" };
     private readonly DataGrid _grid = new() { AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false, IsReadOnly = false, RowHeight = 38, FontSize = 12, HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
     private readonly TextBlock _invoiceBalance = new() { FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brush("#1D8069") };
@@ -22,12 +25,15 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
     private readonly List<TransactionAllocationRow> _rows = [];
     private bool _ready;
     private bool _loading;
+    private bool _suppressPersonFilter;
+    private ICollectionView? _peopleView;
 
     public InvoiceAllocationWorkspacePage()
     {
         FlowDirection = FlowDirection.RightToLeft;
         Background = Brush("#F4F6FA");
         BuildLayout();
+        _person.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Person_TextChanged));
         Loaded += async (_, _) =>
         {
             if (_ready) return;
@@ -112,7 +118,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         _direction.Items.Add(new ComboBoxItem { Content = "دریافت از مشتری", Tag = "Receipt" });
         _direction.SelectedIndex = 0;
         _direction.SelectionChanged += async (_, _) => { if (_ready && !_loading) await LoadPeopleAsync(); };
-        _person.SelectionChanged += async (_, _) => { if (_ready && !_loading) await LoadInvoicesAsync(); };
+        _person.SelectionChanged += Person_SelectionChanged;
         _invoice.SelectionChanged += async (_, _) => { if (_ready && !_loading) await LoadTransactionsAsync(); };
     }
 
@@ -135,12 +141,48 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             var role = Direction == FinancialTransactionDirection.Payment ? PersonRoleType.Supplier : PersonRoleType.Customer;
             var people = await db.Persons.AsNoTracking().Where(p => p.Roles.Any(r => r.Role == role))
                 .OrderBy(p => p.DisplayName).Select(p => new PersonChoice { Id = p.Id, DisplayName = p.DisplayName }).ToListAsync();
-            _person.ItemsSource = people;
-            _person.SelectedIndex = people.Count > 0 ? 0 : -1;
+            _peopleView = CollectionViewSource.GetDefaultView(people);
+            _person.ItemsSource = _peopleView;
+            _person.SelectedIndex = -1;
+            _person.Text = string.Empty;
         }
         finally { _loading = false; }
-        if (_person.SelectedValue is Guid) await LoadInvoicesAsync();
-        else { _invoice.ItemsSource = null; _rows.Clear(); _status.Text = "برای این جهت عملیاتی شخصی ثبت نشده است."; }
+        _invoice.ItemsSource = null;
+        _rows.Clear();
+        _status.Text = people.Count == 0
+            ? "برای این جهت عملیاتی شخصی ثبت نشده است."
+            : "شخص را جست‌وجو و از فهرست نتایج انتخاب کنید.";
+    }
+
+    private async void Person_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _loading) return;
+        if (_person.SelectedItem is PersonChoice selected)
+        {
+            _suppressPersonFilter = true;
+            if (_peopleView is not null) _peopleView.Filter = null;
+            _person.Text = selected.DisplayName;
+            _suppressPersonFilter = false;
+        }
+        await LoadInvoicesAsync();
+    }
+
+    private void Person_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressPersonFilter || _loading || _peopleView is null) return;
+        var search = _person.Text?.Trim() ?? string.Empty;
+        if (_person.SelectedItem is PersonChoice selected &&
+            !string.Equals(search, selected.DisplayName, StringComparison.CurrentCulture))
+        {
+            _suppressPersonFilter = true;
+            _person.SelectedIndex = -1;
+            _person.Text = search;
+            _suppressPersonFilter = false;
+        }
+        _peopleView.Filter = item => item is PersonChoice person &&
+            (search.Length == 0 || person.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+        _peopleView.Refresh();
+        _person.IsDropDownOpen = true;
     }
 
     private FinancialTransactionDirection Direction =>
