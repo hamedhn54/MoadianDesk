@@ -53,9 +53,10 @@ public partial class FinancialReportsPage : WorkspacePage
         _loading = true;
         AddYearOptions(InvoiceYearFilter);
         AddYearOptions(TransactionYearFilter);
+        AddYearOptions(CheckYearFilter);
         SetAllSelected(InvoiceDirectionFilter, InvoiceQuarterFilter, InvoiceStatusFilter,
             TransactionDirectionFilter, TransactionQuarterFilter, TransactionMethodFilter,
-            CheckDirectionFilter, CheckStatusFilter);
+            CheckDirectionFilter, CheckStatusFilter, CheckQuarterFilter);
         _loading = false;
     }
 
@@ -159,8 +160,9 @@ public partial class FinancialReportsPage : WorkspacePage
             _checkRows.Clear();
             foreach (var check in checks.OrderByDescending(x => x.DueDate).ThenBy(x => x.CheckNumber))
             {
+                var (checkYear, checkQuarter) = JalaliFiscalCalendar.GetPeriod(check.DueDate);
                 _checkRows.Add(new CheckReportRow(
-                    check.Id, check.InstrumentDate, check.DueDate, check.CheckNumber,
+                    check.Id, check.InstrumentDate, check.DueDate, checkYear, checkQuarter, check.CheckNumber,
                     check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی",
                     check.Direction.ToString(), check.PersonId, check.Person.DisplayName,
                     check.BankName ?? "—", check.AmountRial,
@@ -261,12 +263,16 @@ public partial class FinancialReportsPage : WorkspacePage
         if (item is not CheckReportRow row) return false;
         var direction = GetFilterTag(CheckDirectionFilter);
         var status = GetFilterTag(CheckStatusFilter);
+        var year = GetFilterTag(CheckYearFilter);
+        var quarter = GetFilterTag(CheckQuarterFilter);
         var personId = CheckPersonFilter.SelectedValue is Guid id ? id : Guid.Empty;
         var search = CheckSearchFilter.Text.Trim();
         return MatchesDateRange(row.DueDate, CheckFromDateFilter, CheckToDateFilter) &&
                (search.Length == 0 || ContainsAny(search, row.CheckNumber, row.PersonName, row.BankName)) &&
                (direction == "All" || row.DirectionFilter == direction) &&
                (status == "All" || row.StatusFilter == status) &&
+               (year == "All" || row.FiscalYear.ToString(CultureInfo.InvariantCulture) == year) &&
+               (quarter == "All" || row.FiscalQuarter.ToString(CultureInfo.InvariantCulture) == quarter) &&
                (personId == Guid.Empty || row.PersonId == personId);
     }
 
@@ -386,7 +392,7 @@ public partial class FinancialReportsPage : WorkspacePage
         try
         {
             ReportOutputService.ExportToExcel(Window.GetWindow(this), grid, GetSelectedReportTitle(),
-                $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}");
+                GetSelectedReportMetadata());
         }
         catch (Exception exception)
         {
@@ -405,8 +411,7 @@ public partial class FinancialReportsPage : WorkspacePage
             return;
         }
         var title = GetSelectedReportTitle();
-        var document = ReportOutputService.CreatePrintDocument(grid, title,
-            $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}");
+        var document = ReportOutputService.CreatePrintDocument(grid, title, GetSelectedReportMetadata());
         new ReportPrintPreviewWindow(document, title) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
@@ -419,6 +424,54 @@ public partial class FinancialReportsPage : WorkspacePage
     {
         1 => "گزارش صورتحساب‌ها", 2 => "گزارش پرداخت‌ها و دریافت‌ها", 3 => "دفتر چک‌ها", _ => "گزارش مدیریتی"
     };
+
+    private string GetSelectedReportMetadata()
+    {
+        var filters = ReportTabs.SelectedIndex switch
+        {
+            1 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(InvoiceDirectionFilter)}",
+                $"سال مالی: {GetSelectedFilterLabel(InvoiceYearFilter)}",
+                $"فصل: {GetSelectedFilterLabel(InvoiceQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(InvoicePersonFilter)}",
+                $"وضعیت: {GetSelectedFilterLabel(InvoiceStatusFilter)}",
+                $"از تاریخ: {InvoiceFromDateFilter.Text.Trim()}",
+                $"تا تاریخ: {InvoiceToDateFilter.Text.Trim()}"
+            },
+            2 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(TransactionDirectionFilter)}",
+                $"سال مالی: {GetSelectedFilterLabel(TransactionYearFilter)}",
+                $"فصل: {GetSelectedFilterLabel(TransactionQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(TransactionPersonFilter)}",
+                $"روش: {GetSelectedFilterLabel(TransactionMethodFilter)}",
+                $"از تاریخ: {TransactionFromDateFilter.Text.Trim()}",
+                $"تا تاریخ: {TransactionToDateFilter.Text.Trim()}"
+            },
+            3 => new[]
+            {
+                $"جهت: {GetSelectedFilterLabel(CheckDirectionFilter)}",
+                $"وضعیت: {GetSelectedFilterLabel(CheckStatusFilter)}",
+                $"سال مالی سررسید: {GetSelectedFilterLabel(CheckYearFilter)}",
+                $"فصل سررسید: {GetSelectedFilterLabel(CheckQuarterFilter)}",
+                $"شخص: {GetSelectedFilterLabel(CheckPersonFilter)}",
+                $"از سررسید: {CheckFromDateFilter.Text.Trim()}",
+                $"تا سررسید: {CheckToDateFilter.Text.Trim()}"
+            },
+            _ => Array.Empty<string>()
+        };
+        var detail = string.Join(" | ", filters.Where(x => !x.EndsWith(": ", StringComparison.Ordinal)));
+        return $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}" +
+               (detail.Length == 0 ? string.Empty : $" | {detail}");
+    }
+
+    private static string GetSelectedFilterLabel(ComboBox combo)
+    {
+        if (combo.SelectedItem is ComboBoxItem item)
+            return Convert.ToString(item.Content, CultureInfo.CurrentCulture) ?? "همه";
+        return combo.SelectedItem?.GetType().GetProperty("DisplayName")?.GetValue(combo.SelectedItem)?.ToString() ?? "همه";
+    }
 
     private TabItem BuildManagementTab()
     {
@@ -534,7 +587,7 @@ public partial class FinancialReportsPage : WorkspacePage
     }
 
     private sealed record CheckReportRow(
-        Guid Id, DateOnly InstrumentDate, DateOnly DueDate, string CheckNumber, string DirectionLabel, string DirectionFilter,
+        Guid Id, DateOnly InstrumentDate, DateOnly DueDate, int FiscalYear, int FiscalQuarter, string CheckNumber, string DirectionLabel, string DirectionFilter,
         Guid PersonId, string PersonName, string BankName, long AmountRial,
         string InstrumentDateLabel, string DueDateLabel, string ClearedDateLabel,
         string StatusLabel, string StatusFilter)
