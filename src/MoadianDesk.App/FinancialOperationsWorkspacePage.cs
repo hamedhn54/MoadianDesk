@@ -520,8 +520,12 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             await LoadRows();
         };
         var historyTabs = new TabControl { Margin = new Thickness(0, 4, 0, 4), Background = Brushes.Transparent };
-        historyTabs.Items.Add(new TabItem { Header = "عملیات و تخصیص‌ها", Content = root });
-        historyTabs.Items.Add(new TabItem { Header = "رویدادهای حسابرسی", Content = new FinancialAuditEventsPage() });
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+            historyTabs.Items.Add(new TabItem { Header = "عملیات و تخصیص‌ها", Content = root });
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations) ||
+            _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations) ||
+            _session.HasPermission(CompanyPermission.ManageChecks))
+            historyTabs.Items.Add(new TabItem { Header = "رویدادهای حسابرسی", Content = new FinancialAuditEventsPage() });
         return historyTabs;
     }
 
