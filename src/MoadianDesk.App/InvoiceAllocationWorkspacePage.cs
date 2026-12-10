@@ -277,7 +277,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             remaining -= amount;
         }
         _grid.Items.Refresh();
-        UpdateSummary("پیشنهاد FIFO محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
+        UpdateSummary("پیشنهاد بر اساس قدیمی‌ترین عملیات محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
     }
 
     private void UpdateSummary(string? prefix = null)
