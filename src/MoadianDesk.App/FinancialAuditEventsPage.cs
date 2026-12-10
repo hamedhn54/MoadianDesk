@@ -49,7 +49,7 @@ public sealed class FinancialAuditEventsPage : WorkspacePage
         _grid.Columns.Add(Column("شناسه / شماره مرجع", "Reference", 180));
         _grid.Columns.Add(Column("مبلغ (ریال)", "Amount", 135));
         _grid.Columns.Add(Column("تاریخ اثر", "EffectiveDate", 110));
-        _grid.Columns.Add(Column("شرح", "Notes", 3));
+        _grid.Columns.Add(new DataGridTextColumn { Header = "شرح", Binding = new System.Windows.Data.Binding("Notes"), Width = new DataGridLength(3, DataGridLengthUnitType.Star) });
         Grid.SetRow(_grid, 1);
         root.Children.Add(_grid);
         _status.Margin = new Thickness(4, 8, 4, 0);
