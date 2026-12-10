@@ -50,10 +50,10 @@ internal static class ReportOutputService
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#344967");
             cell.Style.Alignment.WrapText = true;
         }
+        var visibleItems = GetVisibleItems(grid);
         var rowIndex = headerRow + 1;
-        foreach (var item in grid.Items)
+        foreach (var item in visibleItems)
         {
-            if (item is null || item == CollectionView.NewItemPlaceholder) continue;
             for (var index = 0; index < columns.Count; index++)
             {
                 var cell = sheet.Cell(rowIndex, index + 1);
@@ -77,6 +77,32 @@ internal static class ReportOutputService
             }
             rowIndex++;
         }
+
+        if (visibleItems.Count > 0)
+        {
+            var totalRow = rowIndex;
+            if (GetAmountPropertyName(columns[0].PropertyPath) is null)
+                sheet.Cell(totalRow, 1).Value = "جمع کل";
+            for (var index = 0; index < columns.Count; index++)
+            {
+                var propertyName = GetAmountPropertyName(columns[index].PropertyPath);
+                if (propertyName is null) continue;
+                var total = SumAmount(visibleItems, propertyName);
+                var cell = sheet.Cell(totalRow, index + 1);
+                if (total is > 999_999_999_999_999 or < -999_999_999_999_999)
+                    cell.Value = total.ToString(CultureInfo.InvariantCulture);
+                else
+                {
+                    cell.Value = total;
+                    cell.Style.NumberFormat.Format = "#,##0";
+                }
+            }
+            var totalRange = sheet.Range(totalRow, 1, totalRow, columns.Count);
+            totalRange.Style.Font.Bold = true;
+            totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8EEF6");
+            rowIndex++;
+        }
+
         var lastRow = Math.Max(headerRow, rowIndex - 1);
         var range = sheet.Range(headerRow, 1, lastRow, columns.Count);
         range.Style.Border.BottomBorder = XLBorderStyleValues.Hair;
@@ -119,9 +145,9 @@ internal static class ReportOutputService
         headerGroup.Rows.Add(header);
         table.RowGroups.Add(headerGroup);
         var bodyGroup = new TableRowGroup();
-        foreach (var item in grid.Items)
+        var visibleItems = GetVisibleItems(grid);
+        foreach (var item in visibleItems)
         {
-            if (item is null || item == CollectionView.NewItemPlaceholder) continue;
             var row = new TableRow();
             foreach (var column in columns)
             {
@@ -135,6 +161,19 @@ internal static class ReportOutputService
                 row.Cells.Add(CreateCell(text, false));
             }
             bodyGroup.Rows.Add(row);
+        }
+        if (visibleItems.Count > 0)
+        {
+            var totalRow = new TableRow();
+            for (var index = 0; index < columns.Count; index++)
+            {
+                var propertyName = GetAmountPropertyName(columns[index].PropertyPath);
+                var text = propertyName is not null
+                    ? SumAmount(visibleItems, propertyName).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
+                    : index == 0 ? "جمع کل" : string.Empty;
+                totalRow.Cells.Add(CreateCell(text, true));
+            }
+            bodyGroup.Rows.Add(totalRow);
         }
         table.RowGroups.Add(bodyGroup);
         document.Blocks.Add(table);
@@ -165,21 +204,33 @@ internal static class ReportOutputService
             .Where(column => !string.IsNullOrWhiteSpace(column.PropertyPath))
             .ToList();
 
+    private static List<object> GetVisibleItems(DataGrid grid) =>
+        grid.Items.Cast<object>()
+            .Where(item => item is not null && item != CollectionView.NewItemPlaceholder)
+            .ToList();
+
+    private static long SumAmount(IEnumerable<object> items, string propertyName) =>
+        items.Sum(item => Convert.ToInt64(
+            item.GetType().GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public)?.GetValue(item) ?? 0L,
+            CultureInfo.InvariantCulture));
+
+    private static string? GetAmountPropertyName(string path) => path switch
+    {
+        "TotalAmountLabel" => "TotalAmountRial",
+        "SystemBalanceLabel" => "SystemBalanceRial",
+        "InternalBalanceLabel" => "InternalBalanceRial",
+        "AmountLabel" => "AmountRial",
+        "AllocatedLabel" => "AllocatedRial",
+        "ConfirmedLabel" => "ConfirmedRial",
+        "PendingLabel" => "PendingRial",
+        "NoResponseLabel" => "NoResponseRial",
+        "UnallocatedLabel" => "UnallocatedRial",
+        _ => null
+    };
+
     private static object? GetExportValue(object item, string path)
     {
-        var propertyName = path switch
-        {
-            "TotalAmountLabel" => "TotalAmountRial",
-            "SystemBalanceLabel" => "SystemBalanceRial",
-            "InternalBalanceLabel" => "InternalBalanceRial",
-            "AmountLabel" => "AmountRial",
-            "AllocatedLabel" => "AllocatedRial",
-            "ConfirmedLabel" => "ConfirmedRial",
-            "PendingLabel" => "PendingRial",
-            "NoResponseLabel" => "NoResponseRial",
-            "UnallocatedLabel" => "UnallocatedRial",
-            _ => path
-        };
+        var propertyName = GetAmountPropertyName(path) ?? path;
         return item.GetType().GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public)?.GetValue(item);
     }
 }

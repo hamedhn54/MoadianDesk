@@ -329,12 +329,18 @@ public partial class FinancialReportsPage : WorkspacePage
 
     private bool AreDateFiltersValid()
     {
-        var fields = new[] { InvoiceFromDateFilter, InvoiceToDateFilter, TransactionFromDateFilter,
-            TransactionToDateFilter, CheckFromDateFilter, CheckToDateFilter };
-        foreach (var field in fields)
+        var ranges = new[]
         {
-            _ = ParseJalaliDate(field.Text.Trim(), out var invalid);
-            if (invalid) return false;
+            (InvoiceFromDateFilter, InvoiceToDateFilter),
+            (TransactionFromDateFilter, TransactionToDateFilter),
+            (CheckFromDateFilter, CheckToDateFilter)
+        };
+        foreach (var (fromBox, toBox) in ranges)
+        {
+            var from = ParseJalaliDate(fromBox.Text.Trim(), out var invalidFrom);
+            var to = ParseJalaliDate(toBox.Text.Trim(), out var invalidTo);
+            if (invalidFrom || invalidTo || (from.HasValue && to.HasValue && from.Value > to.Value))
+                return false;
         }
         return true;
     }
