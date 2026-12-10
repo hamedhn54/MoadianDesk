@@ -636,12 +636,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
     };
 
     private static string FormatRial(long value) => $"{value.ToString("N0", PersianCulture())} ریال";
-    private static string FormatDate(DateOnly date)
-    {
-        var calendar = new PersianCalendar();
-        var value = date.ToDateTime(TimeOnly.MinValue);
-        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
-    }
+    private static string FormatDate(DateOnly date) => PersianDateFormatter.Format(date);
     private static CultureInfo PersianCulture() => CultureInfo.GetCultureInfo("fa-IR");
     private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
     private sealed record RecentOperationRow(string Date, string Person, string Direction, string Method, string Amount, string Free);
