@@ -293,12 +293,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
         return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out amount);
     }
 
-    private static string FormatJalali(DateOnly date)
-    {
-        var calendar = new PersianCalendar();
-        var value = date.ToDateTime(TimeOnly.MinValue);
-        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
-    }
+    private static string FormatJalali(DateOnly date) => PersianDateFormatter.Format(date);
 
     private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 
