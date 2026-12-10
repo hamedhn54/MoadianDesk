@@ -261,6 +261,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         var invoice = (InvoiceChoice)_invoice.SelectedItem;
         _invoiceBalance.Text = FormatRial(invoice.AvailableRial);
         _status.Text = $"{_rows.Count:N0} عملیات دارای ظرفیت آزاد برای این صورتحساب وجود دارد.";
+        UpdateSummary();
     }
 
     private void SuggestAllocations()
@@ -276,7 +277,33 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             remaining -= amount;
         }
         _grid.Items.Refresh();
-        _status.Text = "پیشنهاد بر اساس قدیمی‌ترین عملیات و ظرفیت آزاد محاسبه شد؛ پیش از ثبت، مبالغ را بازبینی کنید.";
+        UpdateSummary("پیشنهاد FIFO محاسبه شد؛ مبالغ را پیش از ثبت بازبینی کنید.");
+    }
+
+    private void UpdateSummary(string? prefix = null)
+    {
+        if (_invoice.SelectedItem is not InvoiceChoice invoice)
+        {
+            _status.Text = prefix ?? "ابتدا صورتحساب مقصد را انتخاب کنید.";
+            return;
+        }
+        long proposed = 0;
+        long totalFreeTransactions = 0;
+        var invalid = false;
+        var exceedsTransaction = false;
+        foreach (var row in _rows)
+        {
+            totalFreeTransactions += row.FreeRial;
+            if (!TryParseRial(row.AllocationAmountText, out var amount) || amount < 0) { invalid = true; continue; }
+            proposed += amount;
+            if (amount > row.FreeRial) exceedsTransaction = true;
+        }
+        var remaining = invoice.AvailableRial - proposed;
+        var message = $"سبد تخصیص: {FormatRial(proposed)} | مانده آزاد صورتحساب: {FormatRial(invoice.AvailableRial)} | مانده پس از سبد: {FormatRial(Math.Max(0, remaining))} | ظرفیت آزاد عملیات: {FormatRial(totalFreeTransactions)}";
+        if (invalid) message += " | مبلغ نامعتبر";
+        if (exceedsTransaction) message += " | تجاوز از ظرفیت یک یا چند عملیات";
+        if (remaining < 0) message += " | مجموع سبد از مانده صورتحساب بیشتر است";
+        _status.Text = string.IsNullOrWhiteSpace(prefix) ? message : $"{prefix}  {message}";
     }
 
     private async Task SaveAsync()
