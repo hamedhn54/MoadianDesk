@@ -158,7 +158,8 @@ public partial class MainWindow : Window
             var salesCount = await openSalesInvoices.CountAsync();
 
             var pendingAllocations = db.PaymentAllocations.Where(x =>
-                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Pending);
+                !x.IsFinanciallyReversed &&
+                (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse));
             var confirmedAllocations = db.PaymentAllocations.Where(x =>
                 !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed);
 
@@ -167,15 +168,26 @@ public partial class MainWindow : Window
             var confirmedCount = await confirmedAllocations.CountAsync();
             var confirmedAmount = await confirmedAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
 
+            var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
+                    e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+            var reversedCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.FinancialTransactionId.HasValue &&
+                    (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled))
+                .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+            var operationalTransactions = db.FinancialTransactions.Where(x =>
+                !voidedTransactionIds.Contains(x.Id) && !reversedCheckTransactionIds.Contains(x.Id));
+
             var personCount = await db.Persons.CountAsync();
-            var paymentCount = await db.FinancialTransactions
+            var paymentCount = await operationalTransactions
                 .CountAsync(x => x.Direction == FinancialTransactionDirection.Payment);
-            var paymentAmount = await db.FinancialTransactions
+            var paymentAmount = await operationalTransactions
                 .Where(x => x.Direction == FinancialTransactionDirection.Payment)
                 .SumAsync(x => (long?)x.AmountRial) ?? 0;
-            var receiptCount = await db.FinancialTransactions
+            var receiptCount = await operationalTransactions
                 .CountAsync(x => x.Direction == FinancialTransactionDirection.Receipt);
-            var receiptAmount = await db.FinancialTransactions
+            var receiptAmount = await operationalTransactions
                 .Where(x => x.Direction == FinancialTransactionDirection.Receipt)
                 .SumAsync(x => (long?)x.AmountRial) ?? 0;
 
