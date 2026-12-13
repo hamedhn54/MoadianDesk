@@ -228,12 +228,9 @@
                                 </Border>
                                 <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0" MinHeight="230">
                                     <StackPanel>
-                                        <TextBlock Text="وضعیت تخصیص‌ها" Style="{StaticResource SectionTitle}"/>
-                                        <TextBlock Text="تخصیص‌های تأییدشده و نیازمند پیگیری" Style="{StaticResource MutedText}" Margin="0,4,0,14"/>
-                                        <TextBlock x:Name="ConfirmedAllocationsText" Text="—" Foreground="{StaticResource Brush.Green}" FontSize="22" FontWeight="Bold"/>
-                                        <TextBlock Text="تخصیص تأییدشده" Style="{StaticResource MutedText}" Margin="0,2,0,12"/>
-                                        <TextBlock x:Name="PendingAllocationChartText" Text="—" Foreground="{StaticResource Brush.Orange}" FontSize="22" FontWeight="Bold"/>
-                                        <TextBlock Text="تخصیص در انتظار واکنش یا بدون پاسخ" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="ترکیب روش‌های پرداخت و دریافت" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="مبالغ عملیات مالی دوره انتخاب‌شده" Style="{StaticResource MutedText}" Margin="0,4,0,12"/>
+                                        <StackPanel x:Name="DashboardMethodChart"/>
                                     </StackPanel>
                                 </Border>
                             </Grid>
