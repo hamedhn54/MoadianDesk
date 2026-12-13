@@ -300,12 +300,15 @@ public sealed class ExcelImportServiceTests
             total: "1,250,000", balance: "500,000");
         var zeroVat = SyntheticRow.Credit("TAXVATZERO001", "شرکت ب", "12345678902",
             total: "1,000,000", balance: "500,000") with { BaseAmount = "1,000,000", VatAmount = "0" };
-        var file = SyntheticWorkbook.Create(proportional, zeroVat);
+        var blankVat = SyntheticRow.Credit("TAXVATBLANK001", "شرکت پ", "12345678903",
+            total: "1,000,000", balance: "500,000") with { BaseAmount = "1,000,000", VatAmount = "" };
+        var file = SyntheticWorkbook.Create(proportional, zeroVat, blankVat);
 
         var preview = await new ExcelImportService(database.Context).PreviewAsync(file, ImportDirection.Sales, 1405, 3);
 
         Assert.Equal(625_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATPARTIAL001")).SystemSettlementBalanceWithVatRial);
         Assert.Equal(500_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATZERO001")).SystemSettlementBalanceWithVatRial);
+        Assert.Equal(500_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATBLANK001")).SystemSettlementBalanceWithVatRial);
         Assert.Equal(0, preview.InvalidRows);
     }
 

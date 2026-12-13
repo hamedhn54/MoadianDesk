@@ -294,7 +294,9 @@ public sealed class ExcelImportService(MoadianDbContext db)
             var balanceText = Read(row, columns.SystemBalance);
             var totalIsValid = ExcelValueNormalizer.TryParseRial(totalText, out var parsedTotal);
             var baseIsValid = ExcelValueNormalizer.TryParseRial(baseText, out var parsedBase);
-            var vatIsValid = ExcelValueNormalizer.TryParseRial(vatText, out var parsedVat);
+            long parsedVat = 0;
+            var vatIsValid = string.IsNullOrWhiteSpace(vatText) ||
+                ExcelValueNormalizer.TryParseRial(vatText, out parsedVat);
             long parsedSystemBalance = 0;
             var balanceIsValid = !string.IsNullOrWhiteSpace(balanceText) &&
                 ExcelValueNormalizer.TryParseRial(balanceText, out parsedSystemBalance);
