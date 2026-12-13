@@ -117,10 +117,6 @@
                                         <TextBlock Text="{Binding PrimaryIdentifier}" FontSize="10" Foreground="{StaticResource Brush.Muted}" Margin="0,5,0,10"/>
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock Text="مانده داخلی" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
-                                                <TextBlock Text="{Binding InternalBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
-                                            </StackPanel>
                                             <StackPanel Grid.Column="1">
                                                 <TextBlock Text="مانده تسویه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
                                                 <TextBlock Text="{Binding SystemBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
