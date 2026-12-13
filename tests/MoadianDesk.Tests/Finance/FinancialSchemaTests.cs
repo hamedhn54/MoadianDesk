@@ -25,6 +25,7 @@ public sealed class FinancialSchemaTests
             Assert.Contains(4, versions);
             Assert.Contains(6, versions);
             Assert.Contains(7, versions);
+            Assert.Contains(8, versions);
             Assert.False(await db.PaymentAllocationStatusHistory.AnyAsync());
             Assert.Equal(0, await db.FiscalYears.CountAsync());
             Assert.Equal(0, await db.FinancialTransactions.CountAsync());
@@ -62,7 +63,7 @@ public sealed class FinancialSchemaTests
             invoice.InternalBalanceRial = 400;
             await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync(
-                """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" IN (6, 7);""");
+                """DELETE FROM "PaymentAllocationStatusHistory"; DELETE FROM "SchemaVersions" WHERE "Version" IN (6, 7, 8);""");
             db.ChangeTracker.Clear();
             await MoadianDatabase.InitializeAsync(db);
 

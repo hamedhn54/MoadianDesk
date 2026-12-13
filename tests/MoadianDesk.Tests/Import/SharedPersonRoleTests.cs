@@ -74,8 +74,8 @@ public sealed class SharedPersonRoleTests
             var party = direction == ImportDirection.Purchase ? "فروشنده" : "خریدار";
             var role = direction == ImportDirection.Purchase ? "خریدار" : "فروشنده";
             var headers = new[] { "شماره مالیاتی صورت‌حساب", "روش تسویه", $"نقش مودی (نقش {role})",
-                $"نام {party}", $"نوع شخص {party}", "مجموع صورت‌حساب", "مانده تسویه صورت‌حساب",
-                "وضعیت صورت‌حساب", "تاریخ صدور صورت‌حساب", "موضوع صورتحساب",
+                $"نام {party}", $"نوع شخص {party}", "مجموع صورت‌حساب", "مجموع بهای کالا و خدمات صورت‌حساب بدون مالیات‌ها و عوارض (ریال)",
+                "مانده تسویه صورت‌حساب", "مالیات بر ارزش افزوده", "وضعیت صورت‌حساب", "تاریخ صدور صورت‌حساب", "موضوع صورتحساب",
                 "شماره مالیاتی صورت‌حساب مرجع", $"شناسه هویتی {party}", $"شناسه ملی {party}" };
             var path = Path.Combine(Path.GetTempPath(), $"moadian-shared-{Guid.NewGuid():N}.xlsx");
             using var workbook = new ClosedXML.Excel.XLWorkbook();
@@ -85,7 +85,7 @@ public sealed class SharedPersonRoleTests
             {
                 var row = rows[index];
                 var values = new[] { row.TaxNumber, "نسیه", "عادی", row.PersonName, "حقوقی",
-                    "1,250,000", "1,000,000", "تأیید شده", "1405/07/14 01:00:00", "اصلی", "", row.Identifier, "" };
+                    "1,250,000", "1,000,000", "1,000,000", "250,000", "تأیید شده", "1405/07/14 01:00:00", "اصلی", "", row.Identifier, "" };
                 for (var column = 0; column < values.Length; column++) sheet.Cell(index + 2, column + 1).Value = values[column];
             }
             workbook.SaveAs(path);

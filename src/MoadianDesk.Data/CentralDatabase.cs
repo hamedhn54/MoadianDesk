@@ -968,7 +968,7 @@ public sealed class CentralDatabase
         }
         using var version = connection.CreateCommand();
         version.CommandText = "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersions\";";
-        if (Convert.ToInt32(version.ExecuteScalar()) != 7)
+        if (Convert.ToInt32(version.ExecuteScalar()) != 8)
             throw new InvalidDataException("نسخه ساختار پایگاه شرکت پس از انتقال با نسخه برنامه سازگار نیست.");
     }
 
