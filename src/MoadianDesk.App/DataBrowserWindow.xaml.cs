@@ -91,7 +91,6 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("نام شخص / شرکت", "DisplayName", 220);
             AddTextColumn("شناسه ملی / اقتصادی", "PrimaryIdentifier", 170);
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
-            AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 175);
             AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 175);
             AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
@@ -386,7 +385,6 @@ public partial class DataBrowserWindow : WorkspacePage
                 AddDetail("نام شرکت", person.DisplayName);
                 AddDetail("شناسه ملی / کد اقتصادی", person.PrimaryIdentifier);
                 AddDetail("تعداد صورتحساب", person.InvoiceCount.ToString("N0"));
-                AddDetail("مانده داخلی", $"{person.InternalBalanceLabel} ریال");
                 AddDetail("مانده تسویه", $"{person.SystemBalanceLabel} ریال");
                 AddDetail("آخرین بروزرسانی", person.UpdatedAt);
                 break;
