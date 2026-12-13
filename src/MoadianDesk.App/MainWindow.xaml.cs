@@ -270,12 +270,14 @@ public partial class MainWindow : Window
 
             // Load entities (including Person) first, then shape the dashboard rows in memory.
             // This avoids provider-specific translation of navigation null checks and DateOnly projections.
-            var latestRows = await periodTransactions
+            var latestCandidates = await periodTransactions
                 .Include(x => x.Person)
+                .ToListAsync();
+            var latestRows = latestCandidates
                 .OrderByDescending(x => x.TransactionDate)
                 .ThenByDescending(x => x.CreatedAtUtc)
                 .Take(10)
-                .ToListAsync();
+                .ToList();
             var latest = latestRows.Select(x => new
             {
                 Date = FormatJalaliDate(x.TransactionDate),
