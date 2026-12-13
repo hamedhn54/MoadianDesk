@@ -15,7 +15,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="گزارش‌های مالی و صورتحساب‌ها" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
-                <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با تفکیک مانده سامانه از مانده داخلی" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
+                <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با محاسبه یکپارچه مانده تسویه" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="خروجی Excel" Click="ExportExcel_Click" Padding="14,10" Margin="0,0,8,0"
