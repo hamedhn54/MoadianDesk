@@ -113,11 +113,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
 
         var balanceGrid = new Grid { Margin = new Thickness(0, 10, 0, 12), Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed };
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        var internalCard = BalanceCard("مانده داخلی " + BalanceTitle, _internalAmount, _internalDetails, "#EAF4F0");
         var systemCard = BalanceCard("مانده تسویه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
-        Grid.SetColumn(internalCard, 0); Grid.SetColumn(systemCard, 1);
-        balanceGrid.Children.Add(internalCard); balanceGrid.Children.Add(systemCard);
+        balanceGrid.Children.Add(systemCard);
         Grid.SetRow(balanceGrid, 1); root.Children.Add(balanceGrid);
 
         var tabs = new TabControl { Background = BrushResource("Brush.Canvas"), BorderThickness = new Thickness(0) };
@@ -314,12 +311,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _identity.Text = $"{(_person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" : _person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع نامشخص")}  ·  شناسه: {PrimaryIdentifier(_person)}";
             _identityDetails.Child = BuildIdentityDetails(_person);
             var validInvoices = _personInvoices.Where(IsOperationalInvoice).ToList();
-            var internalBalance = validInvoices.Sum(x => x.InternalBalanceRial);
             var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
-            _internalAmount.Text = FormatRial(internalBalance);
             _systemAmount.Text = FormatRial(systemBalance);
-            _internalDetails.Child = BuildBalanceDetails(validInvoices, false);
-            _systemDetails.Child = BuildBalanceDetails(validInvoices, true);
+            _systemDetails.Child = BuildBalanceDetails(validInvoices);
 
             foreach (var invoice in _personInvoices)
                 _invoices.Add(new InvoiceRow(invoice));
@@ -440,21 +434,17 @@ public sealed class PersonWorkspacePage : WorkspacePage
         return new Border { Child = grid };
     }
 
-    private Border BuildBalanceDetails(List<Invoice> invoices, bool system)
+    private Border BuildBalanceDetails(List<Invoice> invoices)
     {
         var grid = new UniformGrid { Columns = 3 };
         var current = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
-        var opening = invoices.Where(x => x.FiscalYearJalaliYear < current).Sum(x => system
-            ? TaxAmountCalculator.GetOutstandingSettlementBalanceRial(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial, x.InternalBalanceRial)
-            : x.InternalBalanceRial);
-        var currentYear = invoices.Where(x => x.FiscalYearJalaliYear == current).Sum(x => system
-            ? TaxAmountCalculator.GetOutstandingSettlementBalanceRial(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial, x.InternalBalanceRial)
-            : x.InternalBalanceRial);
+        var opening = invoices.Where(x => x.FiscalYearJalaliYear < current).Sum(x =>
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
+        var currentYear = invoices.Where(x => x.FiscalYearJalaliYear == current).Sum(x =>
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
         AddInfo(grid, "مانده سال‌های قبل", FormatRial(opening));
         AddInfo(grid, "مانده سال جاری", FormatRial(currentYear));
-        AddInfo(grid, "تعداد صورتحساب‌های باز", invoices.Count(x => system
-            ? TaxAmountCalculator.GetOutstandingSettlementBalanceRial(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial, x.InternalBalanceRial) > 0
-            : x.InternalBalanceRial > 0).ToString("N0"));
+        AddInfo(grid, "تعداد صورتحساب‌های باز", invoices.Count(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial) > 0).ToString("N0"));
         return new Border { Child = grid };
     }
 
