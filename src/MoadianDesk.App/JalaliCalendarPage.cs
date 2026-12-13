@@ -36,8 +36,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
     private readonly Border _listCard = new() { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Visibility = Visibility.Collapsed };
     private readonly List<EventRow> _monthEvents = [];
     private readonly List<EventRow> _allEvents = [];
-    private readonly List<CheckInstrument> _monthChecks = [];
-    private DateOnly _selectedDate;
+        private DateOnly _selectedDate;
     private int _year;
     private int _month;
     private bool _listMode;
@@ -272,7 +271,6 @@ public sealed class JalaliCalendarPage : WorkspacePage
                 .ToListAsync();
 
             _monthEvents.Clear();
-            _monthChecks.Clear();
             foreach (var transaction in transactions)
             {
                 _monthEvents.Add(new EventRow(transaction.TransactionDate, transaction.Direction == FinancialTransactionDirection.Receipt ? "دریافت" : "پرداخت",
@@ -411,7 +409,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private void UpdateDaySummary()
     {
-        var events = FilteredEvents().Where(x => x.Date == _selectedDate).OrderBy(x => x.Kind).ThenBy(x => x.Person).ToList();
+        var events = FilteredEvents().Where(x => x.DateValue == _selectedDate).OrderBy(x => x.Kind).ThenBy(x => x.Person).ToList();
         _selectedTitle.Text = $"رویدادهای {FormatDate(_selectedDate)}";
         var receipts = events.Where(x => x.Kind == "دریافت").Sum(x => (decimal)x.Amount);
         var payments = events.Where(x => x.Kind == "پرداخت").Sum(x => (decimal)x.Amount);
@@ -422,7 +420,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
     private void ApplyFilters()
     {
         var events = FilteredEvents();
-        if (_listMode) _eventGrid.ItemsSource = events.OrderBy(x => x.Date).ThenBy(x => x.Kind).ToList();
+        if (_listMode) _eventGrid.ItemsSource = events.OrderBy(x => x.DateValue).ThenBy(x => x.Kind).ToList();
         else _eventGrid.ItemsSource = events.Where(x => x.Date == _selectedDate).OrderBy(x => x.Kind).ToList();
         UpdateDaySummary();
         if (_days.Children.Count > 0) RenderMonth();
@@ -488,10 +486,21 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
 
-    private sealed record EventRow(DateOnly Date, string Kind, string Person, string Reference, long Amount,
+    private sealed record EventRow(DateOnly DateValue, string Kind, string Person, string Reference, long Amount,
         string Method, string Status, string Notes, Guid RecordId, string TypeCode)
     {
-        public string Date => FormatDate(this.Date);
+        public string Date => FormatDate(DateValue);
+        public string StatusCode => Status switch
+        {
+            "در انتظار سررسید" or "در انتظار" => "Pending",
+            "تأییدشده" or "تأیید" => "Confirmed",
+            "ردشده" or "رد" => "Rejected",
+            "بدون واکنش" => "NoResponse",
+            "وصول‌شده" => "Cleared",
+            "برگشتی" => "Bounced",
+            "باطل‌شده" => "Cancelled",
+            _ => "Registered"
+        };
     }
 
     private sealed record PersonOption(Guid Id, string Name)
