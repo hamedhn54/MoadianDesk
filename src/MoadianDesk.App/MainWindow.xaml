@@ -378,6 +378,7 @@
                                     </DataGrid>
                                 </StackPanel>
                             </Border>
+                            <StackPanel x:Name="DashboardMethodChart" Visibility="Collapsed"/>
                             <TextBlock Text="MoadianDesk  •  مدیریت یکپارچه اطلاعات مالیاتی  •  توسعه‌دهنده: Hamed.HN" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
