@@ -120,10 +120,7 @@ public partial class MainWindow
             _analyticsInvoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
                 .Where(x => x.IssueDate.HasValue && x.IssueDate.Value >= period.Start && x.IssueDate.Value <= period.End)
                 .ToListAsync();
-            _analyticsInvoices = _analyticsInvoices
-                .Where(x => x.SettlementMethod.Contains("نسیه", StringComparison.Ordinal))
-                .Where(x => !x.IsRejected)
-                .ToList();
+            _analyticsInvoices = _analyticsInvoices.Where(x => !x.IsRejected).ToList();
 
             BuildPersonBalanceReport();
             BuildInvoiceStatusReport();
@@ -154,6 +151,7 @@ public partial class MainWindow
         var direction = SelectedTag(DashboardPersonBalanceMode) == "Purchase"
             ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
         var open = _analyticsInvoices.Where(x => x.Direction == direction &&
+            x.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
             x.IsEligibleForDefinitiveBalance && !x.IsVoided && !x.IsAwaitingResponse &&
             x.InternalBalanceRial > 0).ToList();
         _personBalanceRows = open.GroupBy(x => new { x.PersonId, Name = x.Person?.DisplayName ?? "بدون نام" })
@@ -220,6 +218,7 @@ public partial class MainWindow
             ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var open = _analyticsInvoices.Where(x => x.Direction == direction &&
+            x.SettlementMethod.Contains("نسیه", StringComparison.Ordinal) &&
             x.IsEligibleForDefinitiveBalance && !x.IsVoided && !x.IsAwaitingResponse &&
             x.InternalBalanceRial > 0 && x.IssueDate.HasValue).ToList();
 
@@ -514,7 +513,7 @@ public partial class MainWindow
         var header = sheet.Row(4);
         header.Style.Font.Bold = true;
         header.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8EEF5");
-        sheet.SheetView.RightToLeft = true;
+        sheet.RightToLeft = true;
         sheet.SheetView.FreezeRows(4);
         sheet.Range(4, 1, Math.Max(4, lastRow), sheet.LastColumnUsed()?.ColumnNumber() ?? 1).SetAutoFilter();
         sheet.Columns().AdjustToContents();
