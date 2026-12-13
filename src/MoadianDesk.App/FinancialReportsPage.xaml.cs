@@ -495,7 +495,7 @@ public partial class FinancialReportsPage : WorkspacePage
         root.Children.Add(heading);
         var firstRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 10) };
         _managementInvoiceCountText = AddManagementCard(firstRow, "تعداد صورتحساب‌ها");
-        _managementOutstandingText = AddManagementCard(firstRow, "مانده باز ثبت‌شده در برنامه");
+        _managementOutstandingText = AddManagementCard(firstRow, "مانده تسویه");
         _managementPaymentText = AddManagementCard(firstRow, "مجموع پرداخت‌های ثبت‌شده");
         _managementReceiptText = AddManagementCard(firstRow, "مجموع دریافت‌های ثبت‌شده");
         Grid.SetRow(firstRow, 1); root.Children.Add(firstRow);
@@ -652,9 +652,9 @@ public partial class FinancialReportsPage : WorkspacePage
 
     private void UpdateManagementSummary()
     {
-        var eligible = _invoiceRows.Where(x => x.IsOperationallyEligible && x.InternalBalanceRial > 0).ToList();
+        var eligible = _invoiceRows.Where(x => x.IsOperationallyEligible && x.SystemBalanceRial > 0).ToList();
         _managementInvoiceCountText.Text = _invoiceRows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-        _managementOutstandingText.Text = FormatRial(eligible.Sum(x => x.InternalBalanceRial));
+        _managementOutstandingText.Text = FormatRial(eligible.Sum(x => x.SystemBalanceRial));
         _managementPaymentText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.AmountRial));
         _managementReceiptText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Receipt").Sum(x => x.AmountRial));
         _managementPendingAllocationText.Text = FormatRial(_transactionRows.Sum(x => x.PendingRial + x.NoResponseRial));
@@ -663,7 +663,7 @@ public partial class FinancialReportsPage : WorkspacePage
         _managementSalesTotalText.Text = FormatRial(_invoiceRows.Where(x => x.DirectionLabel == "فروش").Sum(x => x.TotalAmountRial));
         _managementPeople.Clear();
         foreach (var person in eligible.GroupBy(x => new { x.PersonId, x.PersonName })
-                     .Select(group => new PersonBalanceReportRow(group.Key.PersonId, group.Key.PersonName, group.Count(), group.Sum(x => x.InternalBalanceRial)))
+                     .Select(group => new PersonBalanceReportRow(group.Key.PersonId, group.Key.PersonName, group.Count(), group.Sum(x => x.SystemBalanceRial)))
                      .OrderByDescending(x => x.BalanceRial).Take(10))
             _managementPeople.Add(person);
     }
