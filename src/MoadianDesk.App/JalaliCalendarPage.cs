@@ -199,6 +199,9 @@ public sealed class JalaliCalendarPage : WorkspacePage
     }
 
     private void AddColumn(string header, string binding, double width) =>
+        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width) });
+
+    private void AddColumn(string header, string binding, DataGridLength width) =>
         _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = width });
 
     private void ConfigureDayGrid()
