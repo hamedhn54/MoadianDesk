@@ -510,7 +510,7 @@ public partial class FinancialReportsPage : WorkspacePage
         charts.ColumnDefinitions.Add(new ColumnDefinition());
         charts.RowDefinitions.Add(new RowDefinition());
         charts.RowDefinitions.Add(new RowDefinition());
-        charts.Children.Add(BuildChartPanel("مانده باز نسیه به تفکیک خرید و فروش", () =>
+        charts.Children.Add(BuildChartPanel("مانده تسویه نسیه به تفکیک خرید و فروش", () =>
         [
             ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial)),
             ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial))
@@ -550,7 +550,7 @@ public partial class FinancialReportsPage : WorkspacePage
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        layout.Children.Add(new TextBlock { Text = "اشخاص با بیشترین مانده باز", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+        layout.Children.Add(new TextBlock { Text = "اشخاص با بیشترین مانده تسویه", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
         var peopleGrid = new DataGrid
         {
             ItemsSource = _managementPeople, AutoGenerateColumns = false, IsReadOnly = true,
@@ -559,7 +559,7 @@ public partial class FinancialReportsPage : WorkspacePage
         };
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "شخص / شرکت", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.PersonName)), Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "تعداد صورتحساب باز", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.InvoiceCount)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده باز (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده تسویه (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         Grid.SetRow(peopleGrid, 1); layout.Children.Add(peopleGrid); panel.Child = layout;
         Grid.SetRow(panel, 4); root.Children.Add(panel);
         return new TabItem { Header = "نمای مدیریتی", Content = new ScrollViewer
