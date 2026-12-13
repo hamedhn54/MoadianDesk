@@ -53,7 +53,7 @@ jobs:
       - name: Run tests
         run: dotnet test tests/MoadianDesk.Tests/MoadianDesk.Tests.csproj --configuration Release --no-build
       - name: Publish self-contained Windows application
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
         run: >
           dotnet publish src/MoadianDesk.App/MoadianDesk.App.csproj
           --configuration Release
