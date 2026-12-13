@@ -27,6 +27,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
     private readonly TextBlock _daySummary = new() { FontSize = 12, Foreground = Brush("#64748B"), Margin = new Thickness(0, 4, 0, 8) };
     private readonly TextBlock _upcomingText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Brush("#8A4B10") };
     private readonly DataGrid _eventGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 32, FontSize = 11, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
+    private readonly DataGrid _dayGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 29, FontSize = 10, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, Height = 145 };
     private readonly ComboBox _typeFilter = new() { Width = 150, Height = 32, Margin = new Thickness(3) };
     private readonly ComboBox _statusFilter = new() { Width = 150, Height = 32, Margin = new Thickness(3) };
     private readonly ComboBox _personFilter = new() { Width = 190, Height = 32, Margin = new Thickness(3), IsEditable = true, IsTextSearchEnabled = true };
@@ -120,6 +121,8 @@ public sealed class JalaliCalendarPage : WorkspacePage
         _selectedTitle.Text = $"رویدادهای {FormatDate(_selectedDate)}";
         detail.Children.Add(_selectedTitle);
         detail.Children.Add(_daySummary);
+        ConfigureDayGrid();
+        detail.Children.Add(_dayGrid);
         detail.Children.Add(_upcomingText);
         Grid.SetRow(detail, 2);
         body.Children.Add(detail);
@@ -130,7 +133,8 @@ public sealed class JalaliCalendarPage : WorkspacePage
         root.Children.Add(_message);
         Content = root;
 
-        _eventGrid.MouseDoubleClick += (_, _) => ShowSelectedEvent();
+        _eventGrid.MouseDoubleClick += (_, _) => ShowSelectedEvent(_eventGrid);
+        _dayGrid.MouseDoubleClick += (_, _) => ShowSelectedEvent(_dayGrid);
     }
 
     private void ConfigureFilters()
@@ -196,6 +200,16 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private void AddColumn(string header, string binding, double width) =>
         _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = width });
+
+    private void ConfigureDayGrid()
+    {
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "نوع رویداد", Binding = new System.Windows.Data.Binding("Kind"), Width = 105 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "شخص", Binding = new System.Windows.Data.Binding("Person"), Width = 140 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "شماره / شناسه", Binding = new System.Windows.Data.Binding("Reference"), Width = 115 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 115 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "وضعیت", Binding = new System.Windows.Data.Binding("Status"), Width = 105 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "توضیحات", Binding = new System.Windows.Data.Binding("Notes"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+    }
 
     private void ChangeMonth(int offset)
     {
@@ -414,7 +428,9 @@ public sealed class JalaliCalendarPage : WorkspacePage
         var receipts = events.Where(x => x.Kind == "دریافت").Sum(x => (decimal)x.Amount);
         var payments = events.Where(x => x.Kind == "پرداخت").Sum(x => (decimal)x.Amount);
         var checks = events.Count(x => x.Kind.Contains("چک", StringComparison.Ordinal));
-        _daySummary.Text = $"دریافت: {receipts:N0} ریال   |   پرداخت: {payments:N0} ریال   |   رویداد چک: {checks:N0}";
+        _daySummary.Text = events.Count == 0 ? "برای این روز رویداد مالی ثبت نشده است." :
+            $"دریافت: {receipts:N0} ریال   |   پرداخت: {payments:N0} ریال   |   رویداد چک: {checks:N0}   |   مجموع رویدادها: {events.Count:N0}";
+        _dayGrid.ItemsSource = events;
     }
 
     private void ApplyFilters()
@@ -441,9 +457,9 @@ public sealed class JalaliCalendarPage : WorkspacePage
             .ToList();
     }
 
-    private void ShowSelectedEvent()
+    private void ShowSelectedEvent(DataGrid source)
     {
-        if (_eventGrid.SelectedItem is not EventRow row) return;
+        if (source.SelectedItem is not EventRow row) return;
         var details = $"نوع: {row.Kind}\nتاریخ: {FormatDate(row.DateValue)}\nشخص: {row.Person}\nشناسه: {row.Reference}\nمبلغ: {row.Amount:N0} ریال\nروش: {row.Method}\nوضعیت: {row.Status}\n\n{row.Notes}\n\nشناسه رکورد: {row.RecordId}";
         MessageBox.Show(Window.GetWindow(this), details, "جزئیات رویداد مالی", MessageBoxButton.OK, MessageBoxImage.Information);
     }
