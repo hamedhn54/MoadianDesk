@@ -2,7 +2,7 @@ name: Build Windows application
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feat/management-dashboard-redesign" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
