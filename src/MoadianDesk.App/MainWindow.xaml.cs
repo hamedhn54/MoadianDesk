@@ -289,7 +289,8 @@ public partial class MainWindow : Window
             DashboardTopBalancesGrid.ItemsSource = topBalances;
 
             var chartInvoices = await db.Invoices.AsNoTracking()
-                .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue)
+                .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue &&
+                    x.IssueDate.Value >= period.Start && x.IssueDate.Value <= period.End)
                 .Select(x => new { x.IssueDate, x.Direction, x.TotalAmountRial }).ToListAsync();
             RenderPurchaseSalesChart(chartInvoices.Select(x => (x.IssueDate!.Value, x.Direction, x.TotalAmountRial)));
 
