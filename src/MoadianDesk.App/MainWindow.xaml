@@ -162,6 +162,7 @@
                     </ControlTemplate>
                 </TabControl.Template>
                 <TabItem x:Name="DashboardTab" Header="داشبورد مدیریتی">
+                    <Grid>
                     <ScrollViewer x:Name="DashboardScrollViewer"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
@@ -236,6 +237,7 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <TextBlock Text="روند ماهانه خرید و فروش" Style="{StaticResource SectionTitle}"/>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="بزرگ‌نمایی" Tag="Monthly" Click="DashboardChartZoom_Click" Padding="8,4" Margin="0,0,12,0"/>
                                             <Border Width="8" Height="8" Background="#309170" CornerRadius="2" Margin="8,0,4,0"/>
                                             <TextBlock Text="خرید" Style="{StaticResource MutedText}"/>
                                             <Border Width="8" Height="8" Background="#4876BE" CornerRadius="2" Margin="12,0,4,0"/>
@@ -253,7 +255,10 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="سهم اشخاص از مانده حساب‌ها" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="PersonBalance" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <Button Content="بزرگ‌نمایی" Tag="PersonBalance" Click="DashboardChartZoom_Click" Padding="8,4" Margin="0,0,5,0"/>
+                                                <Button Content="خروجی اکسل" Tag="PersonBalance" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            </StackPanel>
                                         </Grid>
                                         <ComboBox x:Name="DashboardPersonBalanceMode" Margin="0,8,0,4" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
                                             <ComboBoxItem Content="مشتریان | فروش نسیه" Tag="Sales" IsSelected="True"/>
@@ -274,7 +279,10 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="وضعیت صورتحساب‌ها" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="InvoiceStatus" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <Button Content="بزرگ‌نمایی" Tag="InvoiceStatus" Click="DashboardChartZoom_Click" Padding="8,4" Margin="0,0,5,0"/>
+                                                <Button Content="خروجی اکسل" Tag="InvoiceStatus" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            </StackPanel>
                                         </Grid>
                                         <Grid Margin="0,8,0,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -302,7 +310,10 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="طبقه‌بندی سنی مانده نسیه" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="Aging" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <Button Content="بزرگ‌نمایی" Tag="Aging" Click="DashboardChartZoom_Click" Padding="8,4" Margin="0,0,5,0"/>
+                                                <Button Content="خروجی اکسل" Tag="Aging" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                            </StackPanel>
                                         </Grid>
                                         <ComboBox x:Name="DashboardAgingMode" Margin="0,8,0,4" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
                                             <ComboBoxItem Content="مطالبات مشتریان | فروش" Tag="Sales" IsSelected="True"/>
@@ -383,6 +394,28 @@
                             <TextBlock Text="MoadianDesk  •  مدیریت یکپارچه اطلاعات مالیاتی  •  توسعه‌دهنده: Hamed.HN" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
+                    <Grid x:Name="DashboardZoomOverlay" Panel.ZIndex="100" Visibility="Collapsed"
+                          Background="#B8001024" MouseDown="DashboardChartZoomBackdrop_Click">
+                        <Border Width="900" Height="680" MaxWidth="1200" MaxHeight="850"
+                                Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}"
+                                BorderThickness="1" CornerRadius="16" Padding="22" HorizontalAlignment="Center"
+                                VerticalAlignment="Center" MouseDown="DashboardChartZoomPanel_MouseDown">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="DashboardZoomTitle" Text="نمای بزرگ نمودار" FontSize="18"
+                                               FontWeight="Bold" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="بستن  ✕" Click="DashboardChartZoomClose_Click" Padding="12,7"/>
+                                </Grid>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              CanContentScroll="False">
+                                    <Grid x:Name="DashboardZoomContent" MinHeight="480"/>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    </Grid>
                 </TabItem>
             </TabControl>
         </Grid>
