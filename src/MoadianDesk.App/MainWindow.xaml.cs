@@ -767,6 +767,7 @@ public partial class MainWindow : Window
             var purchase = v?.Purchase ?? 0;
             var sales = v?.Sales ?? 0;
             var column = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.Hand, Tag = month, ToolTip = $"ماه {month} | خرید: {FormatRial(purchase)} | فروش: {FormatRial(sales)}" };
+            ToolTipService.SetInitialShowDelay(column, 0);
             column.MouseLeftButtonUp += DashboardMonthColumn_Click;
             var bars = new StackPanel { Orientation = Orientation.Horizontal, Height = 116, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
             if (purchase > 0) bars.Children.Add(new Border { Width = 8, Height = Math.Max(2, 108d * purchase / max), Background = new SolidColorBrush(Color.FromRgb(48, 145, 112)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0) });
