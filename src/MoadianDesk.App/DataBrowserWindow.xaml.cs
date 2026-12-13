@@ -92,7 +92,7 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("شناسه ملی / اقتصادی", "PrimaryIdentifier", 170);
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
             AddTextColumn("مانده داخلی (ریال)", "InternalBalanceLabel", 175);
-            AddTextColumn("مانده سامانه (ریال)", "SystemBalanceLabel", 175);
+            AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 175);
             AddTextColumn("آخرین بروزرسانی", "UpdatedAt", 145);
         }
         else
@@ -102,7 +102,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedInvoiceDirection == InvoiceDirection.Sales
                     ? "صورتحساب‌های فروش | MoadianDesk"
                     : "فهرست صورتحساب‌ها | MoadianDesk";
-            PageSubtitle.Text = "مانده سامانه از اکسل می‌آید؛ مانده باز برنامه یعنی مبلغی که هنوز با پرداخت ثبت‌شده و تخصیص‌یافته در برنامه تسویه نشده است.";
+            PageSubtitle.Text = "مانده تسویه از مانده خالص اکسل، سهم مالیات بر ارزش افزوده و تخصیص‌های تأییدشده محاسبه می‌شود؛ مانده داخلی، وضعیت ثبت‌شده در برنامه را نشان می‌دهد.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             if (!FixedInvoiceDirection.HasValue)
                 AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
@@ -389,7 +389,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 AddDetail("شناسه ملی / کد اقتصادی", person.PrimaryIdentifier);
                 AddDetail("تعداد صورتحساب", person.InvoiceCount.ToString("N0"));
                 AddDetail("مانده داخلی", $"{person.InternalBalanceLabel} ریال");
-                AddDetail("مانده سامانه", $"{person.SystemBalanceLabel} ریال");
+                AddDetail("مانده تسویه", $"{person.SystemBalanceLabel} ریال");
                 AddDetail("آخرین بروزرسانی", person.UpdatedAt);
                 break;
             case InvoiceListRow invoice:
@@ -401,7 +401,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 AddDetail("تاریخ صدور", invoice.IssueDateLabel);
                 AddDetail("مبلغ کل", $"{invoice.TotalAmountLabel} ریال");
                 AddDetail("مبلغ ارزش افزوده", $"{invoice.VatAmountLabel} ریال");
-                AddDetail("مانده سامانه با ۱۰٪ ارزش افزوده", $"{invoice.SystemBalanceLabel} ریال");
+                AddDetail("مانده تسویه", $"{invoice.SystemBalanceLabel} ریال");
                 AddDetail("مانده باز ثبت‌شده در برنامه", $"{invoice.InternalBalanceLabel} ریال");
                 AddDetail("وضعیت سامانه", invoice.SystemStatus);
                 AddDetail("وضعیت بررسی", invoice.StateLabel);
