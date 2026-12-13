@@ -708,7 +708,7 @@ public partial class MainWindow : Window
         var max = Math.Max(1L, rows.Select(x => x.Amount).DefaultIfEmpty(0).Max());
         foreach (var row in rows.OrderByDescending(x => x.Amount))
         {
-            var title = MethodLabel(row.Method);
+            var title = DashboardMethodLabel(row.Method);
             var group = new StackPanel { Margin = new Thickness(0, 0, 0, 9), Cursor = Cursors.Hand, Tag = row.Method };
             group.MouseLeftButtonUp += DashboardMethodChartItem_Click;
             var header = new Grid();
