@@ -115,9 +115,7 @@ public partial class FinancialReportsPage : WorkspacePage
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
                     invoice.FiscalYearJalaliYear is null ? "نامشخص" : $"{invoice.FiscalYearJalaliYear} / فصل {invoice.FiscalQuarter?.ToString() ?? "—"}",
                     invoice.Person.DisplayName, invoice.TotalAmountRial, invoice.VatAmountRial,
-                    Math.Max(0, Math.Min(
-                        TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
-                        invoice.InternalBalanceRial)),
+                    TaxAmountCalculator.GetOutstandingSettlementBalanceRial(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial),
                     invoice.InternalBalanceRial, invoice.SystemStatus, state.Label, state.FilterKey,
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }

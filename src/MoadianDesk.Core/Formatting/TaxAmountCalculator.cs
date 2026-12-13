@@ -16,4 +16,18 @@ public static class TaxAmountCalculator
         var proportionalVat = decimal.Round((decimal)netBalanceRial * vatAmountRial / baseAmountRial, 0, MidpointRounding.AwayFromZero);
         return checked(netBalanceRial + decimal.ToInt64(proportionalVat));
     }
+
+    /// <summary>
+    /// Limits the system-derived gross balance by the remaining internal balance.
+    /// This reflects confirmed allocations immediately and avoids subtracting them
+    /// twice after a later Moadian reimport has already reduced the source balance.
+    /// </summary>
+    public static long GetOutstandingSettlementBalanceRial(
+        long netBalanceRial, long baseAmountRial, long vatAmountRial, long internalBalanceRial)
+    {
+        if (internalBalanceRial < 0) throw new ArgumentOutOfRangeException(nameof(internalBalanceRial));
+        return Math.Max(0, Math.Min(
+            AddProportionalVat(netBalanceRial, baseAmountRial, vatAmountRial),
+            internalBalanceRial));
+    }
 }

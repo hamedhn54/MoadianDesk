@@ -261,6 +261,14 @@ public sealed class ExcelImportServiceTests
         Assert.Equal(625_000, TaxAmountCalculator.AddProportionalVat(500_000, 1_000_000, 250_000));
         Assert.Equal(500_000, TaxAmountCalculator.AddProportionalVat(500_000, 1_000_000, 0));
         Assert.Equal(0, TaxAmountCalculator.AddProportionalVat(0, 0, 0));
+
+        // Pending allocations do not change InternalBalanceRial; confirmed allocations do.
+        Assert.Equal(1_250_000, TaxAmountCalculator.GetOutstandingSettlementBalanceRial(1_000_000, 1_000_000, 250_000, 1_250_000));
+        Assert.Equal(750_000, TaxAmountCalculator.GetOutstandingSettlementBalanceRial(1_000_000, 1_000_000, 250_000, 750_000));
+
+        // If a later system export already reflects the same payment, the lower source
+        // balance wins and the confirmed allocation is not deducted for a second time.
+        Assert.Equal(750_000, TaxAmountCalculator.GetOutstandingSettlementBalanceRial(600_000, 1_000_000, 250_000, 750_000));
     }
 
     [Fact]

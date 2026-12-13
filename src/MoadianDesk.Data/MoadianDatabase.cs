@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
@@ -464,12 +466,28 @@ public static class MoadianDatabase
                     await db.Database.ExecuteSqlRawAsync(
                         """ALTER TABLE "Invoices" ADD COLUMN "VatAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
 
-                // Existing records keep their historical total; exact VAT data is
-                // populated when the corresponding source workbook is reimported.
+                var legacyInvoices = await db.Invoices
+                    .Where(x => x.BaseAmountRial == 0 && x.TotalAmountRial > 0)
+                    .ToListAsync(cancellationToken);
+                foreach (var invoice in legacyInvoices)
+                {
+                    var (baseAmount, vatAmount) = ReadLegacyTaxAmounts(invoice.RawRowJson);
+                    if (baseAmount.HasValue && vatAmount.HasValue &&
+                        (decimal)baseAmount.Value + vatAmount.Value == invoice.TotalAmountRial)
+                    {
+                        invoice.BaseAmountRial = baseAmount.Value;
+                        invoice.VatAmountRial = vatAmount.Value;
+                    }
+                    else
+                    {
+                        // No source columns were retained for this legacy invoice.
+                        // Preserve its total without inventing a VAT rate.
+                        invoice.BaseAmountRial = invoice.TotalAmountRial;
+                        invoice.VatAmountRial = 0;
+                    }
+                }
+                await db.SaveChangesAsync(cancellationToken);
                 await db.Database.ExecuteSqlRawAsync("""
-                    UPDATE "Invoices"
-                    SET "BaseAmountRial" = "TotalAmountRial"
-                    WHERE "BaseAmountRial" = 0 AND "TotalAmountRial" > 0;
                     INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
                     VALUES (8, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                     """, cancellationToken);
@@ -481,6 +499,50 @@ public static class MoadianDatabase
                 throw;
             }
         }
+    }
+
+    private static (long? BaseAmount, long? VatAmount) ReadLegacyTaxAmounts(string? rawRowJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawRowJson)) return (null, null);
+        try
+        {
+            using var document = JsonDocument.Parse(rawRowJson);
+            long? baseAmount = null;
+            long? vatAmount = null;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                var separator = property.Name.IndexOf(':');
+                var header = separator >= 0 ? property.Name[(separator + 1)..] : property.Name;
+                if (property.Value.ValueKind != JsonValueKind.String) continue;
+                var rawValue = property.Value.GetString();
+                if (header.Contains("مجموع بهای کالا و خدمات", StringComparison.Ordinal) &&
+                    header.Contains("بدون مالیات", StringComparison.Ordinal) &&
+                    TryParseStoredRial(rawValue, out var parsedBase))
+                    baseAmount = parsedBase;
+                else if (header.Contains("مالیات بر ارزش افزوده", StringComparison.Ordinal) &&
+                         TryParseStoredRial(rawValue, out var parsedVat))
+                    vatAmount = parsedVat;
+            }
+            return (baseAmount, vatAmount);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static bool TryParseStoredRial(string? value, out long amount)
+    {
+        amount = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var digits = new System.Text.StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is >= '۰' and <= '۹') digits.Append((char)('0' + character - '۰'));
+            else if (character is >= '٠' and <= '٩') digits.Append((char)('0' + character - '٠'));
+            else if (character is >= '0' and <= '9' || character == '-') digits.Append(character);
+        }
+        return long.TryParse(digits.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out amount);
     }
 
     private static async Task ReverseLegacyBouncedCheckAllocationsAsync(
