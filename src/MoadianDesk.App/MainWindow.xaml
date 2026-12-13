@@ -187,6 +187,18 @@
                                         <TextBlock Text="ماه" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
                                         <ComboBox x:Name="DashboardMonthFilter" Width="120" Height="32" SelectionChanged="DashboardFilter_SelectionChanged"/>
                                     </StackPanel>
+                                    <StackPanel Margin="10,0,0,0">
+                                        <TextBlock Text="از تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="DashboardStartDateFilter" Width="112" Height="32" VerticalContentAlignment="Center" FlowDirection="LeftToRight" Text=""/>
+                                    </StackPanel>
+                                    <StackPanel Margin="8,0,0,0">
+                                        <TextBlock Text="تا تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="DashboardEndDateFilter" Width="112" Height="32" VerticalContentAlignment="Center" FlowDirection="LeftToRight" Text=""/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                                        <Button Content="اعمال بازه" Click="DashboardCustomRangeApply_Click" Padding="10,6" Margin="0,0,5,0"/>
+                                        <Button Content="پاک‌کردن" Click="DashboardCustomRangeClear_Click" Padding="10,6"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                             <Border Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,16">
@@ -217,32 +229,95 @@
                                     <StackPanel><TextBlock Text="چک‌های در انتظار سررسید" Style="{StaticResource MutedText}"/><TextBlock x:Name="DueChecksText" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="DueChecksAmountText" Text="مبلغ: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Red}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
                             </UniformGrid>
-                            <Grid Margin="0,0,0,18">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="0.75*"/></Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource Card}" Margin="0,0,8,0" MinHeight="230">
-                                    <StackPanel>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,18" MinHeight="250">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <TextBlock Text="روند ماهانه خرید و فروش" Style="{StaticResource SectionTitle}"/>
-                                        <Grid Margin="0,4,0,12">
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="8" Height="8" Background="#309170" CornerRadius="2" Margin="8,0,4,0"/>
+                                            <TextBlock Text="خرید" Style="{StaticResource MutedText}"/>
+                                            <Border Width="8" Height="8" Background="#4876BE" CornerRadius="2" Margin="12,0,4,0"/>
+                                            <TextBlock Text="فروش" Style="{StaticResource MutedText}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="محور افقی: شماره ماه ۱ تا ۱۲  |  محور عمودی: میلیارد ریال" Style="{StaticResource MutedText}" Margin="0,4,0,8"/>
+                                    <Grid x:Name="DashboardPurchaseSalesChart" MinHeight="175"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="گزارش‌های تحلیلی" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+                            <UniformGrid Columns="3" Margin="0,0,0,18">
+                                <Border Style="{StaticResource Card}" Margin="0,0,8,0" MinHeight="285">
+                                    <StackPanel>
+                                        <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <TextBlock Text="محور عمودی: میلیارد ریال  |  محور افقی: شماره ماه (۱ تا ۱۲)" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Border Width="8" Height="8" Background="#309170" CornerRadius="2" Margin="8,0,4,0"/>
-                                                <TextBlock Text="خرید" Style="{StaticResource MutedText}"/>
-                                                <Border Width="8" Height="8" Background="#4876BE" CornerRadius="2" Margin="12,0,4,0"/>
-                                                <TextBlock Text="فروش" Style="{StaticResource MutedText}"/>
+                                            <TextBlock Text="سهم اشخاص از مانده حساب‌ها" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="PersonBalance" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                        </Grid>
+                                        <ComboBox x:Name="DashboardPersonBalanceMode" Margin="0,8,0,4" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
+                                            <ComboBoxItem Content="مشتریان | فروش نسیه" Tag="Sales" IsSelected="True"/>
+                                            <ComboBoxItem Content="تأمین‌کنندگان | خرید نسیه" Tag="Purchase"/>
+                                        </ComboBox>
+                                        <Grid HorizontalAlignment="Center" Margin="0,4,0,0">
+                                            <Canvas x:Name="DashboardPersonBalanceChart" Width="190" Height="180"/>
+                                            <StackPanel Width="100" Height="70" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <TextBlock x:Name="DashboardPersonBalanceCenterValue" Text="—" FontSize="13" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                                <TextBlock Text="مانده کل" FontSize="10" Foreground="{StaticResource Brush.Muted}" TextAlignment="Center"/>
                                             </StackPanel>
                                         </Grid>
-                                        <Grid x:Name="DashboardPurchaseSalesChart" MinHeight="155"/>
+                                        <StackPanel x:Name="DashboardPersonBalanceLegend" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0" MinHeight="230">
+                                <Border Style="{StaticResource Card}" Margin="4,0,4,0" MinHeight="285">
                                     <StackPanel>
-                                        <TextBlock Text="ترکیب روش‌های پرداخت و دریافت" Style="{StaticResource SectionTitle}"/>
-                                        <TextBlock Text="مبالغ عملیات مالی دوره انتخاب‌شده" Style="{StaticResource MutedText}" Margin="0,4,0,12"/>
-                                        <StackPanel x:Name="DashboardMethodChart"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="وضعیت صورتحساب‌ها" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="InvoiceStatus" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                        </Grid>
+                                        <Grid Margin="0,8,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="DashboardInvoiceStatusDirection" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
+                                                <ComboBoxItem Content="خرید" Tag="Purchase" IsSelected="True"/>
+                                                <ComboBoxItem Content="فروش" Tag="Sales"/>
+                                            </ComboBox>
+                                            <ComboBox x:Name="DashboardInvoiceStatusMetric" Grid.Column="1" Margin="5,0,0,0" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
+                                                <ComboBoxItem Content="بر اساس تعداد" Tag="Count" IsSelected="True"/>
+                                                <ComboBoxItem Content="بر اساس مبلغ" Tag="Amount"/>
+                                            </ComboBox>
+                                        </Grid>
+                                        <Grid HorizontalAlignment="Center" Margin="0,4,0,0">
+                                            <Canvas x:Name="DashboardInvoiceStatusChart" Width="190" Height="180"/>
+                                            <StackPanel Width="100" Height="70" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <TextBlock x:Name="DashboardInvoiceStatusCenterValue" Text="—" FontSize="13" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                                <TextBlock Text="کل صورتحساب‌ها" FontSize="10" Foreground="{StaticResource Brush.Muted}" TextAlignment="Center"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel x:Name="DashboardInvoiceStatusLegend" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </Border>
-                            </Grid>
+                                <Border Style="{StaticResource Card}" Margin="8,0,0,0" MinHeight="285">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="طبقه‌بندی سنی مانده نسیه" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="خروجی اکسل" Tag="Aging" Click="DashboardAnalyticsExport_Click" Padding="8,4"/>
+                                        </Grid>
+                                        <ComboBox x:Name="DashboardAgingMode" Margin="0,8,0,4" Height="29" SelectionChanged="DashboardAnalyticsMode_SelectionChanged">
+                                            <ComboBoxItem Content="مطالبات مشتریان | فروش" Tag="Sales" IsSelected="True"/>
+                                            <ComboBoxItem Content="بدهی تأمین‌کنندگان | خرید" Tag="Purchase"/>
+                                        </ComboBox>
+                                        <Grid HorizontalAlignment="Center" Margin="0,4,0,0">
+                                            <Canvas x:Name="DashboardAgingChart" Width="190" Height="180"/>
+                                            <StackPanel Width="100" Height="70" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <TextBlock x:Name="DashboardAgingCenterValue" Text="—" FontSize="13" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                                <TextBlock Text="مانده باز" FontSize="10" Foreground="{StaticResource Brush.Muted}" TextAlignment="Center"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel x:Name="DashboardAgingLegend" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
                             <Grid Margin="0,0,0,18">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Border Style="{StaticResource Card}" Margin="0,0,8,0">
@@ -285,7 +360,10 @@
                                             <TextBlock x:Name="DashboardDetailsTitle" Text="جزئیات" Style="{StaticResource SectionTitle}"/>
                                             <TextBlock x:Name="DashboardDetailsSubtitle" Text="جزئیات اطلاعات انتخاب‌شده در همین داشبورد" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="بستن" Click="DashboardDetailsClose_Click" Padding="12,5" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="خروجی اکسل جزئیات" Click="DashboardDetailsExport_Click" Padding="10,5" Margin="0,0,6,0"/>
+                                            <Button Content="بستن" Click="DashboardDetailsClose_Click" Padding="12,5"/>
+                                        </StackPanel>
                                     </Grid>
                                     <DataGrid x:Name="DashboardDetailsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MinHeight="130" MaxHeight="320" MouseDoubleClick="DashboardDetailsGrid_MouseDoubleClick">
                                         <DataGrid.Columns>
