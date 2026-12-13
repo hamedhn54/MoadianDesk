@@ -64,7 +64,7 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableWindowsTargeting=true
       - name: Package Windows release
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.publish_preview == true)
         shell: pwsh
         run: |
           Compress-Archive -Path "publish/win-x64/*" -DestinationPath "MoadianDesk-Windows-x64.zip" -CompressionLevel Optimal
