@@ -113,7 +113,6 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("مبلغ ارزش افزوده (ریال)", "VatAmountLabel", 145);
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
             AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 165);
-            AddTextColumn("مانده باز ثبت‌شده در برنامه (ریال)", "InternalBalanceLabel", 205);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
             AddTextColumn("وضعیت بررسی", "StateLabel", 110);
         }
@@ -230,8 +229,7 @@ public partial class DataBrowserWindow : WorkspacePage
                         IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
                         VatAmountLabel = invoice.VatAmountRial.ToString("N0"),
-                        SystemBalanceLabel = TaxAmountCalculator.GetOutstandingSettlementBalanceRial(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial).ToString("N0"),
-                        InternalBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
+                        SystemBalanceLabel = TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial).ToString("N0"),
                         SystemStatus = invoice.SystemStatus,
                         IsApproved = invoice.IsEligibleForDefinitiveBalance,
                         StateLabel = invoice.IsVoided ? "باطل‌شده؛ خارج از عملیات" :
@@ -356,8 +354,8 @@ public partial class DataBrowserWindow : WorkspacePage
                 (!year.HasValue || invoice.FiscalYearJalaliYear <= year.Value)).ToList();
             company.InternalBalance = eligible.Sum(invoice => invoice.InternalBalanceRial);
             company.SystemBalance = eligible.Sum(invoice =>
-                MoadianDesk.Core.Formatting.TaxAmountCalculator.GetOutstandingSettlementBalanceRial(
-                    invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial));
+                MoadianDesk.Core.Formatting.TaxAmountCalculator.AddProportionalVat(
+                    invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial));
             company.CreditBalance = company.InternalBalance;
         }
         _view?.Refresh();
@@ -402,8 +400,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 AddDetail("مبلغ کل", $"{invoice.TotalAmountLabel} ریال");
                 AddDetail("مبلغ ارزش افزوده", $"{invoice.VatAmountLabel} ریال");
                 AddDetail("مانده تسویه", $"{invoice.SystemBalanceLabel} ریال");
-                AddDetail("مانده باز ثبت‌شده در برنامه", $"{invoice.InternalBalanceLabel} ریال");
-                AddDetail("وضعیت سامانه", invoice.SystemStatus);
+                                AddDetail("وضعیت سامانه", invoice.SystemStatus);
                 AddDetail("وضعیت بررسی", invoice.StateLabel);
                 break;
         }
