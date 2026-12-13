@@ -370,7 +370,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
             var day = cell - offset + 1;
             var date = day < 1 || day > daysInMonth ? (DateOnly?)null :
                 DateOnly.FromDateTime(_calendar.ToDateTime(_year, _month, day, 0, 0, 0, 0));
-            var events = date.HasValue ? filtered.Where(x => x.Date == date.Value).ToList() : [];
+            var events = date.HasValue ? filtered.Where(x => x.DateValue == date.Value).ToList() : [];
             var selected = date.HasValue && date.Value == _selectedDate;
             var isToday = date.HasValue && date.Value == today;
             var panel = new StackPanel { Margin = new Thickness(3) };
@@ -421,7 +421,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
     {
         var events = FilteredEvents();
         if (_listMode) _eventGrid.ItemsSource = events.OrderBy(x => x.DateValue).ThenBy(x => x.Kind).ToList();
-        else _eventGrid.ItemsSource = events.Where(x => x.Date == _selectedDate).OrderBy(x => x.Kind).ToList();
+        else _eventGrid.ItemsSource = events.Where(x => x.DateValue == _selectedDate).OrderBy(x => x.Kind).ToList();
         UpdateDaySummary();
         if (_days.Children.Count > 0) RenderMonth();
     }
@@ -444,7 +444,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
     private void ShowSelectedEvent()
     {
         if (_eventGrid.SelectedItem is not EventRow row) return;
-        var details = $"نوع: {row.Kind}\nتاریخ: {FormatDate(row.Date)}\nشخص: {row.Person}\nشناسه: {row.Reference}\nمبلغ: {row.Amount:N0} ریال\nروش: {row.Method}\nوضعیت: {row.Status}\n\n{row.Notes}\n\nشناسه رکورد: {row.RecordId}";
+        var details = $"نوع: {row.Kind}\nتاریخ: {FormatDate(row.DateValue)}\nشخص: {row.Person}\nشناسه: {row.Reference}\nمبلغ: {row.Amount:N0} ریال\nروش: {row.Method}\nوضعیت: {row.Status}\n\n{row.Notes}\n\nشناسه رکورد: {row.RecordId}";
         MessageBox.Show(Window.GetWindow(this), details, "جزئیات رویداد مالی", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
