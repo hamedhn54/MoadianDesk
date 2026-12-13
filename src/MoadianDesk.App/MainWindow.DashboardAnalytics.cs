@@ -335,6 +335,7 @@ public partial class MainWindow
                 Tag = new AnalyticsSliceTag(report, slice.Key),
                 Cursor = Cursors.Hand
             };
+            ToolTipService.SetInitialShowDelay(path, 0);
             path.MouseLeftButtonUp += DashboardAnalyticsSlice_Click;
             canvas.Children.Add(path);
             angle += sweep;
@@ -343,6 +344,7 @@ public partial class MainWindow
         foreach (var slice in slices)
         {
             var row = new Grid { Margin = new Thickness(0, 2, 0, 2), Cursor = Cursors.Hand, Tag = new AnalyticsSliceTag(report, slice.Key), ToolTip = slice.Tooltip };
+            ToolTipService.SetInitialShowDelay(row, 0);
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
