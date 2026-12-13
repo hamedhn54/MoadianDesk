@@ -249,6 +249,8 @@ public partial class MainWindow : Window
                 x.Status == CheckStatus.Pending && x.DueDate >= period.Start && x.DueDate <= period.End);
             var dueCheckCount = await dueChecks.CountAsync();
             var dueCheckAmount = await dueChecks.SumAsync(x => (long?)x.AmountRial) ?? 0;
+            var methodBreakdown = await periodTransactions.GroupBy(x => x.Method)
+                .Select(g => new { Method = g.Key, Amount = g.Sum(x => x.AmountRial) }).ToListAsync();
 
             PurchaseBalanceText.Text = FormatRial(purchaseBalance);
             PurchaseInvoiceCountText.Text = $"صورتحساب باز: {purchaseCount:N0}";
@@ -256,8 +258,7 @@ public partial class MainWindow : Window
             SalesInvoiceCountText.Text = $"صورتحساب باز: {salesCount:N0}";
             PendingAllocationsText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             PendingAllocationAmountText.Text = $"مبلغ: {FormatRial(pendingAmount)}";
-            ConfirmedAllocationsText.Text = confirmedCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            PendingAllocationChartText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            RenderPaymentMethodChart(methodBreakdown);
             ReceiptsSummaryText.Text = FormatRial(receiptAmount);
             ReceiptCountText.Text = $"تعداد عملیات: {receiptCount:N0}";
             PaymentsSummaryText.Text = FormatRial(paymentAmount);
@@ -307,6 +308,40 @@ public partial class MainWindow : Window
             ReceiptsSummaryText.Text = "—";
             DashboardAlertsText.Text = "بارگذاری اطلاعات داشبورد با خطا مواجه شد.";
         }
+    }
+
+    private void RenderPaymentMethodChart(IEnumerable<(FinancialTransactionMethod Method, long Amount)> source)
+    {
+        DashboardMethodChart.Children.Clear();
+        var rows = source.ToList();
+        var max = Math.Max(1L, rows.Select(x => x.Amount).DefaultIfEmpty(0).Max());
+        foreach (var row in rows.OrderByDescending(x => x.Amount))
+        {
+            var title = row.Method switch
+            {
+                FinancialTransactionMethod.Check => "چک وصول‌شده",
+                FinancialTransactionMethod.Setoff => "تهاتر",
+                FinancialTransactionMethod.BankTransfer => "حواله بانکی",
+                FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+                _ => row.Method.ToString()
+            };
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
+            var header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.Children.Add(new TextBlock { Text = title, FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(55, 69, 87)) });
+            var amount = new TextBlock { Text = FormatRial(row.Amount), FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)) };
+            Grid.SetColumn(amount, 1);
+            header.Children.Add(amount);
+            group.Children.Add(header);
+            var track = new Border { Height = 7, Background = new SolidColorBrush(Color.FromRgb(235, 239, 244)), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var fill = new Border { Height = 7, Width = Math.Max(4, 240d * row.Amount / max), MaxWidth = 240, Background = new SolidColorBrush(Color.FromRgb(64, 117, 171)), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left };
+            track.Child = fill;
+            group.Children.Add(track);
+            DashboardMethodChart.Children.Add(group);
+        }
+        if (rows.Count == 0)
+            DashboardMethodChart.Children.Add(new TextBlock { Text = "در دوره انتخاب‌شده عملیات مالی ثبت نشده است.", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), Margin = new Thickness(0, 16, 0, 0) });
     }
 
     private void RenderPurchaseSalesChart(IEnumerable<(DateOnly Date, InvoiceDirection Direction, long Amount)> rows)
