@@ -287,6 +287,9 @@ public partial class MainWindow : Window
                 TransactionDirection = x.Direction,
                 Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
             }).ToList();
+            _isLoadingDashboard = true;
+            DashboardLatestOperationsGrid.SelectedItem = null;
+            DashboardTopBalancesGrid.SelectedItem = null;
             DashboardLatestOperationsGrid.ItemsSource = latest;
 
             var topPurchase = await openPurchaseInvoices.Include(x => x.Person).ToListAsync();
@@ -294,14 +297,15 @@ public partial class MainWindow : Window
             var topBalances = topPurchase.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "تأمین‌کننده", Direction = InvoiceDirection.Purchase, Balance = x.InternalBalanceRial })
                 .Concat(topSales.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "مشتری", Direction = InvoiceDirection.Sales, Balance = x.InternalBalanceRial }))
                 .GroupBy(x => new { x.PersonId, x.Person, x.Role, x.Direction })
-                .Select(g => new DashboardTopBalanceRow { PersonId = g.Key.PersonId, Person = g.Key.Person, Role = g.Key.Role, Direction = g.Key.Direction, Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
-                .OrderByDescending(x => decimal.Parse(x.Balance.Replace(",", "").Replace("٬", ""), CultureInfo.InvariantCulture))
+                .Select(g => new DashboardTopBalanceRow { PersonId = g.Key.PersonId, Person = g.Key.Person, Role = g.Key.Role, Direction = g.Key.Direction, BalanceValue = g.Sum(x => x.Balance), Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
+                .OrderByDescending(x => x.BalanceValue)
                 .Take(10).ToList();
             DashboardTopBalancesGrid.ItemsSource = topBalances;
+            _isLoadingDashboard = false;
 
             var jalaliCalendar = new PersianCalendar();
             var yearStart = DateOnly.FromDateTime(jalaliCalendar.ToDateTime(period.Year, 1, 1, 0, 0, 0, 0));
-            var yearEnd = DateOnly.FromDateTime(jalaliCalendar.ToDateTime(period.Year, 12, 29, 0, 0, 0, 0));
+            var yearEnd = DateOnly.FromDateTime(jalaliCalendar.ToDateTime(period.Year + 1, 1, 1, 0, 0, 0, 0).AddDays(-1));
             var chartInvoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue &&
                     x.IssueDate.Value >= yearStart && x.IssueDate.Value <= yearEnd)
@@ -316,6 +320,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            _isLoadingDashboard = false;
             System.Diagnostics.Debug.WriteLine($"Dashboard load failed: {ex}");
             PurchaseBalanceText.Text = "خطا در خواندن";
             SalesBalanceText.Text = "خطا در خواندن";
@@ -671,7 +676,7 @@ public partial class MainWindow : Window
     }
 
     private async Task<List<FinancialTransaction>> LoadDashboardOperationalTransactionsAsync(
-        MoadianDeskDbContext db, DateOnly start, DateOnly end)
+        MoadianDbContext db, DateOnly start, DateOnly end)
     {
         var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(x => x.EventType == FinancialEventType.Reversed && x.Notes != null &&
@@ -864,6 +869,7 @@ public partial class MainWindow : Window
         public string Person { get; init; } = "";
         public string Role { get; init; } = "";
         public InvoiceDirection Direction { get; init; }
+        public long BalanceValue { get; init; }
         public string Balance { get; init; } = "";
     }
 
