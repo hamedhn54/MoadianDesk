@@ -258,7 +258,7 @@ public partial class MainWindow : Window
             SalesInvoiceCountText.Text = $"صورتحساب باز: {salesCount:N0}";
             PendingAllocationsText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             PendingAllocationAmountText.Text = $"مبلغ: {FormatRial(pendingAmount)}";
-            RenderPaymentMethodChart(methodBreakdown);
+            RenderPaymentMethodChart(methodBreakdown.Select(x => (x.Method, x.Amount)));
             ReceiptsSummaryText.Text = FormatRial(receiptAmount);
             ReceiptCountText.Text = $"تعداد عملیات: {receiptCount:N0}";
             PaymentsSummaryText.Text = FormatRial(paymentAmount);
