@@ -268,20 +268,18 @@ public partial class MainWindow : Window
             DueChecksAmountText.Text = $"مبلغ: {FormatRial(dueCheckAmount)}";
             DashboardUpdatedText.Text = $"به‌روزرسانی: {DateTime.Now:HH:mm}";
 
-            // Materialize the query before formatting DateOnly values. SQLite cannot translate
-            // DateOnly.ToString(format) into SQL, which previously aborted the whole dashboard load.
-            var latestRows = await periodTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
-                .Take(10).Select(x => new
-                {
-                    x.TransactionDate,
-                    Person = x.Person != null ? x.Person.DisplayName : "—",
-                    x.Direction,
-                    x.AmountRial
-                }).ToListAsync();
+            // Load entities (including Person) first, then shape the dashboard rows in memory.
+            // This avoids provider-specific translation of navigation null checks and DateOnly projections.
+            var latestRows = await periodTransactions
+                .Include(x => x.Person)
+                .OrderByDescending(x => x.TransactionDate)
+                .ThenByDescending(x => x.CreatedAtUtc)
+                .Take(10)
+                .ToListAsync();
             var latest = latestRows.Select(x => new
             {
                 Date = FormatJalaliDate(x.TransactionDate),
-                x.Person,
+                Person = x.Person?.DisplayName ?? "—",
                 Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
                 Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
             }).ToList();
@@ -309,15 +307,16 @@ public partial class MainWindow : Window
             if (alerts.Count == 0) alerts.Add("موردی برای پیگیری در شاخص‌های بررسی‌شده وجود ندارد.");
             DashboardAlertsText.Text = string.Join(Environment.NewLine, alerts);
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"Dashboard load failed: {ex}");
             PurchaseBalanceText.Text = "خطا در خواندن";
             SalesBalanceText.Text = "خطا در خواندن";
             PendingAllocationsText.Text = "—";
             PendingAllocationAmountText.Text = "اطلاعات در دسترس نیست";
             PaymentsSummaryText.Text = "—";
             ReceiptsSummaryText.Text = "—";
-            DashboardAlertsText.Text = "بارگذاری اطلاعات داشبورد با خطا مواجه شد.";
+            DashboardAlertsText.Text = $"بارگذاری داشبورد با خطا مواجه شد. جزئیات فنی: {ex.GetType().Name} - {ex.Message}";
         }
     }
 
