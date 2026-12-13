@@ -110,9 +110,9 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("فصل مالی", "FiscalQuarterLabel", 125);
             AddTextColumn("طرف مقابل", "PersonName", 165);
             AddTextColumn("تاریخ صدور", "IssueDateLabel", 115);
-            AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
             AddTextColumn("مبلغ ارزش افزوده (ریال)", "VatAmountLabel", 145);
-            AddTextColumn("مانده با ۱۰٪ ارزش افزوده (ریال)", "SystemBalanceLabel", 165);
+            AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
+            AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 165);
             AddTextColumn("مانده باز ثبت‌شده در برنامه (ریال)", "InternalBalanceLabel", 205);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
             AddTextColumn("وضعیت بررسی", "StateLabel", 110);
@@ -229,9 +229,8 @@ public partial class DataBrowserWindow : WorkspacePage
                         PersonName = invoice.Person.DisplayName,
                         IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
-                        VatAmountLabel = (TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial) -
-                            invoice.SystemSettlementBalanceRial).ToString("N0"),
-                        SystemBalanceLabel = TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial).ToString("N0"),
+                        VatAmountLabel = invoice.VatAmountRial.ToString("N0"),
+                        SystemBalanceLabel = TaxAmountCalculator.GetOutstandingSettlementBalanceRial(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial).ToString("N0"),
                         InternalBalanceLabel = invoice.InternalBalanceRial.ToString("N0"),
                         SystemStatus = invoice.SystemStatus,
                         IsApproved = invoice.IsEligibleForDefinitiveBalance,
@@ -357,7 +356,8 @@ public partial class DataBrowserWindow : WorkspacePage
                 (!year.HasValue || invoice.FiscalYearJalaliYear <= year.Value)).ToList();
             company.InternalBalance = eligible.Sum(invoice => invoice.InternalBalanceRial);
             company.SystemBalance = eligible.Sum(invoice =>
-                MoadianDesk.Core.Formatting.TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial));
+                MoadianDesk.Core.Formatting.TaxAmountCalculator.GetOutstandingSettlementBalanceRial(
+                    invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial));
             company.CreditBalance = company.InternalBalance;
         }
         _view?.Refresh();

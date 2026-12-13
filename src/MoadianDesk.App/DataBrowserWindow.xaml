@@ -122,7 +122,7 @@
                                                 <TextBlock Text="{Binding InternalBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1">
-                                                <TextBlock Text="مانده سامانه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
+                                                <TextBlock Text="مانده تسویه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
                                                 <TextBlock Text="{Binding SystemBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Grid>

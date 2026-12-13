@@ -115,7 +115,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
         var internalCard = BalanceCard("مانده داخلی " + BalanceTitle, _internalAmount, _internalDetails, "#EAF4F0");
-        var systemCard = BalanceCard("مانده سامانه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
+        var systemCard = BalanceCard("مانده تسویه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
         Grid.SetColumn(internalCard, 0); Grid.SetColumn(systemCard, 1);
         balanceGrid.Children.Add(internalCard); balanceGrid.Children.Add(systemCard);
         Grid.SetRow(balanceGrid, 1); root.Children.Add(balanceGrid);
