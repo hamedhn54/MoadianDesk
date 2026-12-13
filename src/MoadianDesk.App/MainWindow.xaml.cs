@@ -278,28 +278,33 @@ public partial class MainWindow : Window
                 .ThenByDescending(x => x.CreatedAtUtc)
                 .Take(10)
                 .ToList();
-            var latest = latestRows.Select(x => new
+            var latest = latestRows.Select(x => new DashboardLatestOperationRow
             {
+                Id = x.Id,
                 Date = FormatJalaliDate(x.TransactionDate),
                 Person = x.Person?.DisplayName ?? "—",
                 Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                TransactionDirection = x.Direction,
                 Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
             }).ToList();
             DashboardLatestOperationsGrid.ItemsSource = latest;
 
             var topPurchase = await openPurchaseInvoices.Include(x => x.Person).ToListAsync();
             var topSales = await openSalesInvoices.Include(x => x.Person).ToListAsync();
-            var topBalances = topPurchase.Select(x => new { Person = x.Person.DisplayName, Role = "تأمین‌کننده", Balance = x.InternalBalanceRial })
-                .Concat(topSales.Select(x => new { Person = x.Person.DisplayName, Role = "مشتری", Balance = x.InternalBalanceRial }))
-                .GroupBy(x => new { x.Person, x.Role })
-                .Select(g => new { g.Key.Person, g.Key.Role, BalanceValue = g.Sum(x => x.Balance) })
-                .OrderByDescending(x => x.BalanceValue)
-                .Take(10).Select(x => new { x.Person, x.Role, Balance = x.BalanceValue.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) }).ToList();
+            var topBalances = topPurchase.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "تأمین‌کننده", Direction = InvoiceDirection.Purchase, Balance = x.InternalBalanceRial })
+                .Concat(topSales.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "مشتری", Direction = InvoiceDirection.Sales, Balance = x.InternalBalanceRial }))
+                .GroupBy(x => new { x.PersonId, x.Person, x.Role, x.Direction })
+                .Select(g => new DashboardTopBalanceRow { PersonId = g.Key.PersonId, Person = g.Key.Person, Role = g.Key.Role, Direction = g.Key.Direction, Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
+                .OrderByDescending(x => decimal.Parse(x.Balance.Replace(",", "").Replace("٬", ""), CultureInfo.InvariantCulture))
+                .Take(10).ToList();
             DashboardTopBalancesGrid.ItemsSource = topBalances;
 
+            var jalaliCalendar = new PersianCalendar();
+            var yearStart = DateOnly.FromDateTime(jalaliCalendar.ToDateTime(period.Year, 1, 1, 0, 0, 0, 0));
+            var yearEnd = DateOnly.FromDateTime(jalaliCalendar.ToDateTime(period.Year, 12, 29, 0, 0, 0, 0));
             var chartInvoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue &&
-                    x.IssueDate.Value >= period.Start && x.IssueDate.Value <= period.End)
+                    x.IssueDate.Value >= yearStart && x.IssueDate.Value <= yearEnd)
                 .Select(x => new { x.IssueDate, x.Direction, x.TotalAmountRial }).ToListAsync();
             RenderPurchaseSalesChart(chartInvoices.Select(x => (x.IssueDate!.Value, x.Direction, x.TotalAmountRial)));
 
@@ -329,15 +334,9 @@ public partial class MainWindow : Window
         var max = Math.Max(1L, rows.Select(x => x.Amount).DefaultIfEmpty(0).Max());
         foreach (var row in rows.OrderByDescending(x => x.Amount))
         {
-            var title = row.Method switch
-            {
-                FinancialTransactionMethod.Check => "چک وصول‌شده",
-                FinancialTransactionMethod.Setoff => "تهاتر",
-                FinancialTransactionMethod.BankTransfer => "حواله بانکی",
-                FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
-                _ => row.Method.ToString()
-            };
-            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
+            var title = MethodLabel(row.Method);
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 9), Cursor = Cursors.Hand, Tag = row.Method };
+            group.MouseLeftButtonUp += DashboardMethodChartItem_Click;
             var header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -364,22 +363,58 @@ public partial class MainWindow : Window
             .Select(g => new { Month = g.Key, Purchase = g.Where(x => x.Direction == InvoiceDirection.Purchase).Sum(x => x.Amount), Sales = g.Where(x => x.Direction == InvoiceDirection.Sales).Sum(x => x.Amount) })
             .ToDictionary(x => x.Month);
         var max = Math.Max(1L, values.Values.SelectMany(x => new[] { x.Purchase, x.Sales }).DefaultIfEmpty(0).Max());
-        var chart = new UniformGrid { Columns = 12, Margin = new Thickness(0, 5, 0, 0) };
-        var monthNames = new[] { "ف", "ا", "خ", "ت", "م", "ش", "م", "آ", "آ", "د", "ب", "ا" };
+        var root = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(126) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var axis = new Grid();
+        for (var i = 0; i < 4; i++) axis.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        for (var i = 0; i < 4; i++)
+        {
+            var value = max * (3 - i) / 3d / 1_000_000_000d;
+            var label = new TextBlock { Text = value.ToString("0.##", CultureInfo.GetCultureInfo("fa-IR")), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -5, 5, 0), ToolTip = "میلیارد ریال" };
+            Grid.SetRow(label, i);
+            axis.Children.Add(label);
+        }
+        Grid.SetColumn(axis, 0);
+        root.Children.Add(axis);
+
+        var plot = new Grid { ClipToBounds = true };
+        for (var i = 0; i < 4; i++)
+        {
+            plot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var line = new Border { BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)), BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Stretch };
+            Grid.SetRow(line, i);
+            plot.Children.Add(line);
+        }
+        var barsGrid = new UniformGrid { Columns = 12 };
         for (var month = 1; month <= 12; month++)
         {
             values.TryGetValue(month, out var v);
-            var column = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(2, 0, 2, 0) };
-            var bars = new StackPanel { Orientation = Orientation.Horizontal, Height = 122, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
-            var purchaseHeight = v is null ? 0 : Math.Max(2, 108d * v.Purchase / max);
-            var salesHeight = v is null ? 0 : Math.Max(2, 108d * v.Sales / max);
-            bars.Children.Add(new Border { Width = 8, Height = purchaseHeight, Background = new SolidColorBrush(Color.FromRgb(72, 118, 190)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = v is null ? "خرید: ۰" : $"خرید: {FormatRial(v.Purchase)}" });
-            bars.Children.Add(new Border { Width = 8, Height = salesHeight, Background = new SolidColorBrush(Color.FromRgb(48, 145, 112)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = v is null ? "فروش: ۰" : $"فروش: {FormatRial(v.Sales)}" });
+            var purchase = v?.Purchase ?? 0;
+            var sales = v?.Sales ?? 0;
+            var column = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.Hand, Tag = month, ToolTip = $"ماه {month} | خرید: {FormatRial(purchase)} | فروش: {FormatRial(sales)}" };
+            column.MouseLeftButtonUp += DashboardMonthColumn_Click;
+            var bars = new StackPanel { Orientation = Orientation.Horizontal, Height = 116, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+            if (purchase > 0) bars.Children.Add(new Border { Width = 8, Height = Math.Max(2, 108d * purchase / max), Background = new SolidColorBrush(Color.FromRgb(48, 145, 112)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0) });
+            else bars.Children.Add(new Border { Width = 8, Height = 1, Background = Brushes.Transparent, Margin = new Thickness(1, 0, 1, 0) });
+            if (sales > 0) bars.Children.Add(new Border { Width = 8, Height = Math.Max(2, 108d * sales / max), Background = new SolidColorBrush(Color.FromRgb(72, 118, 190)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0) });
+            else bars.Children.Add(new Border { Width = 8, Height = 1, Background = Brushes.Transparent, Margin = new Thickness(1, 0, 1, 0) });
             column.Children.Add(bars);
-            column.Children.Add(new TextBlock { Text = monthNames[month - 1], FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) });
-            chart.Children.Add(column);
+            barsGrid.Children.Add(column);
         }
-        DashboardPurchaseSalesChart.Children.Add(chart);
+        plot.Children.Add(barsGrid);
+        Grid.SetColumn(plot, 1);
+        root.Children.Add(plot);
+
+        var months = new UniformGrid { Columns = 12, Margin = new Thickness(0, 4, 0, 0) };
+        for (var month = 1; month <= 12; month++)
+            months.Children.Add(new TextBlock { Text = month.ToString("00", CultureInfo.GetCultureInfo("fa-IR")), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), HorizontalAlignment = HorizontalAlignment.Center });
+        Grid.SetColumn(months, 1);
+        Grid.SetRow(months, 1);
+        root.Children.Add(months);
+        DashboardPurchaseSalesChart.Children.Add(root);
     }
 
     private static string FormatJalaliDate(DateOnly date)
