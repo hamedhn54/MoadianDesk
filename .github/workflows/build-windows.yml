@@ -2,7 +2,7 @@ name: Build Windows application
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feat/management-dashboard-redesign" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-build-${{ github.ref }}-${{ github.event_name }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build:
