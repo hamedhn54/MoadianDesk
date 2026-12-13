@@ -268,14 +268,23 @@ public partial class MainWindow : Window
             DueChecksAmountText.Text = $"مبلغ: {FormatRial(dueCheckAmount)}";
             DashboardUpdatedText.Text = $"به‌روزرسانی: {DateTime.Now:HH:mm}";
 
-            var latest = await periodTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+            // Materialize the query before formatting DateOnly values. SQLite cannot translate
+            // DateOnly.ToString(format) into SQL, which previously aborted the whole dashboard load.
+            var latestRows = await periodTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
                 .Take(10).Select(x => new
                 {
-                    Date = x.TransactionDate.ToString("yyyy/MM/dd"),
-                    Person = x.Person.DisplayName,
-                    Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
-                    Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
+                    x.TransactionDate,
+                    Person = x.Person != null ? x.Person.DisplayName : "—",
+                    x.Direction,
+                    x.AmountRial
                 }).ToListAsync();
+            var latest = latestRows.Select(x => new
+            {
+                Date = FormatJalaliDate(x.TransactionDate),
+                x.Person,
+                Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
+            }).ToList();
             DashboardLatestOperationsGrid.ItemsSource = latest;
 
             var topPurchase = await openPurchaseInvoices.Include(x => x.Person).ToListAsync();
@@ -370,6 +379,13 @@ public partial class MainWindow : Window
             chart.Children.Add(column);
         }
         DashboardPurchaseSalesChart.Children.Add(chart);
+    }
+
+    private static string FormatJalaliDate(DateOnly date)
+    {
+        var calendar = new PersianCalendar();
+        var value = date.ToDateTime(TimeOnly.MinValue);
+        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
     }
 
     private static string FormatRial(long amount) =>
