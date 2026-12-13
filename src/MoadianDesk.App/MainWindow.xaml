@@ -16,8 +16,11 @@
             <Grid Margin="28,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="42" Height="42" CornerRadius="11" Background="#07162F" BorderBrush="#465777" BorderThickness="1" Margin="0,0,12,0" ClipToBounds="True">
-                        <Image Source="pack://application:,,,/MoadianDesk.App;component/Assets/moadiandesk-icon.png" Stretch="Uniform"/>
+                    <Border Width="42" Height="42" CornerRadius="11" Background="#07162F" BorderBrush="#465777" BorderThickness="1" Margin="0,0,12,0">
+                        <Grid>
+                            <Path Data="M11,5 L23,5 L31,13 L31,35 L11,35 Z M23,5 L23,13 L31,13" Stroke="#F5EBDD" StrokeThickness="2" Fill="#F5EBDD" Opacity="0.95"/>
+                            <Path Data="M14,23 L19,28 L29,18" Stroke="#D9AE55" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Grid>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="دستیار سامانه مؤدیان" Foreground="White" FontSize="16" FontWeight="Bold" />
