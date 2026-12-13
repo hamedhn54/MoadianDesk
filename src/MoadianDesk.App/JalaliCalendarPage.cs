@@ -26,13 +26,16 @@ public sealed class JalaliCalendarPage : WorkspacePage
     private readonly TextBlock _selectedTitle = new() { FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brush("#17243A") };
     private readonly TextBlock _daySummary = new() { FontSize = 12, Foreground = Brush("#64748B"), Margin = new Thickness(0, 4, 0, 8) };
     private readonly TextBlock _upcomingText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Brush("#8A4B10") };
-    private readonly DataGrid _eventGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 32, FontSize = 11, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
-    private readonly DataGrid _dayGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 29, FontSize = 10, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, Height = 145 };
+    private readonly DataGrid _eventGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 38, FontSize = 12, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
+    private readonly DataGrid _dayGrid = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 34, FontSize = 12, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, MinHeight = 185, MaxHeight = 230 };
     private readonly ComboBox _typeFilter = new() { Width = 150, Height = 32, Margin = new Thickness(3) };
     private readonly ComboBox _statusFilter = new() { Width = 150, Height = 32, Margin = new Thickness(3) };
     private readonly ComboBox _personFilter = new() { Width = 190, Height = 32, Margin = new Thickness(3), IsEditable = true, IsTextSearchEnabled = true };
     private readonly TextBox _search = new() { Width = 180, Height = 32, Margin = new Thickness(3), Padding = new Thickness(7, 4, 7, 4) };
-    private readonly StackPanel _stats = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly StackPanel _stats = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14), HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ComboBox _monthPicker = new() { Width = 125, Height = 34, Margin = new Thickness(3), FontSize = 12 };
+    private readonly ComboBox _yearPicker = new() { Width = 100, Height = 34, Margin = new Thickness(3), FontSize = 12 };
+    private bool _syncingPeriod;
     private readonly Border _calendarCard = new() { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14) };
     private readonly Border _listCard = new() { Background = Brushes.White, BorderBrush = Brush("#E0E6EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Visibility = Visibility.Collapsed };
     private readonly List<EventRow> _monthEvents = [];
@@ -72,6 +75,14 @@ public sealed class JalaliCalendarPage : WorkspacePage
         heading.Children.Add(titleStack);
         var controls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         controls.Children.Add(ActionButton("ماه قبل", (_, _) => ChangeMonth(-1)));
+        for (var i = 0; i < MonthNames.Length; i++) _monthPicker.Items.Add(MonthNames[i]);
+        for (var y = Math.Max(1300, _year - 20); y <= _year + 10; y++) _yearPicker.Items.Add(ToPersianDigits(y.ToString(CultureInfo.InvariantCulture)));
+        _monthPicker.SelectedIndex = _month - 1;
+        _yearPicker.SelectedItem = ToPersianDigits(_year.ToString(CultureInfo.InvariantCulture));
+        _monthPicker.SelectionChanged += (_, _) => ChangePeriodFromPickers();
+        _yearPicker.SelectionChanged += (_, _) => ChangePeriodFromPickers();
+        controls.Children.Add(_monthPicker);
+        controls.Children.Add(_yearPicker);
         controls.Children.Add(ActionButton("امروز", (_, _) => GoToday()));
         controls.Children.Add(ActionButton("ماه بعد", (_, _) => ChangeMonth(1)));
         controls.Children.Add(ActionButton("به‌روزرسانی", async (_, _) => await LoadAsync()));
@@ -199,17 +210,20 @@ public sealed class JalaliCalendarPage : WorkspacePage
     }
 
     private void AddColumn(string header, string binding, double width) =>
-        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width) });
+        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = CreateGridBinding(binding), Width = new DataGridLength(width) });
 
     private void AddColumn(string header, string binding, DataGridLength width) =>
-        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = width });
+        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = CreateGridBinding(binding), Width = width });
+
+    private static System.Windows.Data.Binding CreateGridBinding(string path) =>
+        new(path) { StringFormat = path == "Amount" ? "{0:N0}" : null };
 
     private void ConfigureDayGrid()
     {
         _dayGrid.Columns.Add(new DataGridTextColumn { Header = "نوع رویداد", Binding = new System.Windows.Data.Binding("Kind"), Width = 105 });
         _dayGrid.Columns.Add(new DataGridTextColumn { Header = "شخص", Binding = new System.Windows.Data.Binding("Person"), Width = 140 });
         _dayGrid.Columns.Add(new DataGridTextColumn { Header = "شماره / شناسه", Binding = new System.Windows.Data.Binding("Reference"), Width = 115 });
-        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 115 });
+        _dayGrid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount") { StringFormat = "{0:N0}" }, Width = 115 });
         _dayGrid.Columns.Add(new DataGridTextColumn { Header = "وضعیت", Binding = new System.Windows.Data.Binding("Status"), Width = 105 });
         _dayGrid.Columns.Add(new DataGridTextColumn { Header = "توضیحات", Binding = new System.Windows.Data.Binding("Notes"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
     }
@@ -220,11 +234,40 @@ public sealed class JalaliCalendarPage : WorkspacePage
         if (target < 1) { _year--; target = 12; }
         else if (target > 12) { _year++; target = 1; }
         _month = target;
+        SyncPeriodPickers();
         var days = _calendar.GetDaysInMonth(_year, _month);
         if (_calendar.GetYear(_selectedDate.ToDateTime(TimeOnly.MinValue)) != _year ||
             _calendar.GetMonth(_selectedDate.ToDateTime(TimeOnly.MinValue)) != _month)
             _selectedDate = DateOnly.FromDateTime(_calendar.ToDateTime(_year, _month, Math.Min(1, days), 0, 0, 0, 0));
         _ = LoadAsync();
+    }
+
+    private void ChangePeriodFromPickers()
+    {
+        if (_syncingPeriod || _monthPicker.SelectedIndex < 0 || _yearPicker.SelectedItem is null) return;
+        _month = _monthPicker.SelectedIndex + 1;
+        var yearText = _yearPicker.SelectedItem.ToString() ?? string.Empty;
+        var latinYear = yearText.Replace('۰','0').Replace('۱','1').Replace('۲','2').Replace('۳','3')
+            .Replace('۴','4').Replace('۵','5').Replace('۶','6').Replace('۷','7')
+            .Replace('۸','8').Replace('۹','9');
+        if (!int.TryParse(latinYear, out _year)) return;
+        var maxDay = _calendar.GetDaysInMonth(_year, _month);
+        var selectedDay = Math.Min(_calendar.GetDayOfMonth(_selectedDate.ToDateTime(TimeOnly.MinValue)), maxDay);
+        _selectedDate = DateOnly.FromDateTime(_calendar.ToDateTime(_year, _month, selectedDay, 0, 0, 0, 0));
+        _ = LoadAsync();
+    }
+
+    private void SyncPeriodPickers()
+    {
+        _syncingPeriod = true;
+        try
+        {
+            _monthPicker.SelectedIndex = _month - 1;
+            var year = ToPersianDigits(_year.ToString(CultureInfo.InvariantCulture));
+            if (!_yearPicker.Items.Contains(year)) _yearPicker.Items.Add(year);
+            _yearPicker.SelectedItem = year;
+        }
+        finally { _syncingPeriod = false; }
     }
 
     private void GoToday()
@@ -233,6 +276,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
         _selectedDate = DateOnly.FromDateTime(today);
         _year = _calendar.GetYear(today);
         _month = _calendar.GetMonth(today);
+        SyncPeriodPickers();
         _ = LoadAsync();
     }
 
@@ -334,6 +378,7 @@ public sealed class JalaliCalendarPage : WorkspacePage
                 "سررسیدهای هفت روز آینده: " + string.Join("  |  ", upcoming.Take(6).Select(x => $"{FormatDate(x.DueDate)} · {x.CheckNumber} · {x.AmountRial:N0} ریال · {x.Person.DisplayName}"));
 
             _monthTitle.Text = $"{MonthNames[_month - 1]} {ToPersianDigits(_year.ToString(CultureInfo.InvariantCulture))}";
+            SyncPeriodPickers();
             _selectedTitle.Text = $"رویدادهای {FormatDate(_selectedDate)}";
             UpdateStats(transactions, checks);
             ApplyFilters();
@@ -396,21 +441,21 @@ public sealed class JalaliCalendarPage : WorkspacePage
                 panel.Children.Add(new TextBlock
                 {
                     Text = ToPersianDigits(day.ToString(CultureInfo.InvariantCulture)),
-                    FontSize = 14, FontWeight = selected || isToday ? FontWeights.Bold : FontWeights.Normal,
+                    FontSize = 16, FontWeight = selected || isToday ? FontWeights.Bold : FontWeights.Normal,
                     Foreground = selected ? Brushes.White : Brush("#26364D"), HorizontalAlignment = HorizontalAlignment.Center
                 });
                 if (events.Count > 0)
                 {
                     var summary = events.GroupBy(x => x.Kind).OrderBy(x => x.Key).Take(3)
                         .Select(x => $"{KindDot(x.Key)} {ToPersianDigits(x.Count().ToString(CultureInfo.InvariantCulture))} {x.Key}");
-                    panel.Children.Add(new TextBlock { Text = string.Join(Environment.NewLine, summary), FontSize = 9, TextWrapping = TextWrapping.Wrap,
+                    panel.Children.Add(new TextBlock { Text = string.Join(Environment.NewLine, summary), FontSize = 10, TextWrapping = TextWrapping.Wrap,
                         Foreground = selected ? Brushes.White : Brush("#526176"), Margin = new Thickness(0, 4, 0, 0), TextAlignment = TextAlignment.Center });
                 }
                 else panel.Children.Add(new TextBlock { Text = "—", FontSize = 9, Foreground = selected ? Brushes.White : Brush("#CBD5E1"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             }
             var button = new Button
             {
-                Content = panel, IsEnabled = date.HasValue, Margin = new Thickness(2), MinHeight = 70,
+                Content = panel, IsEnabled = date.HasValue, Margin = new Thickness(2), MinHeight = 82,
                 Background = selected ? Brush("#263957") : isToday ? Brush("#E8EFF8") : Brushes.White,
                 BorderBrush = selected ? Brush("#263957") : isToday ? Brush("#9DB2CE") : Brush("#EDF0F4"),
                 BorderThickness = new Thickness(isToday ? 1.5 : 1), Padding = new Thickness(4), Cursor = date.HasValue ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow,
@@ -469,7 +514,9 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private static string KindDot(string kind) => kind switch
     {
-        "دریافت" => "●", "پرداخت" => "●", "چک برگشتی" => "!", "تخصیص" => "◆", _ => "●"
+        "دریافت" => "+", "پرداخت" => "−", "چک دریافتی" => "○",
+        "چک پرداختی" => "□", "وصول چک" => "✓", "چک برگشتی" => "!",
+        "تخصیص" => "◆", _ => "·"
     };
 
     private static string MethodLabel(FinancialTransactionMethod method) => method switch
