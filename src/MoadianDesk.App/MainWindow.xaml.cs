@@ -375,7 +375,7 @@ public partial class MainWindow : Window
         DashboardTopBalancesGrid.SelectedItem = null;
     }
 
-    private async void DashboardDetailsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void DashboardDetailsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (DashboardDetailsGrid.SelectedItem is not DashboardDetailRow row || row.SourceId is not Guid id) return;
         if (row.SourceType == "Invoice")
@@ -778,6 +778,7 @@ public partial class MainWindow : Window
             column.Children.Add(bars);
             barsGrid.Children.Add(column);
         }
+        Grid.SetRowSpan(barsGrid, 4);
         plot.Children.Add(barsGrid);
         Grid.SetColumn(plot, 1);
         root.Children.Add(plot);
