@@ -210,10 +210,13 @@ public sealed class JalaliCalendarPage : WorkspacePage
     }
 
     private void AddColumn(string header, string binding, double width) =>
-        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width) });
+        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = CreateGridBinding(binding), Width = new DataGridLength(width) });
 
     private void AddColumn(string header, string binding, DataGridLength width) =>
-        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = width });
+        _eventGrid.Columns.Add(new DataGridTextColumn { Header = header, Binding = CreateGridBinding(binding), Width = width });
+
+    private static System.Windows.Data.Binding CreateGridBinding(string path) =>
+        new(path) { StringFormat = path == "Amount" ? "{0:N0}" : null };
 
     private void ConfigureDayGrid()
     {
@@ -511,9 +514,9 @@ public sealed class JalaliCalendarPage : WorkspacePage
 
     private static string KindDot(string kind) => kind switch
     {
-        "دریافت" => "●", "پرداخت" => "●", "چک دریافتی" => "●",
-        "چک پرداختی" => "●", "وصول چک" => "●", "چک برگشتی" => "!",
-        "تخصیص" => "◆", _ => "●"
+        "دریافت" => "+", "پرداخت" => "−", "چک دریافتی" => "○",
+        "چک پرداختی" => "□", "وصول چک" => "✓", "چک برگشتی" => "!",
+        "تخصیص" => "◆", _ => "·"
     };
 
     private static string MethodLabel(FinancialTransactionMethod method) => method switch
