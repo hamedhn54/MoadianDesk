@@ -250,8 +250,6 @@ public partial class MainWindow : Window
                 x.Status == CheckStatus.Pending && x.DueDate >= period.Start && x.DueDate <= period.End);
             var dueCheckCount = await dueChecks.CountAsync();
             var dueCheckAmount = await dueChecks.SumAsync(x => (long?)x.AmountRial) ?? 0;
-            var methodBreakdown = await periodTransactions.GroupBy(x => x.Method)
-                .Select(g => new { Method = g.Key, Amount = g.Sum(x => x.AmountRial) }).ToListAsync();
 
             PurchaseBalanceText.Text = FormatRial(purchaseBalance);
             PurchaseInvoiceCountText.Text = $"صورتحساب باز: {purchaseCount:N0}";
@@ -259,7 +257,6 @@ public partial class MainWindow : Window
             SalesInvoiceCountText.Text = $"صورتحساب باز: {salesCount:N0}";
             PendingAllocationsText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             PendingAllocationAmountText.Text = $"مبلغ: {FormatRial(pendingAmount)}";
-            RenderPaymentMethodChart(methodBreakdown.Select(x => (x.Method, x.Amount)));
             ReceiptsSummaryText.Text = FormatRial(receiptAmount);
             ReceiptCountText.Text = $"تعداد عملیات: {receiptCount:N0}";
             PaymentsSummaryText.Text = FormatRial(paymentAmount);
@@ -317,6 +314,7 @@ public partial class MainWindow : Window
             if (pendingCount > 0) alerts.Add($"• {pendingCount:N0} تخصیص در انتظار واکنش یا بدون پاسخ است ({FormatRial(pendingAmount)})");
             if (alerts.Count == 0) alerts.Add("موردی برای پیگیری در شاخص‌های بررسی‌شده وجود ندارد.");
             DashboardAlertsText.Text = string.Join(Environment.NewLine, alerts);
+            await LoadDashboardAnalyticsAsync();
         }
         catch (Exception ex)
         {
