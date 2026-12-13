@@ -11,6 +11,7 @@ namespace MoadianDesk.App;
 
 public sealed class JalaliCalendarPage : WorkspacePage
 {
+    public event Action<Guid, string>? SourceRecordOpenRequested;
     private static readonly string[] MonthNames =
     [
         "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
@@ -509,7 +510,10 @@ public sealed class JalaliCalendarPage : WorkspacePage
     {
         if (source.SelectedItem is not EventRow row) return;
         var details = $"نوع: {row.Kind}\nتاریخ: {FormatDate(row.DateValue)}\nشخص: {row.Person}\nشناسه: {row.Reference}\nمبلغ: {row.Amount:N0} ریال\nروش: {row.Method}\nوضعیت: {row.Status}\n\n{row.Notes}\n\nشناسه رکورد: {row.RecordId}";
-        MessageBox.Show(Window.GetWindow(this), details, "جزئیات رویداد مالی", MessageBoxButton.OK, MessageBoxImage.Information);
+        var result = MessageBox.Show(Window.GetWindow(this), details + "\n\nبرای باز کردن پرونده اصلی این رویداد، «بله» را انتخاب کنید.",
+            "جزئیات رویداد مالی", MessageBoxButton.YesNo, MessageBoxImage.Information);
+        if (result == MessageBoxResult.Yes)
+            SourceRecordOpenRequested?.Invoke(row.RecordId, row.TypeCode + "|" + row.Kind);
     }
 
     private static string KindDot(string kind) => kind switch
