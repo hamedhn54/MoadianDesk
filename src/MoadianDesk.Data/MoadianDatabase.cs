@@ -459,10 +459,10 @@ public static class MoadianDatabase
             await db.Database.BeginTransactionAsync(cancellationToken);
             try
             {
-                if (!await HasColumnAsync(db, "Invoices", "BaseAmountRial"))
+                if (!await HasColumnAsync(db, "Invoices", "BaseAmountRial", cancellationToken))
                     await db.Database.ExecuteSqlRawAsync(
                         """ALTER TABLE "Invoices" ADD COLUMN "BaseAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
-                if (!await HasColumnAsync(db, "Invoices", "VatAmountRial"))
+                if (!await HasColumnAsync(db, "Invoices", "VatAmountRial", cancellationToken))
                     await db.Database.ExecuteSqlRawAsync(
                         """ALTER TABLE "Invoices" ADD COLUMN "VatAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
 
