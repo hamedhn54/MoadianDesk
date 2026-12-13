@@ -146,7 +146,7 @@ public partial class MainWindow : Window
         var currentYear = calendar.GetYear(DateTime.Now);
         for (var year = Math.Max(1402, currentYear - 3); year <= Math.Max(1410, currentYear); year++)
             DashboardYearFilter.Items.Add(new ComboBoxItem { Content = year.ToString("0000"), Tag = year });
-        DashboardYearFilter.SelectedValue = currentYear;
+        DashboardYearFilter.SelectedItem = DashboardYearFilter.Items.OfType<ComboBoxItem>().FirstOrDefault(x => Equals(x.Tag, currentYear));
         DashboardQuarterFilter.Items.Add(new ComboBoxItem { Content = "کل سال", Tag = 0 });
         for (var quarter = 1; quarter <= 4; quarter++)
             DashboardQuarterFilter.Items.Add(new ComboBoxItem { Content = $"فصل {quarter}", Tag = quarter });
@@ -281,9 +281,9 @@ public partial class MainWindow : Window
             var topBalances = topPurchase.Select(x => new { Person = x.Person.DisplayName, Role = "تأمین‌کننده", Balance = x.InternalBalanceRial })
                 .Concat(topSales.Select(x => new { Person = x.Person.DisplayName, Role = "مشتری", Balance = x.InternalBalanceRial }))
                 .GroupBy(x => new { x.Person, x.Role })
-                .Select(g => new { g.Key.Person, g.Key.Role, Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
-                .OrderByDescending(x => decimal.Parse(x.Balance.Replace(",", "")))
-                .Take(10).ToList();
+                .Select(g => new { g.Key.Person, g.Key.Role, BalanceValue = g.Sum(x => x.Balance) })
+                .OrderByDescending(x => x.BalanceValue)
+                .Take(10).Select(x => new { x.Person, x.Role, Balance = x.BalanceValue.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) }).ToList();
             DashboardTopBalancesGrid.ItemsSource = topBalances;
 
             var chartInvoices = await db.Invoices.AsNoTracking()
