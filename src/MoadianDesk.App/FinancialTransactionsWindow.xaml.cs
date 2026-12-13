@@ -21,11 +21,20 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     private ICollectionView? _peopleView;
     private int _wizardStep = 1;
     private bool _suppressPersonFilter;
+    private readonly Guid? _focusRecordId;
+    private readonly bool _focusCheck;
 
     public event EventHandler? AllocationRequested;
     public event EventHandler? OverviewRequested;
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction) : this(direction, AccessControlContext.Current) { }
+
+    public FinancialTransactionsWindow(FinancialTransactionDirection direction, Guid? focusRecordId, bool focusCheck)
+        : this(direction, AccessControlContext.Current)
+    {
+        _focusRecordId = focusRecordId;
+        _focusCheck = focusCheck;
+    }
 
     public FinancialTransactionsWindow(FinancialTransactionDirection direction, LocalUserSession? session)
     {
@@ -102,6 +111,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 await LoadRecentTransactionsAsync();
             if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
                 await LoadChecksAsync();
+            FocusRequestedRecord();
         }
         catch (Exception exception)
         {
@@ -110,6 +120,26 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 $"اطلاعات پنجره پرداخت‌ها و دریافت‌ها بارگذاری نشد.\n\n{exception.Message}",
                 "خطا در بارگذاری", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+
+    private void FocusRequestedRecord()
+    {
+        if (!_focusRecordId.HasValue) return;
+        var grid = _focusCheck ? ChecksGrid : RecentTransactionsGrid;
+        var tab = _focusCheck ? ChecksTab : RecentOperationsTab;
+        var item = grid.Items.Cast<object>().FirstOrDefault(row =>
+            row.GetType().GetProperty("Id")?.GetValue(row) is Guid id && id == _focusRecordId.Value);
+        if (item is null)
+        {
+            StatusText.Text = "پرونده در فهرست قابل نمایش این کاربر پیدا نشد یا دسترسی آن محدود است.";
+            return;
+        }
+        HistoryTabs.SelectedItem = tab;
+        grid.SelectedItem = item;
+        grid.ScrollIntoView(item);
+        grid.Focus();
+        StatusText.Text = "پرونده رویداد انتخاب‌شده از تقویم باز شد.";
     }
 
     private void MethodCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -103,8 +103,24 @@ public partial class MainWindow : Window
         CurrentUserText.Text = $"کاربر: {updatedSession.Username}";
     }
 
-    private void Calendar_Click(object sender, RoutedEventArgs e) =>
-        OpenTab("تقویم شمسی", "jalali-calendar", new JalaliCalendarPage());
+    private void Calendar_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new JalaliCalendarPage();
+        page.SourceRecordOpenRequested += OpenCalendarSourceRecord;
+        OpenTab("تقویم شمسی", "jalali-calendar", page);
+    }
+
+    private void OpenCalendarSourceRecord(Guid recordId, string source)
+    {
+        var parts = source.Split('|', 2);
+        var isCheck = parts.Length > 0 && parts[0] == "Check";
+        var kind = parts.Length > 1 ? parts[1] : string.Empty;
+        var direction = kind.Contains("پرداخت", StringComparison.Ordinal)
+            ? FinancialTransactionDirection.Payment : FinancialTransactionDirection.Receipt;
+        var page = new FinancialTransactionsWindow(direction, recordId, isCheck);
+        var title = isCheck ? $"پرونده چک {recordId.ToString("N")[..8]}" : $"عملیات {recordId.ToString("N")[..8]}";
+        OpenTab(title, $"calendar-source-{recordId:N}", page);
+    }
 
     private void UpdateCurrentDate()
     {
