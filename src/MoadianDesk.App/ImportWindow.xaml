@@ -90,7 +90,7 @@
                     <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="115"/>
                     <DataGridTextColumn Header="سال مالی تشخیص‌داده‌شده" Binding="{Binding FiscalYearJalaliYear}" Width="135"/>
                     <DataGridTextColumn Header="فصل تشخیص‌داده‌شده" Binding="{Binding FiscalQuarter}" Width="120"/>
-                    <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountRial, StringFormat={}{0:N0}}" Width="125"/>
+
                     <DataGridTextColumn Header="مبلغ ارزش افزوده (ریال)" Binding="{Binding VatAmountRial, StringFormat={}{0:N0}}" Width="150"/>
                     <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountRial, StringFormat={}{0:N0}}" Width="135"/>
                     <DataGridTextColumn Header="مانده تسویه (ریال)" Binding="{Binding SystemSettlementBalanceWithVatRial, StringFormat={}{0:N0}}" Width="165"/>
