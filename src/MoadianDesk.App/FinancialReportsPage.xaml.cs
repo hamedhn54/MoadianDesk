@@ -115,8 +115,8 @@ public partial class FinancialReportsPage : WorkspacePage
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
                     invoice.FiscalYearJalaliYear is null ? "نامشخص" : $"{invoice.FiscalYearJalaliYear} / فصل {invoice.FiscalQuarter?.ToString() ?? "—"}",
                     invoice.Person.DisplayName, invoice.TotalAmountRial, invoice.VatAmountRial,
-                    TaxAmountCalculator.GetOutstandingSettlementBalanceRial(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial, invoice.InternalBalanceRial),
-                    invoice.InternalBalanceRial, invoice.SystemStatus, state.Label, state.FilterKey,
+                    TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
+                    TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial), invoice.SystemStatus, state.Label, state.FilterKey,
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }
 
@@ -285,7 +285,6 @@ public partial class FinancialReportsPage : WorkspacePage
         InvoiceCountText.Text = rows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         InvoiceTotalText.Text = FormatRial(rows.Sum(x => x.TotalAmountRial));
         InvoiceSystemBalanceText.Text = FormatRial(rows.Sum(x => x.SystemBalanceRial));
-        InvoiceInternalBalanceText.Text = FormatRial(rows.Where(x => x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial));
     }
 
     private void UpdateTransactionSummary()
@@ -513,7 +512,7 @@ public partial class FinancialReportsPage : WorkspacePage
         charts.RowDefinitions.Add(new RowDefinition());
         charts.Children.Add(BuildChartPanel("مانده باز نسیه به تفکیک خرید و فروش", () =>
         [
-            ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial)),
+            ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial)),
             ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial))
         ]));
         var allocationChart = BuildChartPanel("تخصیص‌ها و پرداخت / دریافت تأییدشده", () =>
@@ -680,13 +679,12 @@ public partial class FinancialReportsPage : WorkspacePage
     private sealed record InvoiceReportRow(
         Guid Id, Guid PersonId, DateOnly? IssueDate, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
-        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial, long InternalBalanceRial,
+        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial, long ComparisonBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
     {
         public string VatAmountLabel => VatAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string TotalAmountLabel => TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string SystemBalanceLabel => SystemBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-        public string InternalBalanceLabel => InternalBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 
     private sealed record TransactionReportRow(
