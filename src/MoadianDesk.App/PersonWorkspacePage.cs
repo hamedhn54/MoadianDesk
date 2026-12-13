@@ -250,7 +250,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
         AddColumn(_invoiceGrid, "تاریخ صدور", "Date", 105); AddColumn(_invoiceGrid, "مبلغ ارزش افزوده (ریال)", "VatAmount", 145);
         AddColumn(_invoiceGrid, "مبلغ کل (ریال)", "Total", 130);
         AddColumn(_invoiceGrid, "مانده تسویه (ریال)", "SystemBalance", 145);
-        AddColumn(_invoiceGrid, "مانده داخلی (ریال)", "InternalBalance", 145);
         AddColumn(_invoiceGrid, "وضعیت سامانه", "Status", 135);
     }
 
@@ -316,7 +315,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _identityDetails.Child = BuildIdentityDetails(_person);
             var validInvoices = _personInvoices.Where(IsOperationalInvoice).ToList();
             var internalBalance = validInvoices.Sum(x => x.InternalBalanceRial);
-            var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.GetOutstandingSettlementBalanceRial(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial, x.InternalBalanceRial));
+            var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
             _internalAmount.Text = FormatRial(internalBalance);
             _systemAmount.Text = FormatRial(systemBalance);
             _internalDetails.Child = BuildBalanceDetails(validInvoices, false);
@@ -486,12 +485,12 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private static void AddColumn(DataGrid grid, string header, string binding, double width) =>
         grid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width), IsReadOnly = true });
 
-    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string VatAmount, string Total, string SystemBalance, string InternalBalance, string Status, string Search)
+    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string VatAmount, string Total, string SystemBalance, string Status, string Search)
     {
         public InvoiceRow(Invoice x) : this(x.Id, x.TaxInvoiceNumber, x.FiscalYearJalaliYear, x.FiscalQuarter?.ToString() ?? "—",
             PersianDateFormatter.Format(x.IssueDate), x.VatAmountRial.ToString("N0"), x.TotalAmountRial.ToString("N0"),
-            TaxAmountCalculator.GetOutstandingSettlementBalanceRial(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial, x.InternalBalanceRial).ToString("N0"),
-            x.InternalBalanceRial.ToString("N0"), x.SystemStatus,
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial).ToString("N0"),
+            x.SystemStatus,
             $"{x.TaxInvoiceNumber} {x.SystemStatus} {x.FiscalYearJalaliYear}") { }
     }
     private sealed record TransactionRow(Guid Id, string Date, string Direction, string Method, string Amount, string Allocated, string Description)
