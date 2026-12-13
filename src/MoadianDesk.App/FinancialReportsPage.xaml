@@ -46,7 +46,6 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد صورتحساب" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ کل صورتحساب‌ها" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مانده تسویه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceSystemBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
-                        <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مانده باز ثبت‌شده در برنامه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceInternalBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
                         <DataGrid x:Name="InvoicesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
@@ -61,7 +60,6 @@
                                 <DataGridTextColumn Header="مبلغ ارزش افزوده (ریال)" Binding="{Binding VatAmountLabel}" Width="150"/>
                                 <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountLabel}" Width="135"/>
                                 <DataGridTextColumn Header="مانده تسویه (ریال)" Binding="{Binding SystemBalanceLabel}" Width="165"/>
-                                <DataGridTextColumn Header="مانده باز برنامه (ریال)" Binding="{Binding InternalBalanceLabel}" Width="165"/>
                                 <DataGridTextColumn Header="وضعیت سامانه" Binding="{Binding SystemStatus}" Width="135"/>
                                 <DataGridTextColumn Header="وضعیت عملیاتی" Binding="{Binding StateLabel}" Width="150"/>
                             </DataGrid.Columns>
