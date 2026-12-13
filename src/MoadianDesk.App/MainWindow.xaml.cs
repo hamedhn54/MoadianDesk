@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     {
         _session = session;
         InitializeComponent();
+        InitializeDashboardFilters();
         if (session?.Company is { } company)
         {
             CurrentCompanyText.Text = company.Name;
@@ -137,6 +138,48 @@ public partial class MainWindow : Window
         await LoadDashboardAsync();
     }
 
+    private bool _dashboardFiltersReady;
+
+    private void InitializeDashboardFilters()
+    {
+        var calendar = new PersianCalendar();
+        var currentYear = calendar.GetYear(DateTime.Now);
+        for (var year = Math.Max(1402, currentYear - 3); year <= Math.Max(1410, currentYear); year++)
+            DashboardYearFilter.Items.Add(new ComboBoxItem { Content = year.ToString("0000"), Tag = year });
+        DashboardYearFilter.SelectedValue = currentYear;
+        DashboardQuarterFilter.Items.Add(new ComboBoxItem { Content = "کل سال", Tag = 0 });
+        for (var quarter = 1; quarter <= 4; quarter++)
+            DashboardQuarterFilter.Items.Add(new ComboBoxItem { Content = $"فصل {quarter}", Tag = quarter });
+        DashboardQuarterFilter.SelectedIndex = 0;
+        DashboardMonthFilter.Items.Add(new ComboBoxItem { Content = "تمام ماه‌ها", Tag = 0 });
+        var months = new[] { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
+        for (var month = 1; month <= 12; month++)
+            DashboardMonthFilter.Items.Add(new ComboBoxItem { Content = months[month - 1], Tag = month });
+        DashboardMonthFilter.SelectedIndex = 0;
+        _dashboardFiltersReady = true;
+    }
+
+    private void DashboardFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_dashboardFiltersReady && IsLoaded)
+            _ = LoadDashboardAsync();
+    }
+
+    private (DateOnly Start, DateOnly End, int Year, int Quarter, int Month) GetDashboardPeriod()
+    {
+        var calendar = new PersianCalendar();
+        var year = (DashboardYearFilter.SelectedItem as ComboBoxItem)?.Tag is int y ? y : calendar.GetYear(DateTime.Now);
+        var quarter = (DashboardQuarterFilter.SelectedItem as ComboBoxItem)?.Tag is int q ? q : 0;
+        var month = (DashboardMonthFilter.SelectedItem as ComboBoxItem)?.Tag is int m ? m : 0;
+        if (month > 0) quarter = ((month - 1) / 3) + 1;
+        var startMonth = month > 0 ? month : quarter > 0 ? ((quarter - 1) * 3) + 1 : 1;
+        var endMonth = month > 0 ? month : quarter > 0 ? startMonth + 2 : 12;
+        var start = DateOnly.FromDateTime(calendar.ToDateTime(year, startMonth, 1, 0, 0, 0, 0));
+        var endDate = calendar.ToDateTime(year, endMonth, 1, 0, 0, 0, 0).AddMonths(1).AddDays(-1);
+        var end = DateOnly.FromDateTime(endDate);
+        return (start, end, year, quarter, month);
+    }
+
     private async Task LoadDashboardAsync()
     {
         try
@@ -148,20 +191,17 @@ public partial class MainWindow : Window
             PurchaseBalanceText.Text = "بدون مجوز";
             SalesBalanceText.Text = "بدون مجوز";
             PendingAllocationsText.Text = "—";
-            ConfirmedAllocationsText.Text = "—";
             PendingAllocationAmountText.Text = "دسترسی داشبورد مجاز نیست";
-            ConfirmedAllocationAmountText.Text = "دسترسی داشبورد مجاز نیست";
-            PersonsCountText.Text = "—";
-            PaymentsSummaryText.Text = "—";
-            ReceiptsSummaryText.Text = "—";
             return;
         }
 
         try
         {
+            var period = GetDashboardPeriod();
             await using var db = MoadianDatabase.CreateContext();
             await MoadianDatabase.InitializeAsync(db);
 
+            // Current balances are deliberately not period-filtered: they represent today's open balances.
             var openPurchaseInvoices = db.Invoices.Where(x =>
                 x.Direction == InvoiceDirection.Purchase &&
                 x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
@@ -181,7 +221,6 @@ public partial class MainWindow : Window
                 (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse));
             var confirmedAllocations = db.PaymentAllocations.Where(x =>
                 !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed);
-
             var pendingCount = await pendingAllocations.CountAsync();
             var pendingAmount = await pendingAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
             var confirmedCount = await confirmedAllocations.CountAsync();
@@ -195,20 +234,21 @@ public partial class MainWindow : Window
                 .Where(c => c.FinancialTransactionId.HasValue &&
                     (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled))
                 .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
-            var operationalTransactions = db.FinancialTransactions.Where(x =>
-                !voidedTransactionIds.Contains(x.Id) && !reversedCheckTransactionIds.Contains(x.Id));
+            var operationalTransactions = db.FinancialTransactions.AsNoTracking()
+                .Include(x => x.Person)
+                .Where(x => !voidedTransactionIds.Contains(x.Id) && !reversedCheckTransactionIds.Contains(x.Id));
+            var periodTransactions = operationalTransactions.Where(x => x.TransactionDate >= period.Start && x.TransactionDate <= period.End);
+            var payments = periodTransactions.Where(x => x.Direction == FinancialTransactionDirection.Payment);
+            var receipts = periodTransactions.Where(x => x.Direction == FinancialTransactionDirection.Receipt);
+            var paymentCount = await payments.CountAsync();
+            var paymentAmount = await payments.SumAsync(x => (long?)x.AmountRial) ?? 0;
+            var receiptCount = await receipts.CountAsync();
+            var receiptAmount = await receipts.SumAsync(x => (long?)x.AmountRial) ?? 0;
 
-            var personCount = await db.Persons.CountAsync();
-            var paymentCount = await operationalTransactions
-                .CountAsync(x => x.Direction == FinancialTransactionDirection.Payment);
-            var paymentAmount = await operationalTransactions
-                .Where(x => x.Direction == FinancialTransactionDirection.Payment)
-                .SumAsync(x => (long?)x.AmountRial) ?? 0;
-            var receiptCount = await operationalTransactions
-                .CountAsync(x => x.Direction == FinancialTransactionDirection.Receipt);
-            var receiptAmount = await operationalTransactions
-                .Where(x => x.Direction == FinancialTransactionDirection.Receipt)
-                .SumAsync(x => (long?)x.AmountRial) ?? 0;
+            var dueChecks = db.CheckInstruments.AsNoTracking().Where(x =>
+                x.Status == CheckStatus.Pending && x.DueDate >= period.Start && x.DueDate <= period.End);
+            var dueCheckCount = await dueChecks.CountAsync();
+            var dueCheckAmount = await dueChecks.SumAsync(x => (long?)x.AmountRial) ?? 0;
 
             PurchaseBalanceText.Text = FormatRial(purchaseBalance);
             PurchaseInvoiceCountText.Text = $"صورتحساب باز: {purchaseCount:N0}";
@@ -217,23 +257,82 @@ public partial class MainWindow : Window
             PendingAllocationsText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             PendingAllocationAmountText.Text = $"مبلغ: {FormatRial(pendingAmount)}";
             ConfirmedAllocationsText.Text = confirmedCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            ConfirmedAllocationAmountText.Text = $"مبلغ: {FormatRial(confirmedAmount)}";
-            PersonsCountText.Text = personCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            PaymentsSummaryText.Text = $"{paymentCount:N0} مورد | {FormatRial(paymentAmount)}";
-            ReceiptsSummaryText.Text = $"{receiptCount:N0} مورد | {FormatRial(receiptAmount)}";
+            PendingAllocationChartText.Text = pendingCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            ReceiptsSummaryText.Text = FormatRial(receiptAmount);
+            ReceiptCountText.Text = $"تعداد عملیات: {receiptCount:N0}";
+            PaymentsSummaryText.Text = FormatRial(paymentAmount);
+            PaymentCountText.Text = $"تعداد عملیات: {paymentCount:N0}";
+            DueChecksText.Text = dueCheckCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            DueChecksAmountText.Text = $"مبلغ: {FormatRial(dueCheckAmount)}";
+            DashboardUpdatedText.Text = $"به‌روزرسانی: {DateTime.Now:HH:mm}";
+
+            var latest = await periodTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+                .Take(10).Select(x => new
+                {
+                    Date = x.TransactionDate.ToString("yyyy/MM/dd"),
+                    Person = x.Person.DisplayName,
+                    Direction = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    Amount = x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
+                }).ToListAsync();
+            DashboardLatestOperationsGrid.ItemsSource = latest;
+
+            var topPurchase = await openPurchaseInvoices.Include(x => x.Person).ToListAsync();
+            var topSales = await openSalesInvoices.Include(x => x.Person).ToListAsync();
+            var topBalances = topPurchase.Select(x => new { Person = x.Person.DisplayName, Role = "تأمین‌کننده", Balance = x.InternalBalanceRial })
+                .Concat(topSales.Select(x => new { Person = x.Person.DisplayName, Role = "مشتری", Balance = x.InternalBalanceRial }))
+                .GroupBy(x => new { x.Person, x.Role })
+                .Select(g => new { g.Key.Person, g.Key.Role, Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
+                .OrderByDescending(x => decimal.Parse(x.Balance.Replace(",", "")))
+                .Take(10).ToList();
+            DashboardTopBalancesGrid.ItemsSource = topBalances;
+
+            var chartInvoices = await db.Invoices.AsNoTracking()
+                .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue)
+                .Select(x => new { x.IssueDate, x.Direction, x.TotalAmountRial }).ToListAsync();
+            RenderPurchaseSalesChart(chartInvoices);
+
+            var alerts = new List<string>();
+            if (dueCheckCount > 0) alerts.Add($"• {dueCheckCount:N0} چک در بازه انتخابی سررسید دارد ({FormatRial(dueCheckAmount)})");
+            if (pendingCount > 0) alerts.Add($"• {pendingCount:N0} تخصیص در انتظار واکنش یا بدون پاسخ است ({FormatRial(pendingAmount)})");
+            if (alerts.Count == 0) alerts.Add("موردی برای پیگیری در شاخص‌های بررسی‌شده وجود ندارد.");
+            DashboardAlertsText.Text = string.Join(Environment.NewLine, alerts);
         }
         catch
         {
             PurchaseBalanceText.Text = "خطا در خواندن";
             SalesBalanceText.Text = "خطا در خواندن";
             PendingAllocationsText.Text = "—";
-            ConfirmedAllocationsText.Text = "—";
             PendingAllocationAmountText.Text = "اطلاعات در دسترس نیست";
-            ConfirmedAllocationAmountText.Text = "اطلاعات در دسترس نیست";
-            PersonsCountText.Text = "—";
             PaymentsSummaryText.Text = "—";
             ReceiptsSummaryText.Text = "—";
+            DashboardAlertsText.Text = "بارگذاری اطلاعات داشبورد با خطا مواجه شد.";
         }
+    }
+
+    private void RenderPurchaseSalesChart(IEnumerable<(DateOnly Date, InvoiceDirection Direction, long Amount)> rows)
+    {
+        DashboardPurchaseSalesChart.Children.Clear();
+        var calendar = new PersianCalendar();
+        var values = rows.GroupBy(x => calendar.GetMonth(x.Date.ToDateTime(TimeOnly.MinValue)))
+            .Select(g => new { Month = g.Key, Purchase = g.Where(x => x.Direction == InvoiceDirection.Purchase).Sum(x => x.Amount), Sales = g.Where(x => x.Direction == InvoiceDirection.Sales).Sum(x => x.Amount) })
+            .ToDictionary(x => x.Month);
+        var max = Math.Max(1L, values.Values.SelectMany(x => new[] { x.Purchase, x.Sales }).DefaultIfEmpty(0).Max());
+        var chart = new UniformGrid { Columns = 12, Margin = new Thickness(0, 5, 0, 0) };
+        var monthNames = new[] { "ف", "ا", "خ", "ت", "م", "ش", "م", "آ", "آ", "د", "ب", "ا" };
+        for (var month = 1; month <= 12; month++)
+        {
+            values.TryGetValue(month, out var v);
+            var column = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(2, 0, 2, 0) };
+            var bars = new StackPanel { Orientation = Orientation.Horizontal, Height = 122, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+            var purchaseHeight = v is null ? 0 : Math.Max(2, 108d * v.Purchase / max);
+            var salesHeight = v is null ? 0 : Math.Max(2, 108d * v.Sales / max);
+            bars.Children.Add(new Border { Width = 8, Height = purchaseHeight, Background = new SolidColorBrush(Color.FromRgb(72, 118, 190)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = v is null ? "خرید: ۰" : $"خرید: {FormatRial(v.Purchase)}" });
+            bars.Children.Add(new Border { Width = 8, Height = salesHeight, Background = new SolidColorBrush(Color.FromRgb(48, 145, 112)), CornerRadius = new CornerRadius(3, 3, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = v is null ? "فروش: ۰" : $"فروش: {FormatRial(v.Sales)}" });
+            column.Children.Add(bars);
+            column.Children.Add(new TextBlock { Text = monthNames[month - 1], FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) });
+            chart.Children.Add(column);
+        }
+        DashboardPurchaseSalesChart.Children.Add(chart);
     }
 
     private static string FormatRial(long amount) =>
