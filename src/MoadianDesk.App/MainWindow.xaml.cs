@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -290,7 +291,7 @@ public partial class MainWindow : Window
             var chartInvoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue)
                 .Select(x => new { x.IssueDate, x.Direction, x.TotalAmountRial }).ToListAsync();
-            RenderPurchaseSalesChart(chartInvoices);
+            RenderPurchaseSalesChart(chartInvoices.Select(x => (x.IssueDate!.Value, x.Direction, x.TotalAmountRial)));
 
             var alerts = new List<string>();
             if (dueCheckCount > 0) alerts.Add($"• {dueCheckCount:N0} چک در بازه انتخابی سررسید دارد ({FormatRial(dueCheckAmount)})");
