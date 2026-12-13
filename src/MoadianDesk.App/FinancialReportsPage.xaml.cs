@@ -116,7 +116,7 @@ public partial class FinancialReportsPage : WorkspacePage
                     invoice.FiscalYearJalaliYear is null ? "نامشخص" : $"{invoice.FiscalYearJalaliYear} / فصل {invoice.FiscalQuarter?.ToString() ?? "—"}",
                     invoice.Person.DisplayName, invoice.TotalAmountRial, invoice.VatAmountRial,
                     TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
-                    TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial), invoice.SystemStatus, state.Label, state.FilterKey,
+                    invoice.SystemStatus, state.Label, state.FilterKey,
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }
 
@@ -513,7 +513,7 @@ public partial class FinancialReportsPage : WorkspacePage
         charts.Children.Add(BuildChartPanel("مانده باز نسیه به تفکیک خرید و فروش", () =>
         [
             ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial)),
-            ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial))
+            ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial))
         ]));
         var allocationChart = BuildChartPanel("تخصیص‌ها و پرداخت / دریافت تأییدشده", () =>
         [
@@ -679,7 +679,7 @@ public partial class FinancialReportsPage : WorkspacePage
     private sealed record InvoiceReportRow(
         Guid Id, Guid PersonId, DateOnly? IssueDate, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
-        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial, long ComparisonBalanceRial,
+        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
     {
         public string VatAmountLabel => VatAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
