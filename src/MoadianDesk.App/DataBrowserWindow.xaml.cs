@@ -101,7 +101,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedInvoiceDirection == InvoiceDirection.Sales
                     ? "صورتحساب‌های فروش | MoadianDesk"
                     : "فهرست صورتحساب‌ها | MoadianDesk";
-            PageSubtitle.Text = "مانده تسویه از مانده خالص اکسل، سهم مالیات بر ارزش افزوده و تخصیص‌های تأییدشده محاسبه می‌شود؛ مانده داخلی، وضعیت ثبت‌شده در برنامه را نشان می‌دهد.";
+            PageSubtitle.Text = "مانده تسویه بر اساس مانده خالص اکسل و سهم متناسب مالیات بر ارزش افزوده محاسبه می‌شود و با فایل سامانه مودیان یکسان است.";
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             if (!FixedInvoiceDirection.HasValue)
                 AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
