@@ -327,6 +327,375 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _isLoadingDashboard;
+
+    private async void DashboardCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border { Tag: string key }) return;
+        await ShowDashboardCardDetailsAsync(key);
+        e.Handled = true;
+    }
+
+    private async void DashboardMonthColumn_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: int month }) return;
+        await ShowDashboardMonthDetailsAsync(month);
+        e.Handled = true;
+    }
+
+    private async void DashboardMethodChartItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: FinancialTransactionMethod method }) return;
+        await ShowDashboardMethodDetailsAsync(method);
+        e.Handled = true;
+    }
+
+    private async void DashboardLatestOperationsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingDashboard || DashboardLatestOperationsGrid.SelectedItem is not DashboardLatestOperationRow row) return;
+        await ShowDashboardTransactionDetailsAsync(row.Id);
+    }
+
+    private async void DashboardTopBalancesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingDashboard || DashboardTopBalancesGrid.SelectedItem is not DashboardTopBalanceRow row) return;
+        await ShowDashboardPersonInvoiceDetailsAsync(row);
+    }
+
+    private void DashboardDetailsClose_Click(object sender, RoutedEventArgs e)
+    {
+        DashboardDetailsPanel.Visibility = Visibility.Collapsed;
+        DashboardDetailsGrid.ItemsSource = null;
+        DashboardLatestOperationsGrid.SelectedItem = null;
+        DashboardTopBalancesGrid.SelectedItem = null;
+    }
+
+    private async void DashboardDetailsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DashboardDetailsGrid.SelectedItem is not DashboardDetailRow row || row.SourceId is not Guid id) return;
+        if (row.SourceType == "Invoice")
+            OpenInvoiceWorkspace(id, row.TaxInvoiceNumber ?? row.Reference);
+        else if (row.SourceType == "Transaction")
+        {
+            var direction = row.TransactionDirection ?? FinancialTransactionDirection.Payment;
+            var page = new FinancialTransactionsWindow(direction, id, false);
+            OpenTab(direction == FinancialTransactionDirection.Payment ? "جزئیات پرداخت" : "جزئیات دریافت",
+                $"dashboard-transaction-{id:N}", page);
+        }
+    }
+
+    private void ShowDashboardDetails(string title, string subtitle, IEnumerable<DashboardDetailRow> rows)
+    {
+        DashboardDetailsTitle.Text = title;
+        DashboardDetailsSubtitle.Text = subtitle;
+        DashboardDetailsGrid.ItemsSource = rows.ToList();
+        DashboardDetailsPanel.Visibility = Visibility.Visible;
+        DashboardDetailsPanel.BringIntoView();
+    }
+
+    private async Task ShowDashboardCardDetailsAsync(string key)
+    {
+        try
+        {
+            var period = GetDashboardPeriod();
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            switch (key)
+            {
+                case "PurchaseBalance":
+                case "SalesBalance":
+                {
+                    Demand(CompanyPermission.ViewInvoices);
+                    var direction = key == "PurchaseBalance" ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
+                    var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
+                        .Where(x => x.Direction == direction && x.IsEligibleForDefinitiveBalance &&
+                            !x.IsRejected && !x.IsVoided && !x.IsAwaitingResponse && x.InternalBalanceRial > 0)
+                        .ToListAsync();
+                    var rows = invoices.OrderByDescending(x => x.InternalBalanceRial).Select(x => new DashboardDetailRow
+                    {
+                        Date = x.IssueDate.HasValue ? FormatJalaliDate(x.IssueDate.Value) : "—",
+                        Person = x.Person.DisplayName,
+                        Reference = x.TaxInvoiceNumber,
+                        Type = direction == InvoiceDirection.Purchase ? "خرید نسیه" : "فروش نسیه",
+                        Amount = FormatRial(x.TotalAmountRial),
+                        Balance = FormatRial(x.InternalBalanceRial),
+                        Status = x.SystemStatus,
+                        SourceId = x.Id,
+                        SourceType = "Invoice",
+                        TaxInvoiceNumber = x.TaxInvoiceNumber
+                    });
+                    ShowDashboardDetails(direction == InvoiceDirection.Purchase ? "صورتحساب‌های خرید نسیه مانده‌دار" : "صورتحساب‌های فروش نسیه مانده‌دار",
+                        "مانده جاری صورتحساب‌ها؛ مستقل از فیلتر دوره بالای داشبورد.", rows);
+                    break;
+                }
+                case "Receipts":
+                case "Payments":
+                {
+                    Demand(CompanyPermission.ViewFinancialOperations);
+                    var direction = key == "Payments" ? FinancialTransactionDirection.Payment : FinancialTransactionDirection.Receipt;
+                    var transactions = await LoadDashboardOperationalTransactionsAsync(db, period.Start, period.End);
+                    var rows = transactions.Where(x => x.Direction == direction)
+                        .OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+                        .Select(x => new DashboardDetailRow
+                        {
+                            Date = FormatJalaliDate(x.TransactionDate),
+                            Person = x.Person.DisplayName,
+                            Reference = x.Description ?? DashboardMethodLabel(x.Method),
+                            Type = direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                            Amount = FormatRial(x.AmountRial),
+                            Balance = "—",
+                            Status = DashboardMethodLabel(x.Method),
+                            SourceId = x.Id,
+                            SourceType = "Transaction",
+                            TransactionDirection = x.Direction
+                        });
+                    ShowDashboardDetails(direction == FinancialTransactionDirection.Payment ? "پرداخت‌های دوره انتخاب‌شده" : "دریافت‌های دوره انتخاب‌شده",
+                        $"بازه: {FormatJalaliDate(period.Start)} تا {FormatJalaliDate(period.End)}", rows);
+                    break;
+                }
+                case "PendingAllocations":
+                {
+                    if (_session is not null && !_session.HasPermission(CompanyPermission.ViewAllocations) && !_session.HasPermission(CompanyPermission.ManageAllocations))
+                        throw new UnauthorizedAccessException("مجوز مشاهده تخصیص‌ها برای این کاربر صادر نشده است.");
+                    var allocations = await db.PaymentAllocations.AsNoTracking()
+                        .Include(x => x.Invoice).ThenInclude(x => x.Person)
+                        .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                        .Where(x => !x.IsFinanciallyReversed &&
+                            (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse))
+                        .ToListAsync();
+                    var rows = allocations.OrderByDescending(x => x.CreatedAtUtc).Select(x => new DashboardDetailRow
+                    {
+                        Date = FormatJalaliDate(x.FinancialTransaction.TransactionDate),
+                        Person = x.Invoice.Person.DisplayName,
+                        Reference = x.Invoice.TaxInvoiceNumber,
+                        Type = "تخصیص",
+                        Amount = FormatRial(x.AmountRial),
+                        Balance = FormatRial(x.Invoice.InternalBalanceRial),
+                        Status = x.SystemStatus == AllocationSystemStatus.Pending ? "در انتظار واکنش" : "بدون پاسخ",
+                        SourceId = x.InvoiceId,
+                        SourceType = "Invoice",
+                        TaxInvoiceNumber = x.Invoice.TaxInvoiceNumber
+                    });
+                    ShowDashboardDetails("تخصیص‌های نیازمند پیگیری", "تخصیص‌های فعال با وضعیت در انتظار واکنش یا بدون پاسخ.", rows);
+                    break;
+                }
+                case "DueChecks":
+                {
+                    Demand(CompanyPermission.ManageChecks);
+                    var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
+                        .Where(x => x.Status == CheckStatus.Pending && x.DueDate >= period.Start && x.DueDate <= period.End)
+                        .ToListAsync();
+                    var rows = checks.OrderBy(x => x.DueDate).Select(x => new DashboardDetailRow
+                    {
+                        Date = FormatJalaliDate(x.DueDate),
+                        Person = x.Person.DisplayName,
+                        Reference = $"چک شماره {x.CheckNumber}",
+                        Type = "چک در انتظار سررسید",
+                        Amount = FormatRial(x.AmountRial),
+                        Balance = "—",
+                        Status = "در انتظار سررسید",
+                        SourceId = x.Id,
+                        SourceType = "Check"
+                    });
+                    ShowDashboardDetails("چک‌های در انتظار سررسید", $"بازه: {FormatJalaliDate(period.Start)} تا {FormatJalaliDate(period.End)}", rows);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowDashboardDetails("خطا در نمایش جزئیات", ex.Message, []);
+        }
+    }
+
+    private async Task ShowDashboardMonthDetailsAsync(int month)
+    {
+        try
+        {
+            Demand(CompanyPermission.ViewInvoices);
+            var period = GetDashboardPeriod();
+            var calendar = new PersianCalendar();
+            var start = DateOnly.FromDateTime(calendar.ToDateTime(period.Year, month, 1, 0, 0, 0, 0));
+            var endDate = month == 12
+                ? calendar.ToDateTime(period.Year + 1, 1, 1, 0, 0, 0, 0).AddDays(-1)
+                : calendar.ToDateTime(period.Year, month + 1, 1, 0, 0, 0, 0).AddDays(-1);
+            var end = DateOnly.FromDateTime(endDate);
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
+                .Where(x => x.FiscalYearJalaliYear == period.Year && x.IssueDate.HasValue &&
+                    x.IssueDate.Value >= start && x.IssueDate.Value <= end)
+                .ToListAsync();
+            var rows = invoices.OrderByDescending(x => x.TotalAmountRial).Select(x => new DashboardDetailRow
+            {
+                Date = x.IssueDate.HasValue ? FormatJalaliDate(x.IssueDate.Value) : "—",
+                Person = x.Person.DisplayName,
+                Reference = x.TaxInvoiceNumber,
+                Type = x.Direction == InvoiceDirection.Purchase ? "صورتحساب خرید" : "صورتحساب فروش",
+                Amount = FormatRial(x.TotalAmountRial),
+                Balance = FormatRial(x.InternalBalanceRial),
+                Status = x.SystemStatus,
+                SourceId = x.Id,
+                SourceType = "Invoice",
+                TaxInvoiceNumber = x.TaxInvoiceNumber
+            });
+            ShowDashboardDetails($"صورتحساب‌های ماه {month}", $"سال مالی {period.Year} · برای ورود به پرونده، روی ردیف دوبار کلیک کن.", rows);
+        }
+        catch (Exception ex)
+        {
+            ShowDashboardDetails("خطا در نمایش جزئیات ماه", ex.Message, []);
+        }
+    }
+
+    private async Task ShowDashboardMethodDetailsAsync(FinancialTransactionMethod method)
+    {
+        try
+        {
+            Demand(CompanyPermission.ViewFinancialOperations);
+            var period = GetDashboardPeriod();
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transactions = await LoadDashboardOperationalTransactionsAsync(db, period.Start, period.End);
+            var rows = transactions.Where(x => x.Method == method)
+                .OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc)
+                .Select(x => new DashboardDetailRow
+                {
+                    Date = FormatJalaliDate(x.TransactionDate),
+                    Person = x.Person.DisplayName,
+                    Reference = x.Description ?? "—",
+                    Type = x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    Amount = FormatRial(x.AmountRial),
+                    Balance = "—",
+                    Status = DashboardMethodLabel(x.Method),
+                    SourceId = x.Id,
+                    SourceType = "Transaction",
+                    TransactionDirection = x.Direction
+                });
+            ShowDashboardDetails($"عملیات با روش {DashboardMethodLabel(method)}",
+                $"بازه: {FormatJalaliDate(period.Start)} تا {FormatJalaliDate(period.End)}", rows);
+        }
+        catch (Exception ex)
+        {
+            ShowDashboardDetails("خطا در نمایش عملیات", ex.Message, []);
+        }
+    }
+
+    private async Task ShowDashboardPersonInvoiceDetailsAsync(DashboardTopBalanceRow person)
+    {
+        try
+        {
+            Demand(CompanyPermission.ViewInvoices);
+            var direction = person.Direction;
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
+                .Where(x => x.PersonId == person.PersonId && x.Direction == direction &&
+                    x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
+                    !x.IsAwaitingResponse && x.InternalBalanceRial > 0)
+                .ToListAsync();
+            var rows = invoices.OrderByDescending(x => x.InternalBalanceRial).Select(x => new DashboardDetailRow
+            {
+                Date = x.IssueDate.HasValue ? FormatJalaliDate(x.IssueDate.Value) : "—",
+                Person = x.Person.DisplayName,
+                Reference = x.TaxInvoiceNumber,
+                Type = direction == InvoiceDirection.Purchase ? "خرید نسیه" : "فروش نسیه",
+                Amount = FormatRial(x.TotalAmountRial),
+                Balance = FormatRial(x.InternalBalanceRial),
+                Status = x.SystemStatus,
+                SourceId = x.Id,
+                SourceType = "Invoice",
+                TaxInvoiceNumber = x.TaxInvoiceNumber
+            });
+            ShowDashboardDetails($"صورتحساب‌های باز {person.Person}", "برای مشاهده پرونده هر صورتحساب، روی ردیف دوبار کلیک کن.", rows);
+        }
+        catch (Exception ex)
+        {
+            ShowDashboardDetails("خطا در نمایش مانده شخص", ex.Message, []);
+        }
+    }
+
+    private async Task ShowDashboardTransactionDetailsAsync(Guid transactionId)
+    {
+        try
+        {
+            Demand(CompanyPermission.ViewFinancialOperations);
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transaction = await db.FinancialTransactions.AsNoTracking()
+                .Include(x => x.Person)
+                .Include(x => x.Allocations).ThenInclude(x => x.Invoice).ThenInclude(x => x.Person)
+                .SingleOrDefaultAsync(x => x.Id == transactionId);
+            if (transaction is null) return;
+            var rows = new List<DashboardDetailRow>
+            {
+                new()
+                {
+                    Date = FormatJalaliDate(transaction.TransactionDate),
+                    Person = transaction.Person.DisplayName,
+                    Reference = transaction.Description ?? "—",
+                    Type = transaction.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت",
+                    Amount = FormatRial(transaction.AmountRial),
+                    Balance = "—",
+                    Status = DashboardMethodLabel(transaction.Method),
+                    SourceId = transaction.Id,
+                    SourceType = "Transaction",
+                    TransactionDirection = transaction.Direction
+                }
+            };
+            rows.AddRange(transaction.Allocations.Where(x => !x.IsFinanciallyReversed).Select(x => new DashboardDetailRow
+            {
+                Date = FormatJalaliDate(transaction.TransactionDate),
+                Person = x.Invoice.Person.DisplayName,
+                Reference = x.Invoice.TaxInvoiceNumber,
+                Type = "صورتحساب تخصیص‌یافته",
+                Amount = FormatRial(x.AmountRial),
+                Balance = FormatRial(x.Invoice.InternalBalanceRial),
+                Status = x.SystemStatus switch
+                {
+                    AllocationSystemStatus.Confirmed => "تأییدشده",
+                    AllocationSystemStatus.Pending => "در انتظار واکنش",
+                    AllocationSystemStatus.NoResponse => "بدون پاسخ",
+                    AllocationSystemStatus.Rejected => "ردشده",
+                    _ => "نامشخص"
+                },
+                SourceId = x.InvoiceId,
+                SourceType = "Invoice",
+                TaxInvoiceNumber = x.Invoice.TaxInvoiceNumber
+            }));
+            ShowDashboardDetails("جزئیات عملیات مالی", "عملیات و صورتحساب‌های مرتبط با آن.", rows);
+        }
+        catch (Exception ex)
+        {
+            ShowDashboardDetails("خطا در نمایش جزئیات عملیات", ex.Message, []);
+        }
+    }
+
+    private async Task<List<FinancialTransaction>> LoadDashboardOperationalTransactionsAsync(
+        MoadianDeskDbContext db, DateOnly start, DateOnly end)
+    {
+        var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(x => x.EventType == FinancialEventType.Reversed && x.Notes != null &&
+                x.Notes.StartsWith("ابطال عملیات مالی") && x.FinancialTransactionId.HasValue)
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        var reversedCheckIds = await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.FinancialTransactionId.HasValue &&
+                (x.Status == CheckStatus.Bounced || x.Status == CheckStatus.Cancelled))
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        var candidates = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person)
+            .Where(x => x.TransactionDate >= start && x.TransactionDate <= end)
+            .ToListAsync();
+        return candidates.Where(x => !voidedIds.Contains(x.Id) && !reversedCheckIds.Contains(x.Id)).ToList();
+    }
+
+    private static string DashboardMethodLabel(FinancialTransactionMethod method) => method switch
+    {
+        FinancialTransactionMethod.Check => "چک",
+        FinancialTransactionMethod.Setoff => "تهاتر",
+        FinancialTransactionMethod.BankTransfer => "حواله / انتقال بانکی",
+        FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+        _ => "نامشخص"
+    };
+
     private void RenderPaymentMethodChart(IEnumerable<(FinancialTransactionMethod Method, long Amount)> source)
     {
         DashboardMethodChart.Children.Clear();
@@ -462,6 +831,40 @@ public partial class MainWindow : Window
             header.Width = tabWidth - 18;
             title.Width = Math.Max(24, header.Width - 25);
         }
+    }
+
+    private sealed class DashboardDetailRow
+    {
+        public string Date { get; init; } = "—";
+        public string Person { get; init; } = "—";
+        public string Reference { get; init; } = "—";
+        public string Type { get; init; } = "—";
+        public string Amount { get; init; } = "—";
+        public string Balance { get; init; } = "—";
+        public string Status { get; init; } = "—";
+        public Guid? SourceId { get; init; }
+        public string SourceType { get; init; } = "";
+        public string? TaxInvoiceNumber { get; init; }
+        public FinancialTransactionDirection? TransactionDirection { get; init; }
+    }
+
+    private sealed class DashboardLatestOperationRow
+    {
+        public Guid Id { get; init; }
+        public string Date { get; init; } = "";
+        public string Person { get; init; } = "";
+        public string Direction { get; init; } = "";
+        public FinancialTransactionDirection TransactionDirection { get; init; }
+        public string Amount { get; init; } = "";
+    }
+
+    private sealed class DashboardTopBalanceRow
+    {
+        public Guid PersonId { get; init; }
+        public string Person { get; init; } = "";
+        public string Role { get; init; } = "";
+        public InvoiceDirection Direction { get; init; }
+        public string Balance { get; init; } = "";
     }
 
     private void PurchaseImport_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ImportExcel); OpenTab("ورود اطلاعات خرید", "import-purchase", new ImportWindow(ImportDirection.Purchase)); }
