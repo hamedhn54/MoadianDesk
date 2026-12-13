@@ -42,7 +42,7 @@
                             <StackPanel Margin="0,0,0,6"><TextBlock Text="تا تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="InvoiceToDateFilter" Width="105" ToolTip="۱۴۰۴/۱۲/۲۹" TextChanged="Filter_TextChanged"/></StackPanel>
 </WrapPanel>
                     </Border>
-                    <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+                    <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد صورتحساب" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ کل صورتحساب‌ها" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مانده تسویه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceSystemBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
