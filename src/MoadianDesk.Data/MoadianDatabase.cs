@@ -451,6 +451,36 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 8)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                if (!await HasColumnAsync(db, "Invoices", "BaseAmountRial"))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Invoices" ADD COLUMN "BaseAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
+                if (!await HasColumnAsync(db, "Invoices", "VatAmountRial"))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Invoices" ADD COLUMN "VatAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
+
+                // Existing records keep their historical total; exact VAT data is
+                // populated when the corresponding source workbook is reimported.
+                await db.Database.ExecuteSqlRawAsync("""
+                    UPDATE "Invoices"
+                    SET "BaseAmountRial" = "TotalAmountRial"
+                    WHERE "BaseAmountRial" = 0 AND "TotalAmountRial" > 0;
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (8, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 
     private static async Task ReverseLegacyBouncedCheckAllocationsAsync(
@@ -514,6 +544,10 @@ public static class MoadianDatabase
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalYearJalaliYear'""",
             ("Invoices", "FiscalQuarter") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalQuarter'""",
+            ("Invoices", "BaseAmountRial") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'BaseAmountRial'""",
+            ("Invoices", "VatAmountRial") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'VatAmountRial'""",
             ("ImportBatches", "FiscalYearJalaliYear") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalYearJalaliYear'""",
             ("ImportBatches", "FiscalQuarter") =>

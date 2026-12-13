@@ -49,8 +49,10 @@ public sealed class InvoiceImportPreviewRow
     public string SettlementMethod { get; init; } = string.Empty;
     public string SystemStatus { get; init; } = string.Empty;
     public long TotalAmountRial { get; init; }
+    public long BaseAmountRial { get; init; }
+    public long VatAmountRial { get; init; }
     public long SystemSettlementBalanceRial { get; init; }
-    public long SystemSettlementBalanceWithVatRial => TaxAmountCalculator.AddTenPercentVat(SystemSettlementBalanceRial);
+    public long SystemSettlementBalanceWithVatRial => TaxAmountCalculator.AddProportionalVat(SystemSettlementBalanceRial, BaseAmountRial, VatAmountRial);
     public string IssueDateLabel => PersianDateFormatter.Format(IssueDate);
     public DateOnly? IssueDate { get; init; }
     public int? FiscalYearJalaliYear { get; set; }

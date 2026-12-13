@@ -134,7 +134,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             PersonNameText.Text = invoice.Person.DisplayName;
             SystemStatusText.Text = string.IsNullOrWhiteSpace(invoice.SystemStatus) ? "نامشخص" : invoice.SystemStatus;
             TotalAmountText.Text = $"{FormatRial(invoice.TotalAmountRial)} ریال";
-            SystemBalanceText.Text = $"{FormatRial(TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial))} ریال";
+            SystemBalanceText.Text = $"{FormatRial(Math.Max(0, Math.Min(TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial), invoice.InternalBalanceRial)))} ریال";
             InternalBalanceText.Text = $"{FormatRial(invoice.InternalBalanceRial)} ریال";
             var session = AccessControlContext.Current;
             var canCreateForDirection = session is null ||

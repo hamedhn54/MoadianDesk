@@ -82,7 +82,9 @@ public sealed class ExcelImportServiceTests
 
         Assert.Equal(1_250_000, invoice.TotalAmountRial);
         Assert.Equal(1_000_000, invoice.SystemSettlementBalanceRial);
-        Assert.Equal(1_100_000, TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial));
+        Assert.Equal(1_000_000, invoice.BaseAmountRial);
+        Assert.Equal(250_000, invoice.VatAmountRial);
+        Assert.Equal(1_250_000, TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial));
         Assert.Equal("۱۴۰۵/۰۷/۱۴", PersianDateFormatter.Format(invoice.IssueDate));
         Assert.Equal(1_250_000, invoice.InternalBalanceRial);
         Assert.Equal("مشتری آزمایشی", invoice.Person.DisplayName);
@@ -253,11 +255,12 @@ public sealed class ExcelImportServiceTests
     }
 
     [Fact]
-    public void Formatting_UsesJalaliCalendarAndAddsExactlyTenPercentVat()
+    public void Formatting_UsesJalaliCalendarAndCalculatesVatProportionally()
     {
         Assert.Equal("۱۴۰۵/۰۷/۱۴", PersianDateFormatter.Format(new DateOnly(2026, 10, 6)));
-        Assert.Equal(1_100_000, TaxAmountCalculator.AddTenPercentVat(1_000_000));
-        Assert.Equal(0, TaxAmountCalculator.AddTenPercentVat(0));
+        Assert.Equal(625_000, TaxAmountCalculator.AddProportionalVat(500_000, 1_000_000, 250_000));
+        Assert.Equal(500_000, TaxAmountCalculator.AddProportionalVat(500_000, 1_000_000, 0));
+        Assert.Equal(0, TaxAmountCalculator.AddProportionalVat(0, 0, 0));
     }
 
     [Fact]
@@ -279,6 +282,23 @@ public sealed class ExcelImportServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConfirmAsync(cashPreview));
         Assert.Equal(1, await database.Context.Invoices.CountAsync());
         Assert.Equal(1_250_000, (await database.Context.Invoices.SingleAsync()).TotalAmountRial);
+    }
+
+    [Fact]
+    public async Task Preview_UsesActualVatRateAndZeroVatWithoutApplyingFixedTenPercent()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var proportional = SyntheticRow.Credit("TAXVATPARTIAL001", "شرکت الف", "12345678901",
+            total: "1,250,000", balance: "500,000");
+        var zeroVat = SyntheticRow.Credit("TAXVATZERO001", "شرکت ب", "12345678902",
+            total: "1,000,000", balance: "500,000") with { BaseAmount = "1,000,000", VatAmount = "0" };
+        var file = SyntheticWorkbook.Create(proportional, zeroVat);
+
+        var preview = await new ExcelImportService(database.Context).PreviewAsync(file, ImportDirection.Sales, 1405, 3);
+
+        Assert.Equal(625_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATPARTIAL001")).SystemSettlementBalanceWithVatRial);
+        Assert.Equal(500_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATZERO001")).SystemSettlementBalanceWithVatRial);
+        Assert.Equal(0, preview.InvalidRows);
     }
 
     private sealed class TestDatabase : IAsyncDisposable
@@ -311,6 +331,8 @@ public sealed class ExcelImportServiceTests
         }
     }
 
+    private static long ParseTestAmount(string value) => long.Parse(value.Replace(",", string.Empty));
+
     private static class SyntheticWorkbook
     {
         public static string Create(params SyntheticRow[] rows) =>
@@ -331,7 +353,9 @@ public sealed class ExcelImportServiceTests
                 $"نام {party}",
                 $"نوع شخص {party}",
                 "مجموع صورت‌حساب",
+                "مجموع بهای کالا و خدمات صورت‌حساب بدون مالیات‌ها و عوارض (ریال)",
                 "مانده تسویه صورت‌حساب",
+                "مالیات بر ارزش افزوده",
                 "وضعیت صورت‌حساب",
                 "تاریخ صدور صورت‌حساب",
                 "موضوع صورتحساب",
@@ -352,7 +376,8 @@ public sealed class ExcelImportServiceTests
                 var values = new[]
                 {
                     row.TaxNumber, row.Settlement, "عادی", row.PersonName, "حقیقی",
-                    row.Total, row.Balance, row.Status, row.IssueDate, "اصلی", string.Empty,
+                    row.Total, row.BaseAmount ?? (ParseTestAmount(row.Total) - ParseTestAmount(row.VatAmount ?? "250,000")).ToString(),
+                    row.Balance, row.VatAmount ?? "250,000", row.Status, row.IssueDate, "اصلی", string.Empty,
                     row.Identifier, row.SecondaryIdentifier
                 };
                 for (var column = 0; column < values.Length; column++)
@@ -369,6 +394,8 @@ public sealed class ExcelImportServiceTests
         string Balance, string Status, string Identifier)
     {
         public string SecondaryIdentifier { get; init; } = string.Empty;
+        public string? BaseAmount { get; init; }
+        public string? VatAmount { get; init; }
         public string IssueDate { get; init; } = "1405/07/14 01:00:00";
         public static SyntheticRow Credit(string tax, string name, string identifier,
             string total = "1,250,000", string balance = "1,000,000",

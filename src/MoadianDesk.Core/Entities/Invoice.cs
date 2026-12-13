@@ -15,6 +15,8 @@ public sealed class Invoice
     public FiscalYear? FiscalYear { get; set; }
     public int? FiscalQuarter { get; set; }
     public long TotalAmountRial { get; set; }
+    public long BaseAmountRial { get; set; }
+    public long VatAmountRial { get; set; }
     public long SystemSettlementBalanceRial { get; set; }
     public long InternalBalanceRial { get; set; }
     public bool IsVoided { get; set; }

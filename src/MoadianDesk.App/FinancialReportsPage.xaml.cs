@@ -114,8 +114,10 @@ public partial class FinancialReportsPage : WorkspacePage
                     PersianDateFormatter.Format(invoice.IssueDate),
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
                     invoice.FiscalYearJalaliYear is null ? "نامشخص" : $"{invoice.FiscalYearJalaliYear} / فصل {invoice.FiscalQuarter?.ToString() ?? "—"}",
-                    invoice.Person.DisplayName, invoice.TotalAmountRial,
-                    TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial),
+                    invoice.Person.DisplayName, invoice.TotalAmountRial, invoice.VatAmountRial,
+                    Math.Max(0, Math.Min(
+                        TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
+                        invoice.InternalBalanceRial)),
                     invoice.InternalBalanceRial, invoice.SystemStatus, state.Label, state.FilterKey,
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }
@@ -680,9 +682,10 @@ public partial class FinancialReportsPage : WorkspacePage
     private sealed record InvoiceReportRow(
         Guid Id, Guid PersonId, DateOnly? IssueDate, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
-        long TotalAmountRial, long SystemBalanceRial, long InternalBalanceRial,
+        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial, long InternalBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
     {
+        public string VatAmountLabel => VatAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string TotalAmountLabel => TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string SystemBalanceLabel => SystemBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string InternalBalanceLabel => InternalBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
