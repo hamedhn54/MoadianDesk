@@ -198,22 +198,22 @@
                             </Border>
                             <TextBlock Text="شاخص‌های کلیدی مالی" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
                             <UniformGrid Columns="3" Margin="0,0,0,18">
-                                <Border Style="{StaticResource Card}" Margin="0,0,9,9">
-                                    <StackPanel><TextBlock Text="مانده بدهی به تأمین‌کنندگان" Style="{StaticResource MutedText}"/><TextBlock x:Name="PurchaseBalanceText" Text="در حال محاسبه..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="PurchaseInvoiceCountText" Text="صورتحساب باز: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Blue}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
+                                <Border x:Name="PurchaseBalanceCard" Style="{StaticResource Card}" Margin="0,0,9,9" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="PurchaseBalance">
+                                    <StackPanel><TextBlock Text="مانده صورتحساب‌های خرید نسیه" Style="{StaticResource MutedText}"/><TextBlock x:Name="PurchaseBalanceText" Text="در حال محاسبه..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="PurchaseInvoiceCountText" Text="صورتحساب باز: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Blue}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,9,9">
-                                    <StackPanel><TextBlock Text="مانده مطالبات از مشتریان" Style="{StaticResource MutedText}"/><TextBlock x:Name="SalesBalanceText" Text="در حال محاسبه..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="SalesInvoiceCountText" Text="صورتحساب باز: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Green}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
+                                <Border x:Name="SalesBalanceCard" Style="{StaticResource Card}" Margin="0,0,9,9" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="SalesBalance">
+                                    <StackPanel><TextBlock Text="مانده صورتحساب‌های فروش نسیه" Style="{StaticResource MutedText}"/><TextBlock x:Name="SalesBalanceText" Text="در حال محاسبه..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="SalesInvoiceCountText" Text="صورتحساب باز: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Green}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,0,9">
+                                <Border x:Name="ReceiptsCard" Style="{StaticResource Card}" Margin="0,0,0,9" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="Receipts">
                                     <StackPanel><TextBlock Text="دریافت‌های دوره انتخاب‌شده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ReceiptsSummaryText" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="18" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="ReceiptCountText" Text="تعداد عملیات: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Green}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,9,0">
+                                <Border x:Name="PaymentsCard" Style="{StaticResource Card}" Margin="0,0,9,0" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="Payments">
                                     <StackPanel><TextBlock Text="پرداخت‌های دوره انتخاب‌شده" Style="{StaticResource MutedText}"/><TextBlock x:Name="PaymentsSummaryText" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="18" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="PaymentCountText" Text="تعداد عملیات: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Orange}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,9,0">
+                                <Border x:Name="PendingAllocationsCard" Style="{StaticResource Card}" Margin="0,0,9,0" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="PendingAllocations">
                                     <StackPanel><TextBlock Text="تخصیص‌های نیازمند پیگیری" Style="{StaticResource MutedText}"/><TextBlock x:Name="PendingAllocationsText" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="PendingAllocationAmountText" Text="مبلغ: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Orange}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}">
+                                <Border x:Name="DueChecksCard" Style="{StaticResource Card}" Cursor="Hand" MouseLeftButtonUp="DashboardCard_Click" Tag="DueChecks">
                                     <StackPanel><TextBlock Text="چک‌های در انتظار سررسید" Style="{StaticResource MutedText}"/><TextBlock x:Name="DueChecksText" Text="—" Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,10,0,4"/><TextBlock x:Name="DueChecksAmountText" Text="مبلغ: —" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><Border Height="3" Background="{StaticResource Brush.Red}" CornerRadius="2" Margin="0,13,0,0"/></StackPanel>
                                 </Border>
                             </UniformGrid>
@@ -239,7 +239,7 @@
                                 <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                                     <StackPanel>
                                         <TextBlock Text="آخرین عملیات مالی" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
-                                        <DataGrid x:Name="DashboardLatestOperationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230">
+                                        <DataGrid x:Name="DashboardLatestOperationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230" SelectionChanged="DashboardLatestOperationsGrid_SelectionChanged">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="تاریخ" Binding="{Binding Date}" Width="85"/>
                                                 <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
@@ -252,7 +252,7 @@
                                 <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0">
                                     <StackPanel>
                                         <TextBlock Text="اشخاص دارای بیشترین مانده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
-                                        <DataGrid x:Name="DashboardTopBalancesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230">
+                                        <DataGrid x:Name="DashboardTopBalancesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230" SelectionChanged="DashboardTopBalancesGrid_SelectionChanged">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
                                                 <DataGridTextColumn Header="نوع حساب" Binding="{Binding Role}" Width="90"/>
@@ -266,6 +266,29 @@
                                 <StackPanel>
                                     <TextBlock Text="موارد نیازمند پیگیری" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
                                     <TextBlock x:Name="DashboardAlertsText" Text="در حال بررسی موارد نیازمند پیگیری..." Foreground="{StaticResource Brush.Muted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="DashboardDetailsPanel" Style="{StaticResource Card}" Margin="0,0,0,14" Visibility="Collapsed">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock x:Name="DashboardDetailsTitle" Text="جزئیات" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock x:Name="DashboardDetailsSubtitle" Text="جزئیات اطلاعات انتخاب‌شده در همین داشبورد" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="بستن" Click="DashboardDetailsClose_Click" Padding="12,5" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <DataGrid x:Name="DashboardDetailsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MinHeight="130" MaxHeight="320" MouseDoubleClick="DashboardDetailsGrid_MouseDoubleClick">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="تاریخ" Binding="{Binding Date}" Width="95"/>
+                                            <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
+                                            <DataGridTextColumn Header="شماره / شرح" Binding="{Binding Reference}" Width="180"/>
+                                            <DataGridTextColumn Header="نوع" Binding="{Binding Type}" Width="100"/>
+                                            <DataGridTextColumn Header="مبلغ (ریال)" Binding="{Binding Amount}" Width="140"/>
+                                            <DataGridTextColumn Header="مانده (ریال)" Binding="{Binding Balance}" Width="140"/>
+                                            <DataGridTextColumn Header="وضعیت" Binding="{Binding Status}" Width="130"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
                                 </StackPanel>
                             </Border>
                             <TextBlock Text="MoadianDesk  •  مدیریت یکپارچه اطلاعات مالیاتی  •  توسعه‌دهنده: Hamed.HN" Foreground="#9AA3B2" FontSize="10" HorizontalAlignment="Center" Margin="0,12,0,0"/>
