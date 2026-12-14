@@ -135,6 +135,7 @@
             <Setter Property="EnableColumnVirtualization" Value="True" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
             <Setter Property="MaxHeight" Value="1000" />
             <Setter Property="RowHeaderWidth" Value="0" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
