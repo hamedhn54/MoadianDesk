@@ -365,6 +365,43 @@ public partial class MainWindow : Window
         await ShowDashboardPersonInvoiceDetailsAsync(row);
     }
 
+    private void DashboardChartZoom_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string sourceName }) return;
+        var source = sourceName switch
+        {
+            "DashboardPurchaseSalesChart" => (FrameworkElement)DashboardPurchaseSalesChart,
+            "DashboardPersonBalanceChart" => DashboardPersonBalanceChart,
+            "DashboardInvoiceStatusChart" => DashboardInvoiceStatusChart,
+            "DashboardAgingChart" => DashboardAgingChart,
+            _ => null
+        };
+        if (source is null) return;
+
+        var title = sourceName switch
+        {
+            "DashboardPurchaseSalesChart" => "روند ماهانه خرید و فروش",
+            "DashboardPersonBalanceChart" => "سهم اشخاص از مانده حساب‌ها",
+            "DashboardInvoiceStatusChart" => "وضعیت صورتحساب‌ها",
+            "DashboardAgingChart" => "طبقه‌بندی سنی مانده نسیه",
+            _ => "نمای بزرگ نمودار"
+        };
+        DashboardZoomTitle.Text = title;
+        DashboardZoomPreview.Background = new VisualBrush(source)
+        {
+            Stretch = System.Windows.Media.Stretch.Uniform,
+            AlignmentX = AlignmentX.Center,
+            AlignmentY = AlignmentY.Center
+        };
+        DashboardChartZoomOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void DashboardChartZoomClose_Click(object sender, RoutedEventArgs e)
+    {
+        DashboardChartZoomOverlay.Visibility = Visibility.Collapsed;
+        DashboardZoomPreview.Background = Brushes.White;
+    }
+
     private void DashboardDetailsClose_Click(object sender, RoutedEventArgs e)
     {
         DashboardDetailsPanel.Visibility = Visibility.Collapsed;
