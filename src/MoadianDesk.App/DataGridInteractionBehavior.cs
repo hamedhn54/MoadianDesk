@@ -39,7 +39,7 @@ public static class DataGridInteractionBehavior
         textFactory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
         textFactory.SetValue(TextBlock.FontSizeProperty, 10d);
         textFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        var rowBinding = new Binding("AlternationIndex")
+        var rowBinding = new Binding("(ItemsControl.AlternationIndex)")
         {
             RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
             Converter = new RowNumberConverter()
