@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -16,8 +18,11 @@ public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private LocalUserSession? _session;
+    private bool _allowCloseAfterExitBackup;
+    private bool _exitBackupInProgress;
 
     public bool RequestCompanySwitch { get; private set; }
+    public bool SkipExitBackup { get; set; }
 
     public MainWindow() : this(AccessControlContext.Current) { }
 
@@ -43,7 +48,49 @@ public partial class MainWindow : Window
         _dateTimer.Tick += (_, _) => UpdateCurrentDate();
         _dateTimer.Start();
         Closed += (_, _) => _dateTimer.Stop();
+        Closing += MainWindow_Closing;
         Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private async void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_allowCloseAfterExitBackup || SkipExitBackup || RequestCompanySwitch || _session?.Company is not { } company)
+            return;
+
+        e.Cancel = true;
+        if (_exitBackupInProgress) return;
+        _exitBackupInProgress = true;
+        _dateTimer.Stop();
+        try
+        {
+            var backupRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MoadianDesk", "Backups", "Automatic", company.Id.ToString("N"));
+            Directory.CreateDirectory(backupRoot);
+            var backupPath = Path.Combine(backupRoot,
+                $"company-{company.Id:N}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.mdbackup");
+            var databasePath = company.DatabasePath;
+            await Task.Run(() => new CompanyBackupService().CreateBackup(databasePath, backupPath, company));
+
+            // Keep the 30 most recent verified exit backups for this company.
+            foreach (var oldBackup in new DirectoryInfo(backupRoot).GetFiles("company-*.mdbackup")
+                         .OrderByDescending(file => file.CreationTimeUtc).Skip(30))
+            {
+                try { oldBackup.Delete(); } catch { }
+            }
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this,
+                $"تهیه نسخه پشتیبان خودکار هنگام خروج ناموفق بود.\n\nبرنامه بسته می‌شود، اما اطلاعات فعلی حذف یا جایگزین نشده‌اند.\n\nجزئیات: {exception.Message}",
+                "هشدار پشتیبان‌گیری خودکار", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _allowCloseAfterExitBackup = true;
+            _exitBackupInProgress = false;
+            Close();
+        }
     }
 
     private void ApplyPermissions()

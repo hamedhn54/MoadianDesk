@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
@@ -272,6 +273,131 @@ public sealed class MultiCompanyTests
             Assert.True(File.Exists(safetyBackup));
             Assert.True(File.Exists(firstCompany.DatabasePath));
             Assert.Single(await central.GetCompaniesAsync(admin));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task Central_restore_migrates_legacy_company_schema_before_validation()
+    {
+        var root = NewRoot();
+        var backupPath = Path.Combine(root, "legacy-company-schema.mdcentral");
+        var extractedCompanyPath = Path.Combine(root, "legacy-company.db");
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت قدیمی");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var company = Assert.Single(await central.GetCompaniesAsync(admin));
+
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = company.DatabasePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM SchemaVersions WHERE Version = 8;";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // Creating a full backup upgrades only its snapshot, not the live company database.
+            await central.CreateCentralBackupAsync(admin, backupPath);
+            await using (var liveDb = MoadianDatabase.CreateContext(company.DatabasePath))
+            {
+                var liveVersion = await liveDb.Database.SqlQueryRaw<int>(
+                    "SELECT COALESCE(MAX(\"Version\"), 0) AS \"Value\" FROM \"SchemaVersions\"").SingleAsync();
+                Assert.Equal(7, liveVersion);
+            }
+
+            // Simulate a full backup produced by an older app: company database schema v7.
+            var companyEntryName = $"companies/{Path.GetFileName(company.DatabasePath)}";
+            using (var archive = ZipFile.Open(backupPath, ZipArchiveMode.Update))
+            {
+                var oldEntry = archive.GetEntry(companyEntryName)!;
+                using (var input = oldEntry.Open())
+                using (var output = File.Create(extractedCompanyPath))
+                    await input.CopyToAsync(output);
+                oldEntry.Delete();
+
+                await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = extractedCompanyPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+                }.ToString()))
+                {
+                    await connection.OpenAsync();
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "DELETE FROM SchemaVersions WHERE Version = 8;";
+                    await command.ExecuteNonQueryAsync();
+                }
+
+                var newEntry = archive.CreateEntry(companyEntryName, CompressionLevel.Optimal);
+                using var inputStream = File.OpenRead(extractedCompanyPath);
+                using var outputStream = newEntry.Open();
+                await inputStream.CopyToAsync(outputStream);
+            }
+
+            await central.RestoreCentralBackupAsync(admin, backupPath);
+
+            await using var restoredDb = MoadianDatabase.CreateContext(company.DatabasePath);
+            var restoredVersion = await restoredDb.Database.SqlQueryRaw<int>(
+                "SELECT COALESCE(MAX(\"Version\"), 0) AS \"Value\" FROM \"SchemaVersions\"").SingleAsync();
+            Assert.Equal(8, restoredVersion);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task Central_backup_and_restore_round_trip_every_company_database()
+    {
+        var root = NewRoot();
+        var backupPath = Path.Combine(root, "full-system.mdcentral");
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت الف");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var companyA = Assert.Single(await central.GetCompaniesAsync(admin));
+            var companyB = await central.CreateCompanyAsync(admin, "شرکت ب");
+
+            await using (var dbA = MoadianDatabase.CreateContext(companyA.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbA);
+                dbA.Persons.Add(new Person { DisplayName = "اطلاعات اولیه شرکت الف" });
+                await dbA.SaveChangesAsync();
+            }
+            await using (var dbB = MoadianDatabase.CreateContext(companyB.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbB);
+                dbB.Persons.Add(new Person { DisplayName = "اطلاعات اولیه شرکت ب" });
+                await dbB.SaveChangesAsync();
+            }
+
+            await central.CreateCentralBackupAsync(admin, backupPath);
+
+            await using (var dbA = MoadianDatabase.CreateContext(companyA.DatabasePath))
+            {
+                dbA.Persons.RemoveRange(dbA.Persons);
+                dbA.Persons.Add(new Person { DisplayName = "تغییر بعد از پشتیبان شرکت الف" });
+                await dbA.SaveChangesAsync();
+            }
+            await using (var dbB = MoadianDatabase.CreateContext(companyB.DatabasePath))
+            {
+                dbB.Persons.RemoveRange(dbB.Persons);
+                dbB.Persons.Add(new Person { DisplayName = "تغییر بعد از پشتیبان شرکت ب" });
+                await dbB.SaveChangesAsync();
+            }
+
+            var safetyPath = await central.RestoreCentralBackupAsync(admin, backupPath);
+            Assert.True(File.Exists(safetyPath));
+
+            await using var restoredA = MoadianDatabase.CreateContext(companyA.DatabasePath);
+            await using var restoredB = MoadianDatabase.CreateContext(companyB.DatabasePath);
+            Assert.Equal("اطلاعات اولیه شرکت الف", await restoredA.Persons.Select(x => x.DisplayName).SingleAsync());
+            Assert.Equal("اطلاعات اولیه شرکت ب", await restoredB.Persons.Select(x => x.DisplayName).SingleAsync());
+            Assert.Equal(2, (await central.GetCompaniesAsync((await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!)).Count);
         }
         finally { DeleteRoot(root); }
     }

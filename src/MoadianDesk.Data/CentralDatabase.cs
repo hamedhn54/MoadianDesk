@@ -8,7 +8,8 @@ namespace MoadianDesk.Data;
 
 public sealed class CentralDatabase
 {
-    private sealed record CentralBackupManifest(int FormatVersion, int SchemaVersion, DateTime CreatedAtUtc);
+    private sealed record CentralBackupManifest(int FormatVersion, int SchemaVersion, DateTime CreatedAtUtc, IReadOnlyList<string> CompanyFiles);
+    
     private const int PasswordIterations = 600_000;
     private const int MaximumFailedLogins = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -719,15 +720,46 @@ public sealed class CentralDatabase
         {
             var snapshot = Path.Combine(tempRoot, "central.db");
             CopySqliteDatabase(CentralDatabasePath, snapshot);
-            ValidateCentralDatabase(snapshot, validateCompanyFiles: true);
+            ValidateCentralDatabase(snapshot, validateCompanyFiles: false);
+
+            var companyFiles = new List<string>();
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = snapshot, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+            }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT DatabaseFileName FROM Companies ORDER BY DatabaseFileName;";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    var fileName = reader.GetString(0);
+                    if (!string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
+                        throw new InvalidDataException("نام فایل پایگاه یکی از شرکت‌ها معتبر نیست.");
+                    var sourcePath = Path.Combine(CompaniesDirectory, fileName);
+                    if (!File.Exists(sourcePath))
+                        throw new FileNotFoundException($"پایگاه داده شرکت «{fileName}» پیدا نشد.", sourcePath);
+                    var companyDirectory = Path.Combine(tempRoot, "companies");
+                    Directory.CreateDirectory(companyDirectory);
+                    var companySnapshot = Path.Combine(companyDirectory, fileName);
+                    CopySqliteDatabase(sourcePath, companySnapshot);
+                    await UpgradeCompanyDatabaseAsync(companySnapshot, cancellationToken);
+                    ValidateCompanyDatabase(companySnapshot);
+                    companyFiles.Add(fileName);
+                }
+            }
+
             File.WriteAllText(Path.Combine(tempRoot, "manifest.json"),
-                JsonSerializer.Serialize(new CentralBackupManifest(1, 1, DateTime.UtcNow)));
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath))!);
-            if (File.Exists(destinationPath)) File.Delete(destinationPath);
-            ZipFile.CreateFromDirectory(tempRoot, destinationPath, CompressionLevel.Optimal, includeBaseDirectory: false);
-            await using var connection = await OpenAsync(cancellationToken);
-            await InsertAuditAsync(connection, null, actor.UserId, "CentralBackupCreated", Path.GetFileName(destinationPath), cancellationToken);
-            return destinationPath;
+                JsonSerializer.Serialize(new CentralBackupManifest(2, 1, DateTime.UtcNow, companyFiles)));
+            var fullDestination = Path.GetFullPath(destinationPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullDestination)!);
+            if (File.Exists(fullDestination)) File.Delete(fullDestination);
+            ZipFile.CreateFromDirectory(tempRoot, fullDestination, CompressionLevel.Optimal, includeBaseDirectory: false);
+            await using var auditConnection = await OpenAsync(cancellationToken);
+            await InsertAuditAsync(auditConnection, null, actor.UserId, "CentralBackupCreated",
+                Path.GetFileName(fullDestination), cancellationToken);
+            return fullDestination;
         }
         finally { TryDeleteDirectory(tempRoot); }
     }
@@ -738,64 +770,176 @@ public sealed class CentralDatabase
         DemandAdministrator(actor);
         var tempRoot = Path.Combine(Path.GetTempPath(), $"moadian-central-restore-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
-        var safetyPath = Path.Combine(BackupsDirectory, $"central-before-restore-{DateTime.UtcNow:yyyyMMdd-HHmmss}.db");
+        var safetyRoot = Path.Combine(BackupsDirectory, $"central-before-restore-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}");
+        Directory.CreateDirectory(safetyRoot);
+        var safetyCentral = Path.Combine(safetyRoot, "central.db");
+        var replacedCompanyFiles = new List<string>();
+        var replacedCentral = false;
         try
         {
             using (var archive = ZipFile.OpenRead(archivePath))
             {
-                if (archive.Entries.Count != 2 || archive.GetEntry("central.db") is null || archive.GetEntry("manifest.json") is null)
-                    throw new InvalidDataException("ساختار بسته پشتیبان مرکزی معتبر نیست.");
-                foreach (var entry in archive.Entries)
+                var manifestEntry = archive.GetEntry("manifest.json")
+                    ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی وجود ندارد.");
+                if (manifestEntry.Length <= 0 || manifestEntry.Length > 256 * 1024)
+                    throw new InvalidDataException("حجم شناسنامه پشتیبان مرکزی معتبر نیست.");
+                manifestEntry.ExtractToFile(Path.Combine(tempRoot, "manifest.json"), overwrite: false);
+                var centralEntry = archive.GetEntry("central.db")
+                    ?? throw new InvalidDataException("پایگاه مرکزی در بسته پشتیبان وجود ندارد.");
+                if (centralEntry.Length <= 0 || centralEntry.Length > 2L * 1024 * 1024 * 1024)
+                    throw new InvalidDataException("حجم پایگاه مرکزی در بسته پشتیبان معتبر نیست.");
+                centralEntry.ExtractToFile(Path.Combine(tempRoot, "central.db"), overwrite: false);
+
+                var manifest = JsonSerializer.Deserialize<CentralBackupManifest>(
+                    File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))
+                    ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی قابل خواندن نیست.");
+                if (manifest.SchemaVersion != 1 ||
+                    manifest.FormatVersion is not (1 or 2) ||
+                    (manifest.FormatVersion == 2 && (manifest.CompanyFiles is null || manifest.CompanyFiles.Count > 1000)))
+                    throw new InvalidDataException("نسخه یا ساختار بسته پشتیبان مرکزی پشتیبانی نمی‌شود.");
+
+                var manifestCompanyFiles = manifest.CompanyFiles ?? Array.Empty<string>();
+                var expectedEntries = new HashSet<string>(StringComparer.Ordinal)
                 {
-                    var target = entry.FullName == "central.db" ? Path.Combine(tempRoot, "central.db")
-                        : entry.FullName == "manifest.json" ? Path.Combine(tempRoot, "manifest.json")
-                        : throw new InvalidDataException("فایل اضافی در بسته پشتیبان مرکزی وجود دارد.");
-                    entry.ExtractToFile(target, overwrite: false);
+                    "manifest.json", "central.db"
+                };
+                foreach (var fileName in manifestCompanyFiles)
+                {
+                    if (string.IsNullOrWhiteSpace(fileName) ||
+                        !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+                        !expectedEntries.Add($"companies/{fileName}"))
+                        throw new InvalidDataException("فهرست فایل‌های شرکت‌ها در شناسنامه پشتیبان معتبر نیست.");
+                    var entry = archive.GetEntry($"companies/{fileName}")
+                        ?? throw new InvalidDataException($"فایل پشتیبان شرکت «{fileName}» موجود نیست.");
+                    if (entry.Length <= 0 || entry.Length > 4L * 1024 * 1024 * 1024)
+                        throw new InvalidDataException($"حجم فایل پشتیبان شرکت «{fileName}» معتبر نیست.");
+                    var companyDirectory = Path.Combine(tempRoot, "companies");
+                    Directory.CreateDirectory(companyDirectory);
+                    entry.ExtractToFile(Path.Combine(companyDirectory, fileName), overwrite: false);
                 }
+
+                if (archive.Entries.Count != expectedEntries.Count ||
+                    archive.Entries.Any(entry => !expectedEntries.Contains(entry.FullName)))
+                    throw new InvalidDataException("بسته پشتیبان شامل فایل اضافی یا ناشناخته است.");
             }
 
-            var manifest = JsonSerializer.Deserialize<CentralBackupManifest>(File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))
-                ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی قابل خواندن نیست.");
-            if (manifest.FormatVersion != 1 || manifest.SchemaVersion != 1) throw new InvalidDataException("نسخه بسته یا ساختار پشتیبان مرکزی پشتیبانی نمی‌شود.");
-            var restoredPath = Path.Combine(tempRoot, "central.db");
-            ValidateCentralDatabase(restoredPath, validateCompanyFiles: true);
+            var restoredCentral = Path.Combine(tempRoot, "central.db");
+            var restoredManifest = JsonSerializer.Deserialize<CentralBackupManifest>(
+                File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))!;
+            ValidateCentralDatabase(restoredCentral, validateCompanyFiles: restoredManifest.FormatVersion == 1);
+            var expectedCompanyFiles = new List<string>();
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = restoredCentral, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+            }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT DatabaseFileName FROM Companies ORDER BY DatabaseFileName;";
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) expectedCompanyFiles.Add(reader.GetString(0));
+            }
+
+            var restoredManifestCompanyFiles = restoredManifest.CompanyFiles ?? Array.Empty<string>();
+            if (restoredManifest.FormatVersion == 2)
+            {
+                if (!expectedCompanyFiles.OrderBy(x => x, StringComparer.Ordinal)
+                        .SequenceEqual(restoredManifestCompanyFiles.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal))
+                    throw new InvalidDataException("فهرست شرکت‌های پایگاه مرکزی با فایل‌های همراه پشتیبان مطابقت ندارد.");
+
+                foreach (var fileName in expectedCompanyFiles)
+                {
+                    var companySnapshot = Path.Combine(tempRoot, "companies", fileName);
+                    // Apply supported additive migrations to the extracted working copy before
+                    // validating/replacing it. The archive itself remains untouched.
+                    await UpgradeCompanyDatabaseAsync(companySnapshot, cancellationToken);
+                    ValidateCompanyDatabase(companySnapshot);
+                }
+            }
+            else
+            {
+                expectedCompanyFiles.Clear(); // Legacy format 1 only backed up central.db; company files remain in place.
+            }
 
             Directory.CreateDirectory(BackupsDirectory);
-            if (File.Exists(CentralDatabasePath)) CopySqliteDatabase(CentralDatabasePath, safetyPath);
-            var stagedPath = Path.Combine(RootDirectory, $"central-restore-{Guid.NewGuid():N}.db");
-            CopySqliteDatabase(restoredPath, stagedPath);
+            if (File.Exists(CentralDatabasePath))
+                CopySqliteDatabase(CentralDatabasePath, safetyCentral);
+            var safetyCompanies = Path.Combine(safetyRoot, "companies");
+            Directory.CreateDirectory(safetyCompanies);
+            foreach (var fileName in expectedCompanyFiles)
+            {
+                var currentPath = Path.Combine(CompaniesDirectory, fileName);
+                if (File.Exists(currentPath))
+                    CopySqliteDatabase(currentPath, Path.Combine(safetyCompanies, fileName));
+            }
+
+            // Stage and replace company databases before switching the central catalog.
+            foreach (var fileName in expectedCompanyFiles)
+            {
+                var target = Path.Combine(CompaniesDirectory, fileName);
+                var staged = Path.Combine(CompaniesDirectory, $"restore-{Guid.NewGuid():N}.tmp");
+                CopySqliteDatabase(Path.Combine(tempRoot, "companies", fileName), staged);
+                SqliteConnection.ClearAllPools();
+                if (File.Exists(target)) File.Replace(staged, target, null, ignoreMetadataErrors: true);
+                else File.Move(staged, target);
+                replacedCompanyFiles.Add(fileName);
+            }
+
+            var stagedCentral = Path.Combine(RootDirectory, $"central-restore-{Guid.NewGuid():N}.db");
+            CopySqliteDatabase(restoredCentral, stagedCentral);
             try
             {
                 PrepareCentralDatabaseForReplacement();
                 if (File.Exists(CentralDatabasePath))
-                    File.Replace(stagedPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
+                    File.Replace(stagedCentral, CentralDatabasePath, null, ignoreMetadataErrors: true);
                 else
-                    File.Move(stagedPath, CentralDatabasePath);
+                    File.Move(stagedCentral, CentralDatabasePath);
+                replacedCentral = true;
                 await InitializeAsync(cancellationToken);
                 ValidateCentralDatabase(CentralDatabasePath, validateCompanyFiles: true);
             }
-            catch
-            {
-                TryDelete(stagedPath);
-                if (File.Exists(safetyPath))
-                {
-                    var rollbackPath = Path.Combine(RootDirectory, $"central-rollback-{Guid.NewGuid():N}.db");
-                    CopySqliteDatabase(safetyPath, rollbackPath);
-                    PrepareCentralDatabaseForReplacement();
-                    if (File.Exists(CentralDatabasePath))
-                        File.Replace(rollbackPath, CentralDatabasePath, null, ignoreMetadataErrors: true);
-                    else
-                        File.Move(rollbackPath, CentralDatabasePath);
-                }
-                throw;
-            }
+            finally { TryDelete(stagedCentral); }
 
-            await using var connection = await OpenAsync(cancellationToken);
-            await InsertAuditAsync(connection, null, actor.UserId, "CentralBackupRestored",
+            await using var auditConnection = await OpenAsync(cancellationToken);
+            await InsertAuditAsync(auditConnection, null, actor.UserId, "CentralBackupRestored",
                 Path.GetFileName(archivePath), cancellationToken);
-            return safetyPath;
+            return safetyCentral;
         }
-        finally { TryDeleteDirectory(tempRoot); }
+        catch
+        {
+            // Restore the previous company files and central catalog if any replacement failed.
+            foreach (var fileName in replacedCompanyFiles)
+            {
+                var safetyCompany = Path.Combine(safetyRoot, "companies", fileName);
+                var target = Path.Combine(CompaniesDirectory, fileName);
+                if (!File.Exists(safetyCompany))
+                {
+                    TryDelete(target);
+                    continue;
+                }
+                var rollback = Path.Combine(CompaniesDirectory, $"rollback-{Guid.NewGuid():N}.db");
+                CopySqliteDatabase(safetyCompany, rollback);
+                SqliteConnection.ClearAllPools();
+                if (File.Exists(target)) File.Replace(rollback, target, null, ignoreMetadataErrors: true);
+                else File.Move(rollback, target);
+            }
+            if (replacedCentral && File.Exists(safetyCentral))
+            {
+                var rollback = Path.Combine(RootDirectory, $"central-rollback-{Guid.NewGuid():N}.db");
+                CopySqliteDatabase(safetyCentral, rollback);
+                PrepareCentralDatabaseForReplacement();
+                if (File.Exists(CentralDatabasePath)) File.Replace(rollback, CentralDatabasePath, null, ignoreMetadataErrors: true);
+                else File.Move(rollback, CentralDatabasePath);
+                await InitializeAsync(cancellationToken);
+            }
+            throw;
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+            // Keep the safety snapshot only when it contains a valid central database.
+            if (!File.Exists(safetyCentral)) TryDeleteDirectory(safetyRoot);
+        }
     }
 
     private void ValidateCentralDatabase(string path, bool validateCompanyFiles)
@@ -944,6 +1088,15 @@ public sealed class CentralDatabase
         SqliteConnection.ClearAllPools();
         TryDelete(CentralDatabasePath + "-wal");
         TryDelete(CentralDatabasePath + "-shm");
+    }
+
+    private static async Task UpgradeCompanyDatabaseAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException("فایل پایگاه شرکت برای ارتقا پیدا نشد.", path);
+
+        await using var db = MoadianDatabase.CreateContext(path);
+        await MoadianDatabase.InitializeAsync(db, cancellationToken);
     }
 
     private static void ValidateCompanyDatabase(string path)

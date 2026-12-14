@@ -42,6 +42,30 @@
                                 Background="#B42318" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
                     </StackPanel>
                 </Border>
+                <Border Background="White" BorderBrush="#D9E0EA" BorderThickness="1" CornerRadius="14" Padding="22" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="پشتیبان کامل سامانه و همه شرکت‌ها" FontSize="16" FontWeight="Bold" Foreground="#172B4D"/>
+                        <TextBlock Text="این نسخه شامل پایگاه مرکزی، کاربران، سطح دسترسی‌ها و پایگاه داده تمام شرکت‌های ثبت‌شده است. این عملیات فقط در اختیار مدیر اصلی قرار دارد."
+                                   Foreground="#475569" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                            <Button x:Name="CreateFullBackupButton" Content="تهیه پشتیبان کامل..." Click="CreateFullBackup_Click"
+                                    Height="40" Margin="0,0,8,0" Padding="14,7" Background="#183153" Foreground="White"
+                                    BorderThickness="0" FontWeight="SemiBold" Visibility="Collapsed"/>
+                            <Button x:Name="RestoreFullBackupButton" Content="بازیابی پشتیبان کامل..." Click="RestoreFullBackup_Click"
+                                    Height="40" Padding="14,7" Background="#B42318" Foreground="White"
+                                    BorderThickness="0" FontWeight="SemiBold" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Background="White" BorderBrush="#D9E0EA" BorderThickness="1" CornerRadius="14" Padding="22" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="پشتیبان‌گیری خودکار هنگام خروج" FontSize="16" FontWeight="Bold" Foreground="#172B4D"/>
+                        <TextBlock Text="با هر بار خروج عادی از برنامه، از پایگاه داده شرکت فعال نسخه پشتیبان تهیه می‌شود. هیچ پشتیبان زمان‌بندی‌شده یا هنگام شروع برنامه ساخته نمی‌شود. ۳۰ نسخه آخر هر شرکت نگهداری خواهد شد."
+                                   Foreground="#475569" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                        <TextBlock Text="محل ذخیره: پوشه محلی MoadianDesk\Backups\Automatic"
+                                   Foreground="#64748B" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
                 <Border Background="#EEF2F7" CornerRadius="9" Padding="13" Margin="0,16,0,0">
                     <TextBlock x:Name="StatusText" Foreground="#475569" TextWrapping="Wrap"
                                Text="وضعیت: آماده"/>
