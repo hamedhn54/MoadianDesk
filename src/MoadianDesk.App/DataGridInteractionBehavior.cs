@@ -9,12 +9,14 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Windows.Threading;
 
 namespace MoadianDesk.App;
 
 public static class DataGridInteractionBehavior
 {
-    private static readonly HashSet<DataGrid> InitializedGrids = [];
+    private static readonly ConditionalWeakTable<DataGrid, object> InitializedGrids = new();
     public static void Register()
     {
         EventManager.RegisterClassHandler(typeof(DataGrid), FrameworkElement.LoadedEvent,
@@ -23,23 +25,28 @@ public static class DataGridInteractionBehavior
 
     private static void DataGrid_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not DataGrid grid || !InitializedGrids.Add(grid)) return;
-        grid.AlternationCount = int.MaxValue;
+        if (sender is not DataGrid grid || InitializedGrids.TryGetValue(grid, out _)) return;
+        InitializedGrids.Add(grid, new object());
         grid.HeadersVisibility = DataGridHeadersVisibility.Column;
         grid.RowHeaderWidth = 0;
         AddRowNumberColumn(grid);
+        grid.LoadingRow += Grid_LoadingRow;
+        grid.ItemContainerGenerator.ItemsChanged += (_, _) => ScheduleVisibleRowNumberRefresh(grid);
+        grid.Sorting += (_, _) => ScheduleVisibleRowNumberRefresh(grid);
         grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
+        ScheduleVisibleRowNumberRefresh(grid);
     }
 
     private static void AddRowNumberColumn(DataGrid grid)
     {
-        if (grid.Columns.Count > 0 && Equals(grid.Columns[0].Header, "ردیف")) return;
+        for (var index = 0; index < grid.Columns.Count; index++)
+            if (Equals(grid.Columns[index].Header, "ردیف")) return;
         var textFactory = new FrameworkElementFactory(typeof(TextBlock));
         textFactory.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         textFactory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
         textFactory.SetValue(TextBlock.FontSizeProperty, 10d);
         textFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        var rowBinding = new Binding("(ItemsControl.AlternationIndex)")
+        var rowBinding = new Binding(nameof(DataGridRow.Header))
         {
             RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
             Converter = new RowNumberConverter()
@@ -55,6 +62,28 @@ public static class DataGridInteractionBehavior
             CellTemplate = new DataTemplate { VisualTree = textFactory }
         });
     }
+    private static void Grid_LoadingRow(object? sender, DataGridRowEventArgs e)
+    {
+        var index = e.Row.GetIndex();
+        e.Row.Header = index >= 0 ? index + 1 : null;
+    }
+
+    private static void ScheduleVisibleRowNumberRefresh(DataGrid grid)
+    {
+        grid.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+            new Action(() => RefreshVisibleRowNumbers(grid)));
+    }
+
+    private static void RefreshVisibleRowNumbers(DataGrid grid)
+    {
+        if (!grid.IsLoaded || grid.Items.Count == 0) return;
+        for (var index = 0; index < grid.Items.Count; index++)
+        {
+            if (grid.ItemContainerGenerator.ContainerFromIndex(index) is DataGridRow row)
+                row.Header = index + 1;
+        }
+    }
+
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid) return;
