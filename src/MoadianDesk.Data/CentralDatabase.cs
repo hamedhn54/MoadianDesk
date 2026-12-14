@@ -797,7 +797,7 @@ public sealed class CentralDatabase
                     (manifest.FormatVersion == 2 && (manifest.CompanyFiles is null || manifest.CompanyFiles.Count > 1000)))
                     throw new InvalidDataException("نسخه یا ساختار بسته پشتیبان مرکزی پشتیبانی نمی‌شود.");
 
-                var manifestCompanyFiles = manifest.CompanyFiles ?? [];
+                var manifestCompanyFiles = manifest.CompanyFiles ?? Array.Empty<string>();
                 var expectedEntries = new HashSet<string>(StringComparer.Ordinal)
                 {
                     "manifest.json", "central.db"
