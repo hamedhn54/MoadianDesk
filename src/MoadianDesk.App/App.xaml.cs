@@ -10,6 +10,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DataGridScrollBehavior.Register();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         _instanceMutex = new Mutex(initiallyOwned: true, name: "Local\\MoadianDesk.SingleInstance", createdNew: out var createdNew);

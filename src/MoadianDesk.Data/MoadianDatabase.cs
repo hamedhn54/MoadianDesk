@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
@@ -451,6 +453,96 @@ public static class MoadianDatabase
                 throw;
             }
         }
+
+        if (current < 8)
+        {
+            await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                if (!await HasColumnAsync(db, "Invoices", "BaseAmountRial", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Invoices" ADD COLUMN "BaseAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
+                if (!await HasColumnAsync(db, "Invoices", "VatAmountRial", cancellationToken))
+                    await db.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Invoices" ADD COLUMN "VatAmountRial" INTEGER NOT NULL DEFAULT 0;""", cancellationToken);
+
+                var legacyInvoices = await db.Invoices
+                    .Where(x => x.BaseAmountRial == 0 && x.TotalAmountRial > 0)
+                    .ToListAsync(cancellationToken);
+                foreach (var invoice in legacyInvoices)
+                {
+                    var (baseAmount, vatAmount) = ReadLegacyTaxAmounts(invoice.RawRowJson);
+                    if (baseAmount.HasValue && vatAmount.HasValue &&
+                        (decimal)baseAmount.Value + vatAmount.Value == invoice.TotalAmountRial)
+                    {
+                        invoice.BaseAmountRial = baseAmount.Value;
+                        invoice.VatAmountRial = vatAmount.Value;
+                    }
+                    else
+                    {
+                        // No source columns were retained for this legacy invoice.
+                        // Preserve its total without inventing a VAT rate.
+                        invoice.BaseAmountRial = invoice.TotalAmountRial;
+                        invoice.VatAmountRial = 0;
+                    }
+                }
+                await db.SaveChangesAsync(cancellationToken);
+                await db.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO "SchemaVersions" ("Version", "AppliedAtUtc")
+                    VALUES (8, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                    """, cancellationToken);
+                await db.Database.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await db.Database.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+    }
+
+    private static (long? BaseAmount, long? VatAmount) ReadLegacyTaxAmounts(string? rawRowJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawRowJson)) return (null, null);
+        try
+        {
+            using var document = JsonDocument.Parse(rawRowJson);
+            long? baseAmount = null;
+            long? vatAmount = null;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                var separator = property.Name.IndexOf(':');
+                var header = separator >= 0 ? property.Name[(separator + 1)..] : property.Name;
+                if (property.Value.ValueKind != JsonValueKind.String) continue;
+                var rawValue = property.Value.GetString();
+                if (header.Contains("مجموع بهای کالا و خدمات", StringComparison.Ordinal) &&
+                    header.Contains("بدون مالیات", StringComparison.Ordinal) &&
+                    TryParseStoredRial(rawValue, out var parsedBase))
+                    baseAmount = parsedBase;
+                else if (header.Contains("مالیات بر ارزش افزوده", StringComparison.Ordinal) &&
+                         TryParseStoredRial(rawValue, out var parsedVat))
+                    vatAmount = parsedVat;
+            }
+            return (baseAmount, vatAmount);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static bool TryParseStoredRial(string? value, out long amount)
+    {
+        amount = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var digits = new System.Text.StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is >= '۰' and <= '۹') digits.Append((char)('0' + character - '۰'));
+            else if (character is >= '٠' and <= '٩') digits.Append((char)('0' + character - '٠'));
+            else if (character is >= '0' and <= '9' || character == '-') digits.Append(character);
+        }
+        return long.TryParse(digits.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out amount);
     }
 
     private static async Task ReverseLegacyBouncedCheckAllocationsAsync(
@@ -514,6 +606,10 @@ public static class MoadianDatabase
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalYearJalaliYear'""",
             ("Invoices", "FiscalQuarter") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'FiscalQuarter'""",
+            ("Invoices", "BaseAmountRial") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'BaseAmountRial'""",
+            ("Invoices", "VatAmountRial") =>
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('Invoices') WHERE name = 'VatAmountRial'""",
             ("ImportBatches", "FiscalYearJalaliYear") =>
                 """SELECT COUNT(*) AS "Value" FROM pragma_table_info('ImportBatches') WHERE name = 'FiscalYearJalaliYear'""",
             ("ImportBatches", "FiscalQuarter") =>

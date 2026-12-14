@@ -86,6 +86,17 @@
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#AAB9CE" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Blue}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.58" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="{x:Type ComboBoxItem}">
             <Setter Property="Padding" Value="10,7" />
@@ -118,10 +129,13 @@
             <Setter Property="CanUserResizeRows" Value="False" />
             <Setter Property="SelectionMode" Value="Single" />
             <Setter Property="SelectionUnit" Value="FullRow" />
+            <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
             <Setter Property="RowHeaderWidth" Value="0" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
         <Style TargetType="{x:Type DataGridColumnHeader}">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="برای مرتب‌سازی بر اساس این ستون کلیک کنید." />
             <Setter Property="Background" Value="#EEF2F7" />
             <Setter Property="Foreground" Value="#46556C" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -166,6 +180,7 @@
             <Setter Property="Padding" Value="0" />
         </Style>
         <Style TargetType="{x:Type TabItem}">
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
             <Setter Property="Background" Value="#E9EDF3" />
             <Setter Property="Padding" Value="11,6" />
@@ -228,6 +243,7 @@
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ButtonChrome" Property="Opacity" Value="0.55" />
+                                <Setter Property="Cursor" Value="Arrow" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

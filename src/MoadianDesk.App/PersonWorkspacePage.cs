@@ -113,11 +113,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
 
         var balanceGrid = new Grid { Margin = new Thickness(0, 10, 0, 12), Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed };
         balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        var internalCard = BalanceCard("مانده داخلی " + BalanceTitle, _internalAmount, _internalDetails, "#EAF4F0");
-        var systemCard = BalanceCard("مانده سامانه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
-        Grid.SetColumn(internalCard, 0); Grid.SetColumn(systemCard, 1);
-        balanceGrid.Children.Add(internalCard); balanceGrid.Children.Add(systemCard);
+        var systemCard = BalanceCard("مانده تسویه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
+        balanceGrid.Children.Add(systemCard);
         Grid.SetRow(balanceGrid, 1); root.Children.Add(balanceGrid);
 
         var tabs = new TabControl { Background = BrushResource("Brush.Canvas"), BorderThickness = new Thickness(0) };
@@ -179,7 +176,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
         }
         panel.Children.Add(metrics);
         panel.Children.Add(SectionLabel("آخرین عملیات مالی"));
-        var recent = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 35, FontSize = 11, MinHeight = 190, ItemsSource = _transactions };
+        var recent = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 35, FontSize = 11, MinHeight = 260, ItemsSource = _transactions };
+        SetHandCursorForRows(recent);
         AddColumn(recent, "تاریخ", "Date", 120); AddColumn(recent, "نوع عملیات", "Direction", 110);
         AddColumn(recent, "روش", "Method", 130); AddColumn(recent, "مبلغ (ریال)", "Amount", 150);
         recent.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(recent.SelectedItem as TransactionRow);
@@ -205,6 +203,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         DockPanel.SetDock(toolbar, Dock.Top); panel.Children.Add(toolbar);
         ConfigureInvoiceGrid();
         panel.Children.Add(_invoiceGrid);
+        SetHandCursorForRows(_invoiceGrid);
         _invoiceGrid.MouseDoubleClick += (_, _) =>
         {
             if (_invoiceGrid.SelectedItem is InvoiceRow row) InvoiceOpenRequested?.Invoke(row.Id, row.TaxNumber);
@@ -243,13 +242,23 @@ public sealed class PersonWorkspacePage : WorkspacePage
         return new TabItem { Header = "تاریخچه و رویدادها", Content = panel };
     }
 
+    private static void SetHandCursorForRows(DataGrid grid)
+    {
+        var style = new Style(typeof(DataGridRow))
+        {
+            BasedOn = Application.Current?.Resources[typeof(DataGridRow)] as Style
+        };
+        style.Setters.Add(new Setter(Control.CursorProperty, Cursors.Hand));
+        grid.RowStyle = style;
+    }
+
     private void ConfigureInvoiceGrid()
     {
         AddColumn(_invoiceGrid, "شماره مالیاتی", "TaxNumber", 220);
         AddColumn(_invoiceGrid, "سال", "Year", 65); AddColumn(_invoiceGrid, "فصل", "Quarter", 85);
-        AddColumn(_invoiceGrid, "تاریخ صدور", "Date", 105); AddColumn(_invoiceGrid, "مبلغ کل (ریال)", "Total", 130);
-        AddColumn(_invoiceGrid, "مانده سامانه (ریال)", "SystemBalance", 145);
-        AddColumn(_invoiceGrid, "مانده داخلی (ریال)", "InternalBalance", 145);
+        AddColumn(_invoiceGrid, "تاریخ صدور", "Date", 105); AddColumn(_invoiceGrid, "مبلغ ارزش افزوده (ریال)", "VatAmount", 145);
+        AddColumn(_invoiceGrid, "مبلغ کل (ریال)", "Total", 130);
+        AddColumn(_invoiceGrid, "مانده تسویه (ریال)", "SystemBalance", 145);
         AddColumn(_invoiceGrid, "وضعیت سامانه", "Status", 135);
     }
 
@@ -314,12 +323,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _identity.Text = $"{(_person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" : _person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع نامشخص")}  ·  شناسه: {PrimaryIdentifier(_person)}";
             _identityDetails.Child = BuildIdentityDetails(_person);
             var validInvoices = _personInvoices.Where(IsOperationalInvoice).ToList();
-            var internalBalance = validInvoices.Sum(x => x.InternalBalanceRial);
-            var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.AddTenPercentVat(x.SystemSettlementBalanceRial));
-            _internalAmount.Text = FormatRial(internalBalance);
+            var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
             _systemAmount.Text = FormatRial(systemBalance);
-            _internalDetails.Child = BuildBalanceDetails(validInvoices, false);
-            _systemDetails.Child = BuildBalanceDetails(validInvoices, true);
+            _systemDetails.Child = BuildBalanceDetails(validInvoices);
 
             foreach (var invoice in _personInvoices)
                 _invoices.Add(new InvoiceRow(invoice));
@@ -440,15 +446,17 @@ public sealed class PersonWorkspacePage : WorkspacePage
         return new Border { Child = grid };
     }
 
-    private Border BuildBalanceDetails(List<Invoice> invoices, bool system)
+    private Border BuildBalanceDetails(List<Invoice> invoices)
     {
         var grid = new UniformGrid { Columns = 3 };
         var current = JalaliFiscalCalendar.GetPeriod(DateOnly.FromDateTime(DateTime.Today)).Year;
-        var opening = invoices.Where(x => x.FiscalYearJalaliYear < current).Sum(x => system ? TaxAmountCalculator.AddTenPercentVat(x.SystemSettlementBalanceRial) : x.InternalBalanceRial);
-        var currentYear = invoices.Where(x => x.FiscalYearJalaliYear == current).Sum(x => system ? TaxAmountCalculator.AddTenPercentVat(x.SystemSettlementBalanceRial) : x.InternalBalanceRial);
+        var opening = invoices.Where(x => x.FiscalYearJalaliYear < current).Sum(x =>
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
+        var currentYear = invoices.Where(x => x.FiscalYearJalaliYear == current).Sum(x =>
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
         AddInfo(grid, "مانده سال‌های قبل", FormatRial(opening));
         AddInfo(grid, "مانده سال جاری", FormatRial(currentYear));
-        AddInfo(grid, "تعداد صورتحساب‌های باز", invoices.Count(x => system ? x.SystemSettlementBalanceRial > 0 : x.InternalBalanceRial > 0).ToString("N0"));
+        AddInfo(grid, "تعداد صورتحساب‌های باز", invoices.Count(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial) > 0).ToString("N0"));
         return new Border { Child = grid };
     }
 
@@ -475,16 +483,16 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private static TextBlock SectionLabel(string text) => new() { Text = text, FontSize = 14, FontWeight = FontWeights.Bold, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 0, 0, 9) };
     private static Brush BrushResource(string key) => (Brush)Application.Current.FindResource(key);
     private static string FormatRial(long value) => $"{value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال";
-    private static DataGrid CreateGrid() => new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, RowHeight = 38, FontSize = 11, Background = Brushes.White, AlternatingRowBackground = new SolidColorBrush(Color.FromRgb(247, 249, 252)), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private static DataGrid CreateGrid() => new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, RowHeight = 38, FontSize = 11, MinHeight = 360, Background = Brushes.White, AlternatingRowBackground = new SolidColorBrush(Color.FromRgb(247, 249, 252)), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private static void AddColumn(DataGrid grid, string header, string binding, double width) =>
         grid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width), IsReadOnly = true });
 
-    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string Total, string SystemBalance, string InternalBalance, string Status, string Search)
+    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string VatAmount, string Total, string SystemBalance, string Status, string Search)
     {
         public InvoiceRow(Invoice x) : this(x.Id, x.TaxInvoiceNumber, x.FiscalYearJalaliYear, x.FiscalQuarter?.ToString() ?? "—",
-            PersianDateFormatter.Format(x.IssueDate), x.TotalAmountRial.ToString("N0"),
-            TaxAmountCalculator.AddTenPercentVat(x.SystemSettlementBalanceRial).ToString("N0"),
-            x.InternalBalanceRial.ToString("N0"), x.SystemStatus,
+            PersianDateFormatter.Format(x.IssueDate), x.VatAmountRial.ToString("N0"), x.TotalAmountRial.ToString("N0"),
+            TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial).ToString("N0"),
+            x.SystemStatus,
             $"{x.TaxInvoiceNumber} {x.SystemStatus} {x.FiscalYearJalaliYear}") { }
     }
     private sealed record TransactionRow(Guid Id, string Date, string Direction, string Method, string Amount, string Allocated, string Description)

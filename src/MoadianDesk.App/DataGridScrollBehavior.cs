@@ -12,18 +12,14 @@ internal static class DataGridScrollBehavior
     public static void Register()
     {
         if (_registered) return;
-        EventManager.RegisterClassHandler(
-            typeof(DataGrid),
-            UIElement.PreviewMouseWheelEvent,
-            new MouseWheelEventHandler(OnPreviewMouseWheel),
-            handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(DataGrid), UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(OnPreviewMouseWheel), true);
         _registered = true;
     }
 
     private static void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not DataGrid grid || e.Delta == 0) return;
-
         var inner = FindDescendantScrollViewer(grid);
         var outer = FindAncestorScrollViewer(grid);
         var direction = e.Delta > 0 ? -1 : 1;
@@ -33,11 +29,9 @@ internal static class DataGridScrollBehavior
             var canScrollInner = direction < 0
                 ? inner.VerticalOffset > 0.5
                 : inner.VerticalOffset < inner.ScrollableHeight - 0.5;
-
             if (canScrollInner)
             {
-                var next = Math.Clamp(inner.VerticalOffset - (e.Delta * 0.45), 0, inner.ScrollableHeight);
-                inner.ScrollToVerticalOffset(next);
+                inner.ScrollToVerticalOffset(Math.Clamp(inner.VerticalOffset - e.Delta * 0.45, 0, inner.ScrollableHeight));
                 e.Handled = true;
                 return;
             }
@@ -45,16 +39,14 @@ internal static class DataGridScrollBehavior
 
         if (outer is not null && outer.ScrollableHeight > 0.5)
         {
-            var next = Math.Clamp(outer.VerticalOffset - (e.Delta * 0.45), 0, outer.ScrollableHeight);
-            outer.ScrollToVerticalOffset(next);
+            outer.ScrollToVerticalOffset(Math.Clamp(outer.VerticalOffset - e.Delta * 0.45, 0, outer.ScrollableHeight));
             e.Handled = true;
         }
     }
 
     private static ScrollViewer? FindDescendantScrollViewer(DependencyObject root)
     {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
             if (child is ScrollViewer viewer) return viewer;

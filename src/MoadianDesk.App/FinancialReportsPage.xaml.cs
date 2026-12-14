@@ -31,7 +31,7 @@ public partial class FinancialReportsPage : WorkspacePage
     private TextBlock _managementPendingChecksText = null!;
     private TextBlock _managementPurchaseTotalText = null!;
     private TextBlock _managementSalesTotalText = null!;
-    private readonly List<(Border Panel, Func<(string Label, long Value)[]> ValuesFactory)> _managementCharts = [];
+    private readonly List<(Border Panel, Func<(string Label, long Value)[]> ValuesFactory, Action<string> OpenDetails)> _managementCharts = [];
 
     public FinancialReportsPage()
     {
@@ -114,9 +114,9 @@ public partial class FinancialReportsPage : WorkspacePage
                     PersianDateFormatter.Format(invoice.IssueDate),
                     invoice.FiscalYearJalaliYear, invoice.FiscalQuarter,
                     invoice.FiscalYearJalaliYear is null ? "نامشخص" : $"{invoice.FiscalYearJalaliYear} / فصل {invoice.FiscalQuarter?.ToString() ?? "—"}",
-                    invoice.Person.DisplayName, invoice.TotalAmountRial,
-                    TaxAmountCalculator.AddTenPercentVat(invoice.SystemSettlementBalanceRial),
-                    invoice.InternalBalanceRial, invoice.SystemStatus, state.Label, state.FilterKey,
+                    invoice.Person.DisplayName, invoice.TotalAmountRial, invoice.VatAmountRial,
+                    TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
+                    invoice.SystemStatus, state.Label, state.FilterKey,
                     invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse));
             }
 
@@ -285,7 +285,6 @@ public partial class FinancialReportsPage : WorkspacePage
         InvoiceCountText.Text = rows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         InvoiceTotalText.Text = FormatRial(rows.Sum(x => x.TotalAmountRial));
         InvoiceSystemBalanceText.Text = FormatRial(rows.Sum(x => x.SystemBalanceRial));
-        InvoiceInternalBalanceText.Text = FormatRial(rows.Where(x => x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial));
     }
 
     private void UpdateTransactionSummary()
@@ -496,7 +495,7 @@ public partial class FinancialReportsPage : WorkspacePage
         root.Children.Add(heading);
         var firstRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 10) };
         _managementInvoiceCountText = AddManagementCard(firstRow, "تعداد صورتحساب‌ها");
-        _managementOutstandingText = AddManagementCard(firstRow, "مانده باز ثبت‌شده در برنامه");
+        _managementOutstandingText = AddManagementCard(firstRow, "مانده تسویه");
         _managementPaymentText = AddManagementCard(firstRow, "مجموع پرداخت‌های ثبت‌شده");
         _managementReceiptText = AddManagementCard(firstRow, "مجموع دریافت‌های ثبت‌شده");
         Grid.SetRow(firstRow, 1); root.Children.Add(firstRow);
@@ -511,11 +510,12 @@ public partial class FinancialReportsPage : WorkspacePage
         charts.ColumnDefinitions.Add(new ColumnDefinition());
         charts.RowDefinitions.Add(new RowDefinition());
         charts.RowDefinitions.Add(new RowDefinition());
-        charts.Children.Add(BuildChartPanel("مانده باز نسیه به تفکیک خرید و فروش", () =>
+        charts.Children.Add(BuildChartPanel("مانده تسویه نسیه به تفکیک خرید و فروش", () =>
         [
-            ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial)),
-            ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.InternalBalanceRial))
-        ]));
+            ("خرید", _invoiceRows.Where(x => x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial)),
+            ("فروش", _invoiceRows.Where(x => x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.SystemBalanceRial))
+        ], label => ShowInvoiceManagementDetails($"صورتحساب‌های دارای مانده - {label}",
+            _invoiceRows.Where(x => x.DirectionLabel == label && x.IsOperationallyEligible && x.SystemBalanceRial > 0))));
         var allocationChart = BuildChartPanel("تخصیص‌ها و پرداخت / دریافت تأییدشده", () =>
         [
             ("پرداخت تأییدشده", _transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.ConfirmedRial)),
@@ -523,7 +523,21 @@ public partial class FinancialReportsPage : WorkspacePage
             ("در انتظار واکنش", _transactionRows.Sum(x => x.PendingRial)),
             ("بدون پاسخ", _transactionRows.Sum(x => x.NoResponseRial)),
             ("ردشده", _transactionRows.Sum(x => x.RejectedRial))
-        ]);
+        ], label =>
+        {
+            var rows = _transactionRows.Where(x => label switch
+            {
+                "پرداخت تأییدشده" => x.DirectionFilter == "Payment" && x.ConfirmedRial > 0,
+                "دریافت تأییدشده" => x.DirectionFilter == "Receipt" && x.ConfirmedRial > 0,
+                "در انتظار واکنش" => x.PendingRial > 0,
+                "بدون پاسخ" => x.NoResponseRial > 0,
+                "ردشده" => x.RejectedRial > 0,
+                _ => false
+            }).Select(x => new ManagementDetailRow(x.DateLabel, x.PersonName, x.MethodLabel,
+                x.DirectionLabel, x.AmountRial, x.ConfirmedRial,
+                $"تأیید: {FormatRial(x.ConfirmedRial)} | انتظار: {FormatRial(x.PendingRial)} | بدون پاسخ: {FormatRial(x.NoResponseRial)} | رد: {FormatRial(x.RejectedRial)}"));
+            ShowManagementDetails($"جزئیات {label}", rows);
+        });
         Grid.SetColumn(allocationChart, 1); charts.Children.Add(allocationChart);
         var checkChart = BuildChartPanel("وضعیت چک‌ها بر اساس مبلغ", () =>
         [
@@ -531,14 +545,28 @@ public partial class FinancialReportsPage : WorkspacePage
             ("وصول‌شده", _checkRows.Where(x => x.StatusFilter == "Cleared").Sum(x => x.AmountRial)),
             ("برگشتی", _checkRows.Where(x => x.StatusFilter == "Bounced").Sum(x => x.AmountRial)),
             ("باطل‌شده", _checkRows.Where(x => x.StatusFilter == "Cancelled").Sum(x => x.AmountRial))
-        ]);
+        ], label =>
+        {
+            var key = label switch { "در انتظار" => "Pending", "وصول‌شده" => "Cleared", "برگشتی" => "Bounced", "باطل‌شده" => "Cancelled", _ => "" };
+            var rows = _checkRows.Where(x => x.StatusFilter == key).Select(x =>
+                new ManagementDetailRow(x.DueDateLabel, x.PersonName, x.CheckNumber, x.DirectionLabel,
+                    x.AmountRial, 0, x.StatusLabel));
+            ShowManagementDetails($"چک‌های {label}", rows);
+        });
         Grid.SetRow(checkChart, 1); charts.Children.Add(checkChart);
         var quarterChart = BuildChartPanel("مقایسه مبلغ صورتحساب‌های خرید و فروش بر اساس فصل", () =>
             Enumerable.Range(1, 4).SelectMany(q => new[]
             {
                 ($"فصل {q} خرید", _invoiceRows.Where(x => x.FiscalQuarter == q && x.DirectionLabel == "خرید" && x.IsOperationallyEligible).Sum(x => x.TotalAmountRial)),
                 ($"فصل {q} فروش", _invoiceRows.Where(x => x.FiscalQuarter == q && x.DirectionLabel == "فروش" && x.IsOperationallyEligible).Sum(x => x.TotalAmountRial))
-            }).ToArray());
+            }).ToArray(), label =>
+            {
+                var parts = label.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 3 || !int.TryParse(parts[1], out var quarter)) return;
+                var direction = parts[2];
+                ShowInvoiceManagementDetails($"صورتحساب‌های {direction} فصل {quarter}",
+                    _invoiceRows.Where(x => x.FiscalQuarter == quarter && x.DirectionLabel == direction && x.IsOperationallyEligible));
+            });
         Grid.SetRow(quarterChart, 1); Grid.SetColumn(quarterChart, 1); charts.Children.Add(quarterChart);
         Grid.SetRow(charts, 3); root.Children.Add(charts);
 
@@ -551,16 +579,28 @@ public partial class FinancialReportsPage : WorkspacePage
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        layout.Children.Add(new TextBlock { Text = "اشخاص با بیشترین مانده باز", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+        layout.Children.Add(new TextBlock { Text = "اشخاص با بیشترین مانده تسویه", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
         var peopleGrid = new DataGrid
         {
             ItemsSource = _managementPeople, AutoGenerateColumns = false, IsReadOnly = true,
             CanUserAddRows = false, RowHeight = 34, HeadersVisibility = DataGridHeadersVisibility.Column,
-            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, FlowDirection = FlowDirection.RightToLeft
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, FlowDirection = FlowDirection.RightToLeft,
+            SelectionMode = DataGridSelectionMode.Single
+        };
+        peopleGrid.RowStyle = new Style(typeof(DataGridRow))
+        {
+            BasedOn = Application.Current.TryFindResource(typeof(DataGridRow)) as Style
+        };
+        peopleGrid.RowStyle.Setters.Add(new Setter(Control.CursorProperty, System.Windows.Input.Cursors.Hand));
+        peopleGrid.SelectionChanged += (_, _) =>
+        {
+            if (peopleGrid.SelectedItem is not PersonBalanceReportRow person) return;
+            ShowInvoiceManagementDetails($"صورتحساب‌های دارای مانده - {person.PersonName}",
+                _invoiceRows.Where(x => x.PersonId == person.PersonId && x.IsOperationallyEligible && x.SystemBalanceRial > 0));
         };
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "شخص / شرکت", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.PersonName)), Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
         peopleGrid.Columns.Add(new DataGridTextColumn { Header = "تعداد صورتحساب باز", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.InvoiceCount)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده باز (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        peopleGrid.Columns.Add(new DataGridTextColumn { Header = "مانده تسویه (ریال)", Binding = new System.Windows.Data.Binding(nameof(PersonBalanceReportRow.BalanceLabel)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         Grid.SetRow(peopleGrid, 1); layout.Children.Add(peopleGrid); panel.Child = layout;
         Grid.SetRow(panel, 4); root.Children.Add(panel);
         return new TabItem { Header = "نمای مدیریتی", Content = new ScrollViewer
@@ -571,7 +611,7 @@ public partial class FinancialReportsPage : WorkspacePage
         } };
     }
 
-    private Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory)
+    private Border BuildChartPanel(string title, Func<(string Label, long Value)[]> valuesFactory, Action<string> openDetails)
     {
         var panel = new Border
         {
@@ -580,22 +620,22 @@ public partial class FinancialReportsPage : WorkspacePage
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12), Margin = new Thickness(0, 0, 8, 8)
         };
-        _managementCharts.Add((panel, valuesFactory));
-        RenderChartPanel(panel, title, valuesFactory());
+        _managementCharts.Add((panel, valuesFactory, openDetails));
+        RenderChartPanel(panel, title, valuesFactory(), openDetails);
         return panel;
     }
 
     private void RefreshManagementCharts()
     {
-        foreach (var (panel, valuesFactory) in _managementCharts)
+        foreach (var (panel, valuesFactory, openDetails) in _managementCharts)
         {
             var title = (panel.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text
                 ?? string.Empty;
-            RenderChartPanel(panel, title, valuesFactory());
+            RenderChartPanel(panel, title, valuesFactory(), openDetails);
         }
     }
 
-    private static void RenderChartPanel(Border panel, string title, (string Label, long Value)[] sourceValues)
+    private static void RenderChartPanel(Border panel, string title, (string Label, long Value)[] sourceValues, Action<string> openDetails)
     {
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold,
@@ -612,7 +652,12 @@ public partial class FinancialReportsPage : WorkspacePage
         {
             foreach (var item in values)
             {
-                var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+                var row = new Grid { Margin = new Thickness(0, 3, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = $"مشاهده جزئیات: {item.Label}" };
+                ToolTipService.SetInitialShowDelay(row, 0);
+                row.MouseEnter += (_, _) => row.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(241, 245, 250));
+                row.MouseLeave += (_, _) => row.Background = System.Windows.Media.Brushes.Transparent;
+                row.MouseLeftButtonUp += (_, e) => { openDetails(item.Label); e.Handled = true; };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -634,6 +679,80 @@ public partial class FinancialReportsPage : WorkspacePage
         panel.Child = stack;
     }
 
+    private void ShowInvoiceManagementDetails(string title, IEnumerable<InvoiceReportRow> source)
+    {
+        var rows = source.OrderByDescending(x => x.SystemBalanceRial).Select(x =>
+            new ManagementDetailRow(x.IssueDateLabel, x.PersonName, x.TaxNumber, x.DirectionLabel,
+                x.TotalAmountRial, x.SystemBalanceRial, x.SystemStatus + " | " + x.StateLabel));
+        ShowManagementDetails(title, rows);
+    }
+
+    private void ShowManagementDetails(string title, IEnumerable<ManagementDetailRow> source)
+    {
+        var rows = source.ToList();
+        var window = new Window
+        {
+            Title = title, Width = 1120, Height = 680, MinWidth = 850, MinHeight = 480,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = Window.GetWindow(this), FlowDirection = FlowDirection.RightToLeft,
+            Background = System.Windows.Media.Brushes.White, FontFamily = new System.Windows.Media.FontFamily("Segoe UI")
+        };
+        var root = new DockPanel { Margin = new Thickness(18) };
+        var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        heading.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.Bold,
+            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 43, 64)) });
+        heading.Children.Add(new TextBlock { Text = $"تعداد ردیف‌ها: {rows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} | برای مرتب‌سازی روی عنوان ستون کلیک کنید.",
+            Margin = new Thickness(0, 5, 0, 0), Foreground = System.Windows.Media.Brushes.Gray, FontSize = 11 });
+        DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
+        var grid = new DataGrid
+        {
+            ItemsSource = rows, AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            CanUserSortColumns = true, CanUserResizeColumns = true, HeadersVisibility = DataGridHeadersVisibility.Column,
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, RowHeight = 38,
+            ClipboardCopyMode = DataGridClipboardCopyMode.IncludeHeader, MinHeight = 300
+        };
+        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new Binding(nameof(ManagementDetailRow.Date)), Width = 105 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شخص / شرکت", Binding = new Binding(nameof(ManagementDetailRow.Person)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شماره / مرجع", Binding = new Binding(nameof(ManagementDetailRow.Reference)), Width = new DataGridLength(1.4, DataGridLengthUnitType.Star) });
+        grid.Columns.Add(new DataGridTextColumn { Header = "نوع", Binding = new Binding(nameof(ManagementDetailRow.Type)), Width = 105 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new Binding(nameof(ManagementDetailRow.AmountLabel)), Width = 145 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مانده / تخصیص (ریال)", Binding = new Binding(nameof(ManagementDetailRow.BalanceLabel)), Width = 155 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "وضعیت / توضیحات", Binding = new Binding(nameof(ManagementDetailRow.Status)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
+        var gridHost = new Grid();
+        gridHost.Children.Add(grid);
+        if (rows.Count == 0)
+            gridHost.Children.Add(new TextBlock
+            {
+                Text = "برای این بخش اطلاعاتی وجود ندارد.",
+                Foreground = System.Windows.Media.Brushes.Gray,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            });
+        root.Children.Add(gridHost);
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        var close = new Button { Content = "بستن", Padding = new Thickness(18, 8, 18, 8), MinWidth = 90 };
+        close.Click += (_, _) => window.Close();
+        var export = new Button { Content = "خروجی Excel", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
+        export.Click += (_, _) =>
+        {
+            try { ReportOutputService.ExportToExcel(window, grid, title, $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}"); }
+            catch (Exception ex) { MessageBox.Show(window, $"ساخت فایل Excel انجام نشد.\\n\\n{ex.Message}", "خطا در خروجی Excel", MessageBoxButton.OK, MessageBoxImage.Error); }
+        };
+        var print = new Button { Content = "پیش‌نمایش و چاپ", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
+        print.Click += (_, _) =>
+        {
+            var document = ReportOutputService.CreatePrintDocument(grid, title, $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}");
+            new ReportPrintPreviewWindow(document, title) { Owner = window }.ShowDialog();
+        };
+        footer.Children.Add(close);
+        footer.Children.Add(export);
+        footer.Children.Add(print);
+        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
+        window.Content = root;
+        window.ShowDialog();
+    }
+
     private static TextBlock AddManagementCard(Panel parent, string label)
     {
         var border = new Border
@@ -653,9 +772,9 @@ public partial class FinancialReportsPage : WorkspacePage
 
     private void UpdateManagementSummary()
     {
-        var eligible = _invoiceRows.Where(x => x.IsOperationallyEligible && x.InternalBalanceRial > 0).ToList();
+        var eligible = _invoiceRows.Where(x => x.IsOperationallyEligible && x.SystemBalanceRial > 0).ToList();
         _managementInvoiceCountText.Text = _invoiceRows.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-        _managementOutstandingText.Text = FormatRial(eligible.Sum(x => x.InternalBalanceRial));
+        _managementOutstandingText.Text = FormatRial(eligible.Sum(x => x.SystemBalanceRial));
         _managementPaymentText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Payment").Sum(x => x.AmountRial));
         _managementReceiptText.Text = FormatRial(_transactionRows.Where(x => x.DirectionFilter == "Receipt").Sum(x => x.AmountRial));
         _managementPendingAllocationText.Text = FormatRial(_transactionRows.Sum(x => x.PendingRial + x.NoResponseRial));
@@ -664,13 +783,18 @@ public partial class FinancialReportsPage : WorkspacePage
         _managementSalesTotalText.Text = FormatRial(_invoiceRows.Where(x => x.DirectionLabel == "فروش").Sum(x => x.TotalAmountRial));
         _managementPeople.Clear();
         foreach (var person in eligible.GroupBy(x => new { x.PersonId, x.PersonName })
-                     .Select(group => new PersonBalanceReportRow(group.Key.PersonId, group.Key.PersonName, group.Count(), group.Sum(x => x.InternalBalanceRial)))
+                     .Select(group => new PersonBalanceReportRow(group.Key.PersonId, group.Key.PersonName, group.Count(), group.Sum(x => x.SystemBalanceRial)))
                      .OrderByDescending(x => x.BalanceRial).Take(10))
             _managementPeople.Add(person);
     }
 
 
 
+    private sealed record ManagementDetailRow(string Date, string Person, string Reference, string Type, long AmountRial, long BalanceRial, string Status)
+    {
+        public string AmountLabel => AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        public string BalanceLabel => BalanceRial == 0 ? "—" : BalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+    }
     private sealed record PersonChoice(Guid Id, string DisplayName);
     private sealed record PersonBalanceReportRow(Guid PersonId, string PersonName, int InvoiceCount, long BalanceRial)
     {
@@ -680,12 +804,12 @@ public partial class FinancialReportsPage : WorkspacePage
     private sealed record InvoiceReportRow(
         Guid Id, Guid PersonId, DateOnly? IssueDate, string TaxNumber, string DirectionLabel, string IssueDateLabel,
         int? FiscalYear, int? FiscalQuarter, string PeriodLabel, string PersonName,
-        long TotalAmountRial, long SystemBalanceRial, long InternalBalanceRial,
+        long TotalAmountRial, long VatAmountRial, long SystemBalanceRial,
         string SystemStatus, string StateLabel, string StatusFilter, bool IsOperationallyEligible)
     {
+        public string VatAmountLabel => VatAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string TotalAmountLabel => TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
         public string SystemBalanceLabel => SystemBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-        public string InternalBalanceLabel => InternalBalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 
     private sealed record TransactionReportRow(

@@ -92,7 +92,7 @@
             </StackPanel>
         </Border>
         <Grid x:Name="RecordsContentGrid" Grid.Row="2">
-            <Grid.RowDefinitions><RowDefinition Height="1.85*"/><RowDefinition Height="1.25*"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="2.5*"/><RowDefinition Height="1*"/></Grid.RowDefinitions>
             <Grid Grid.Row="0">
                 <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,12">
                     <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="RecordsGrid" AutoGenerateColumns="False" IsReadOnly="True"
@@ -102,11 +102,23 @@
                               FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
                               HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
                               SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp" MouseDoubleClick="RecordsGrid_MouseDoubleClick">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="Cursor" Value="Hand"/>
+                            </Style>
+                        </DataGrid.RowStyle>
                     </DataGrid>
                 </Border>
                 <Border x:Name="PersonCardsBorder" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
                     <ListBox x:Name="PersonCardsList" BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" MouseDoubleClick="PersonCardsList_MouseDoubleClick">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="{x:Type ListBoxItem}">
+                                <Setter Property="Cursor" Value="Hand"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -116,13 +128,9 @@
                                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding PrimaryIdentifier}" FontSize="10" Foreground="{StaticResource Brush.Muted}" Margin="0,5,0,10"/>
                                         <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="مانده داخلی" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
-                                                <TextBlock Text="{Binding InternalBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="مانده سامانه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
+                                                <TextBlock Text="مانده تسویه" FontSize="10" Foreground="{StaticResource Brush.Muted}"/>
                                                 <TextBlock Text="{Binding SystemBalanceLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Grid>

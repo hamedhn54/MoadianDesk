@@ -15,7 +15,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="گزارش‌های مالی و صورتحساب‌ها" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"/>
-                <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با تفکیک مانده سامانه از مانده داخلی" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
+                <TextBlock Text="گزارش‌گیری بر اساس سال و فصل مالی، شخص، جهت و وضعیت؛ با محاسبه یکپارچه مانده تسویه" Foreground="{StaticResource Brush.Muted}" Margin="0,7,0,0"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="خروجی Excel" Click="ExportExcel_Click" Padding="14,10" Margin="0,0,8,0"
@@ -42,14 +42,13 @@
                             <StackPanel Margin="0,0,0,6"><TextBlock Text="تا تاریخ شمسی" Style="{StaticResource MutedText}" Margin="0,0,0,5"/><TextBox x:Name="InvoiceToDateFilter" Width="105" ToolTip="۱۴۰۴/۱۲/۲۹" TextChanged="Filter_TextChanged"/></StackPanel>
 </WrapPanel>
                     </Border>
-                    <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+                    <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="تعداد صورتحساب" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceCountText" Text="۰" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مبلغ کل صورتحساب‌ها" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مانده سامانه با ۱۰٪ ارزش افزوده" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceSystemBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
-                        <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مانده باز ثبت‌شده در برنامه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceInternalBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="مانده تسویه" Style="{StaticResource MutedText}"/><TextBlock x:Name="InvoiceSystemBalanceText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
-                        <DataGrid x:Name="InvoicesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="InvoicesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MinHeight="360"
                                   CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
                                   HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                             <DataGrid.Columns>
@@ -58,9 +57,9 @@
                                 <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="105"/>
                                 <DataGridTextColumn Header="سال / فصل" Binding="{Binding PeriodLabel}" Width="110"/>
                                 <DataGridTextColumn Header="شخص / شرکت" Binding="{Binding PersonName}" Width="180"/>
+                                <DataGridTextColumn Header="مبلغ ارزش افزوده (ریال)" Binding="{Binding VatAmountLabel}" Width="150"/>
                                 <DataGridTextColumn Header="مبلغ کل (ریال)" Binding="{Binding TotalAmountLabel}" Width="135"/>
-                                <DataGridTextColumn Header="مانده سامانه + ارزش افزوده (ریال)" Binding="{Binding SystemBalanceLabel}" Width="195"/>
-                                <DataGridTextColumn Header="مانده باز برنامه (ریال)" Binding="{Binding InternalBalanceLabel}" Width="165"/>
+                                <DataGridTextColumn Header="مانده تسویه (ریال)" Binding="{Binding SystemBalanceLabel}" Width="165"/>
                                 <DataGridTextColumn Header="وضعیت سامانه" Binding="{Binding SystemStatus}" Width="135"/>
                                 <DataGridTextColumn Header="وضعیت عملیاتی" Binding="{Binding StateLabel}" Width="150"/>
                             </DataGrid.Columns>
@@ -90,7 +89,7 @@
                         <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="تخصیص تأییدشده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ConfirmedTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
-                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MinHeight="360"
                                   CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
                                   HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                             <DataGrid.Columns>
@@ -132,7 +131,7 @@
                         <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مبلغ برگشتی" Style="{StaticResource MutedText}"/><TextBlock x:Name="BouncedCheckTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
-                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MinHeight="360"
                                   CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
                                   HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                             <DataGrid.Columns>

@@ -27,7 +27,7 @@ public sealed class CompanyBackupPayload : IDisposable
 public sealed class CompanyBackupService
 {
     private sealed record Manifest(int FormatVersion, Guid CompanyId, string CompanyName, int SchemaVersion, DateTime CreatedAtUtc);
-    private const int CurrentSchemaVersion = 7;
+    private const int CurrentSchemaVersion = 8;
 
     public string CreateBackup(string sourceDatabasePath, string destinationPath, LocalCompany company)
     {
