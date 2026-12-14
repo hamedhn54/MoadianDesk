@@ -102,6 +102,11 @@
                               FlowDirection="RightToLeft" FontSize="12" RowHeight="40"
                               HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto"
                               SelectionChanged="RecordsGrid_SelectionChanged" PreviewMouseLeftButtonUp="RecordsGrid_PreviewMouseLeftButtonUp" MouseDoubleClick="RecordsGrid_MouseDoubleClick">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="Cursor" Value="Hand"/>
+                            </Style>
+                        </DataGrid.RowStyle>
                     </DataGrid>
                 </Border>
                 <Border x:Name="PersonCardsBorder" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
