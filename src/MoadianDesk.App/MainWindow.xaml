@@ -404,7 +404,7 @@
             </TabControl>
         </Grid>
         <Canvas Grid.RowSpan="2" IsHitTestVisible="False">
-        <Border x:Name="CopyToast" Canvas.Left="24" Canvas.Bottom="22"
+        <Border x:Name="CopyToast" Canvas.Right="24" Canvas.Bottom="22"
             FlowDirection="LeftToRight" Padding="15,10" CornerRadius="9"
             Background="#17243A" BorderBrush="#3B4D6B" BorderThickness="1"
             Visibility="Collapsed">
