@@ -534,7 +534,7 @@ public partial class FinancialReportsPage : WorkspacePage
                 "ردشده" => x.RejectedRial > 0,
                 _ => false
             }).Select(x => new ManagementDetailRow(x.DateLabel, x.PersonName, x.MethodLabel,
-                x.DirectionLabel, FormatRial(x.AmountRial), FormatRial(x.ConfirmedRial),
+                x.DirectionLabel, x.AmountRial, x.ConfirmedRial,
                 $"تأیید: {FormatRial(x.ConfirmedRial)} | انتظار: {FormatRial(x.PendingRial)} | بدون پاسخ: {FormatRial(x.NoResponseRial)} | رد: {FormatRial(x.RejectedRial)}"));
             ShowManagementDetails($"جزئیات {label}", rows);
         });
@@ -550,7 +550,7 @@ public partial class FinancialReportsPage : WorkspacePage
             var key = label switch { "در انتظار" => "Pending", "وصول‌شده" => "Cleared", "برگشتی" => "Bounced", "باطل‌شده" => "Cancelled", _ => "" };
             var rows = _checkRows.Where(x => x.StatusFilter == key).Select(x =>
                 new ManagementDetailRow(x.DueDateLabel, x.PersonName, x.CheckNumber, x.DirectionLabel,
-                    FormatRial(x.AmountRial), "—", x.StatusLabel));
+                    x.AmountRial, 0, x.StatusLabel));
             ShowManagementDetails($"چک‌های {label}", rows);
         });
         Grid.SetRow(checkChart, 1); charts.Children.Add(checkChart);
@@ -680,7 +680,7 @@ public partial class FinancialReportsPage : WorkspacePage
     {
         var rows = source.OrderByDescending(x => x.SystemBalanceRial).Select(x =>
             new ManagementDetailRow(x.IssueDateLabel, x.PersonName, x.TaxNumber, x.DirectionLabel,
-                FormatRial(x.TotalAmountRial), FormatRial(x.SystemBalanceRial), x.SystemStatus + " | " + x.StateLabel));
+                x.TotalAmountRial, x.SystemBalanceRial, x.SystemStatus + " | " + x.StateLabel));
         ShowManagementDetails(title, rows);
     }
 
@@ -712,8 +712,8 @@ public partial class FinancialReportsPage : WorkspacePage
         grid.Columns.Add(new DataGridTextColumn { Header = "شخص / شرکت", Binding = new Binding(nameof(ManagementDetailRow.Person)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "شماره / مرجع", Binding = new Binding(nameof(ManagementDetailRow.Reference)), Width = new DataGridLength(1.4, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "نوع", Binding = new Binding(nameof(ManagementDetailRow.Type)), Width = 105 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new Binding(nameof(ManagementDetailRow.Amount)), Width = 145 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "مانده / تخصیص (ریال)", Binding = new Binding(nameof(ManagementDetailRow.Balance)), Width = 155 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new Binding(nameof(ManagementDetailRow.AmountLabel)), Width = 145 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مانده / تخصیص (ریال)", Binding = new Binding(nameof(ManagementDetailRow.BalanceLabel)), Width = 155 });
         grid.Columns.Add(new DataGridTextColumn { Header = "وضعیت / توضیحات", Binding = new Binding(nameof(ManagementDetailRow.Status)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
         var gridHost = new Grid();
         gridHost.Children.Add(grid);
@@ -787,7 +787,11 @@ public partial class FinancialReportsPage : WorkspacePage
 
 
 
-    private sealed record ManagementDetailRow(string Date, string Person, string Reference, string Type, string Amount, string Balance, string Status);
+    private sealed record ManagementDetailRow(string Date, string Person, string Reference, string Type, long AmountRial, long BalanceRial, string Status)
+    {
+        public string AmountLabel => AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        public string BalanceLabel => BalanceRial == 0 ? "—" : BalanceRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+    }
     private sealed record PersonChoice(Guid Id, string DisplayName);
     private sealed record PersonBalanceReportRow(Guid PersonId, string PersonName, int InvoiceCount, long BalanceRial)
     {
