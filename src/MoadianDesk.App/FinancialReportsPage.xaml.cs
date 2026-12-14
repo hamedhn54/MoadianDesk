@@ -585,8 +585,13 @@ public partial class FinancialReportsPage : WorkspacePage
             ItemsSource = _managementPeople, AutoGenerateColumns = false, IsReadOnly = true,
             CanUserAddRows = false, RowHeight = 34, HeadersVisibility = DataGridHeadersVisibility.Column,
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, FlowDirection = FlowDirection.RightToLeft,
-            Cursor = System.Windows.Input.Cursors.Hand, SelectionMode = DataGridSelectionMode.Single
+            SelectionMode = DataGridSelectionMode.Single
         };
+        peopleGrid.RowStyle = new Style(typeof(DataGridRow))
+        {
+            BasedOn = Application.Current.TryFindResource(typeof(DataGridRow)) as Style
+        };
+        peopleGrid.RowStyle.Setters.Add(new Setter(Control.CursorProperty, System.Windows.Input.Cursors.Hand));
         peopleGrid.SelectionChanged += (_, _) =>
         {
             if (peopleGrid.SelectedItem is not PersonBalanceReportRow person) return;
