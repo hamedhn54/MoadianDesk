@@ -744,6 +744,7 @@ public sealed class CentralDatabase
                     Directory.CreateDirectory(companyDirectory);
                     var companySnapshot = Path.Combine(companyDirectory, fileName);
                     CopySqliteDatabase(sourcePath, companySnapshot);
+                    await UpgradeCompanyDatabaseAsync(companySnapshot, cancellationToken);
                     ValidateCompanyDatabase(companySnapshot);
                     companyFiles.Add(fileName);
                 }
@@ -847,7 +848,13 @@ public sealed class CentralDatabase
                     throw new InvalidDataException("فهرست شرکت‌های پایگاه مرکزی با فایل‌های همراه پشتیبان مطابقت ندارد.");
 
                 foreach (var fileName in expectedCompanyFiles)
-                    ValidateCompanyDatabase(Path.Combine(tempRoot, "companies", fileName));
+                {
+                    var companySnapshot = Path.Combine(tempRoot, "companies", fileName);
+                    // Apply supported additive migrations to the extracted working copy before
+                    // validating/replacing it. The archive itself remains untouched.
+                    await UpgradeCompanyDatabaseAsync(companySnapshot, cancellationToken);
+                    ValidateCompanyDatabase(companySnapshot);
+                }
             }
             else
             {
@@ -1081,6 +1088,15 @@ public sealed class CentralDatabase
         SqliteConnection.ClearAllPools();
         TryDelete(CentralDatabasePath + "-wal");
         TryDelete(CentralDatabasePath + "-shm");
+    }
+
+    private static async Task UpgradeCompanyDatabaseAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException("فایل پایگاه شرکت برای ارتقا پیدا نشد.", path);
+
+        await using var db = MoadianDatabase.CreateContext(path);
+        await MoadianDatabase.InitializeAsync(db, cancellationToken);
     }
 
     private static void ValidateCompanyDatabase(string path)
