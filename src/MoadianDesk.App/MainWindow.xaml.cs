@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
 
 namespace MoadianDesk.App;
@@ -203,19 +204,18 @@ public partial class MainWindow : Window
             await MoadianDatabase.InitializeAsync(db);
 
             // Current balances are deliberately not period-filtered: they represent today's open balances.
-            var openPurchaseInvoices = db.Invoices.Where(x =>
-                x.Direction == InvoiceDirection.Purchase &&
-                x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
-                !x.IsAwaitingResponse && x.InternalBalanceRial > 0);
-            var openSalesInvoices = db.Invoices.Where(x =>
-                x.Direction == InvoiceDirection.Sales &&
-                x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
-                !x.IsAwaitingResponse && x.InternalBalanceRial > 0);
+            var eligibleInvoices = await db.Invoices.AsNoTracking()
+                .Where(x => x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided && !x.IsAwaitingResponse)
+                .Include(x => x.Person).ToListAsync();
+            var openPurchaseInvoices = eligibleInvoices.Where(x =>
+                x.Direction == InvoiceDirection.Purchase && GetDashboardSettlementBalance(x) > 0).ToList();
+            var openSalesInvoices = eligibleInvoices.Where(x =>
+                x.Direction == InvoiceDirection.Sales && GetDashboardSettlementBalance(x) > 0).ToList();
 
-            var purchaseBalance = await openPurchaseInvoices.SumAsync(x => (long?)x.InternalBalanceRial) ?? 0;
-            var salesBalance = await openSalesInvoices.SumAsync(x => (long?)x.InternalBalanceRial) ?? 0;
-            var purchaseCount = await openPurchaseInvoices.CountAsync();
-            var salesCount = await openSalesInvoices.CountAsync();
+            var purchaseBalance = openPurchaseInvoices.Sum(GetDashboardSettlementBalance);
+            var salesBalance = openSalesInvoices.Sum(GetDashboardSettlementBalance);
+            var purchaseCount = openPurchaseInvoices.Count;
+            var salesCount = openSalesInvoices.Count;
 
             var pendingAllocations = db.PaymentAllocations.Where(x =>
                 !x.IsFinanciallyReversed &&
@@ -289,10 +289,10 @@ public partial class MainWindow : Window
             DashboardTopBalancesGrid.SelectedItem = null;
             DashboardLatestOperationsGrid.ItemsSource = latest;
 
-            var topPurchase = await openPurchaseInvoices.Include(x => x.Person).ToListAsync();
-            var topSales = await openSalesInvoices.Include(x => x.Person).ToListAsync();
-            var topBalances = topPurchase.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "تأمین‌کننده", Direction = InvoiceDirection.Purchase, Balance = x.InternalBalanceRial })
-                .Concat(topSales.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "مشتری", Direction = InvoiceDirection.Sales, Balance = x.InternalBalanceRial }))
+            var topPurchase = openPurchaseInvoices;
+            var topSales = openSalesInvoices;
+            var topBalances = topPurchase.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "تأمین‌کننده", Direction = InvoiceDirection.Purchase, Balance = GetDashboardSettlementBalance(x) })
+                .Concat(topSales.Select(x => new { x.PersonId, Person = x.Person.DisplayName, Role = "مشتری", Direction = InvoiceDirection.Sales, Balance = GetDashboardSettlementBalance(x) }))
                 .GroupBy(x => new { x.PersonId, x.Person, x.Role, x.Direction })
                 .Select(g => new DashboardTopBalanceRow { PersonId = g.Key.PersonId, Person = g.Key.Person, Role = g.Key.Role, Direction = g.Key.Direction, BalanceValue = g.Sum(x => x.Balance), Balance = g.Sum(x => x.Balance).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) })
                 .OrderByDescending(x => x.BalanceValue)
@@ -412,16 +412,17 @@ public partial class MainWindow : Window
                     var direction = key == "PurchaseBalance" ? InvoiceDirection.Purchase : InvoiceDirection.Sales;
                     var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
                         .Where(x => x.Direction == direction && x.IsEligibleForDefinitiveBalance &&
-                            !x.IsRejected && !x.IsVoided && !x.IsAwaitingResponse && x.InternalBalanceRial > 0)
+                            !x.IsRejected && !x.IsVoided && !x.IsAwaitingResponse)
                         .ToListAsync();
-                    var rows = invoices.OrderByDescending(x => x.InternalBalanceRial).Select(x => new DashboardDetailRow
+                    invoices = invoices.Where(x => GetDashboardSettlementBalance(x) > 0).ToList();
+                    var rows = invoices.OrderByDescending(GetDashboardSettlementBalance).Select(x => new DashboardDetailRow
                     {
                         Date = x.IssueDate.HasValue ? FormatJalaliDate(x.IssueDate.Value) : "—",
                         Person = x.Person.DisplayName,
                         Reference = x.TaxInvoiceNumber,
                         Type = direction == InvoiceDirection.Purchase ? "خرید نسیه" : "فروش نسیه",
                         Amount = FormatRial(x.TotalAmountRial),
-                        Balance = FormatRial(x.InternalBalanceRial),
+                        Balance = FormatRial(GetDashboardSettlementBalance(x)),
                         Status = x.SystemStatus,
                         SourceId = x.Id,
                         SourceType = "Invoice",
@@ -473,7 +474,7 @@ public partial class MainWindow : Window
                         Reference = x.Invoice.TaxInvoiceNumber,
                         Type = "تخصیص",
                         Amount = FormatRial(x.AmountRial),
-                        Balance = FormatRial(x.Invoice.InternalBalanceRial),
+                        Balance = FormatRial(GetDashboardSettlementBalance(x.Invoice)),
                         Status = x.SystemStatus == AllocationSystemStatus.Pending ? "در انتظار واکنش" : "بدون پاسخ",
                         SourceId = x.InvoiceId,
                         SourceType = "Invoice",
@@ -536,7 +537,7 @@ public partial class MainWindow : Window
                 Reference = x.TaxInvoiceNumber,
                 Type = x.Direction == InvoiceDirection.Purchase ? "صورتحساب خرید" : "صورتحساب فروش",
                 Amount = FormatRial(x.TotalAmountRial),
-                Balance = FormatRial(x.InternalBalanceRial),
+                Balance = FormatRial(GetDashboardSettlementBalance(x)),
                 Status = x.SystemStatus,
                 SourceId = x.Id,
                 SourceType = "Invoice",
@@ -594,16 +595,17 @@ public partial class MainWindow : Window
             var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
                 .Where(x => x.PersonId == person.PersonId && x.Direction == direction &&
                     x.IsEligibleForDefinitiveBalance && !x.IsRejected && !x.IsVoided &&
-                    !x.IsAwaitingResponse && x.InternalBalanceRial > 0)
+                    !x.IsAwaitingResponse)
                 .ToListAsync();
-            var rows = invoices.OrderByDescending(x => x.InternalBalanceRial).Select(x => new DashboardDetailRow
+            invoices = invoices.Where(x => GetDashboardSettlementBalance(x) > 0).ToList();
+            var rows = invoices.OrderByDescending(GetDashboardSettlementBalance).Select(x => new DashboardDetailRow
             {
                 Date = x.IssueDate.HasValue ? FormatJalaliDate(x.IssueDate.Value) : "—",
                 Person = x.Person.DisplayName,
                 Reference = x.TaxInvoiceNumber,
                 Type = direction == InvoiceDirection.Purchase ? "خرید نسیه" : "فروش نسیه",
                 Amount = FormatRial(x.TotalAmountRial),
-                Balance = FormatRial(x.InternalBalanceRial),
+                Balance = FormatRial(GetDashboardSettlementBalance(x)),
                 Status = x.SystemStatus,
                 SourceId = x.Id,
                 SourceType = "Invoice",
@@ -652,7 +654,7 @@ public partial class MainWindow : Window
                 Reference = x.Invoice.TaxInvoiceNumber,
                 Type = "صورتحساب تخصیص‌یافته",
                 Amount = FormatRial(x.AmountRial),
-                Balance = FormatRial(x.Invoice.InternalBalanceRial),
+                Balance = FormatRial(GetDashboardSettlementBalance(x.Invoice)),
                 Status = x.SystemStatus switch
                 {
                     AllocationSystemStatus.Confirmed => "تأییدشده",
@@ -672,6 +674,9 @@ public partial class MainWindow : Window
             ShowDashboardDetails("خطا در نمایش جزئیات عملیات", ex.Message, []);
         }
     }
+
+    private static long GetDashboardSettlementBalance(Invoice invoice) =>
+        TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial);
 
     private async Task<List<FinancialTransaction>> LoadDashboardOperationalTransactionsAsync(
         MoadianDbContext db, DateOnly start, DateOnly end)
