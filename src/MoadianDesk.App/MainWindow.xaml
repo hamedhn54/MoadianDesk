@@ -326,6 +326,11 @@
                                     <StackPanel>
                                         <TextBlock Text="آخرین عملیات مالی" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
                                         <DataGrid x:Name="DashboardLatestOperationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230" SelectionChanged="DashboardLatestOperationsGrid_SelectionChanged">
+                                            <DataGrid.RowStyle>
+                                                <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                    <Setter Property="Cursor" Value="Hand"/>
+                                                </Style>
+                                            </DataGrid.RowStyle>
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="تاریخ" Binding="{Binding Date}" Width="85"/>
                                                 <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
@@ -339,6 +344,11 @@
                                     <StackPanel>
                                         <TextBlock Text="اشخاص دارای بیشترین مانده" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
                                         <DataGrid x:Name="DashboardTopBalancesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Height="230" SelectionChanged="DashboardTopBalancesGrid_SelectionChanged">
+                                            <DataGrid.RowStyle>
+                                                <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                    <Setter Property="Cursor" Value="Hand"/>
+                                                </Style>
+                                            </DataGrid.RowStyle>
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
                                                 <DataGridTextColumn Header="نوع حساب" Binding="{Binding Role}" Width="90"/>
@@ -368,6 +378,11 @@
                                         </StackPanel>
                                     </Grid>
                                     <DataGrid x:Name="DashboardDetailsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MinHeight="130" MaxHeight="320" MouseDoubleClick="DashboardDetailsGrid_MouseDoubleClick">
+                                        <DataGrid.RowStyle>
+                                            <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                <Setter Property="Cursor" Value="Hand"/>
+                                            </Style>
+                                        </DataGrid.RowStyle>
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="تاریخ" Binding="{Binding Date}" Width="95"/>
                                             <DataGridTextColumn Header="شخص" Binding="{Binding Person}" Width="*"/>
