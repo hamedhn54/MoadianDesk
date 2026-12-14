@@ -72,6 +72,7 @@
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition x:Name="TransactionListRow" Height="2*"/><RowDefinition x:Name="TransactionDetailsRow" Height="0"/></Grid.RowDefinitions>
                         <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12" SelectionChanged="TransactionsGrid_SelectionChanged" ScrollViewer.CanContentScroll="False" MinHeight="360">
+                            <DataGrid.RowStyle><Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="Cursor" Value="Hand"/></Style></DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="تاریخ" Binding="{Binding DateLabel}" Width="130"/>
                                 <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
@@ -90,6 +91,7 @@
                                     <TextBlock x:Name="TransactionDetailsSummaryText" Foreground="{StaticResource Brush.Muted}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <DataGrid Grid.Row="1" x:Name="TransactionAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="32" FontSize="11" MouseDoubleClick="TransactionAllocationsGrid_MouseDoubleClick" ScrollViewer.CanContentScroll="False" MinHeight="300">
+                                    <DataGrid.RowStyle><Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="Cursor" Value="Hand"/></Style></DataGrid.RowStyle>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="شماره مالیاتی صورتحساب" Binding="{Binding TaxInvoiceNumber}" Width="2*"/>
                                         <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
