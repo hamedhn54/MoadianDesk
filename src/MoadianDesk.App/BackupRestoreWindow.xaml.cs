@@ -42,9 +42,8 @@ public partial class BackupRestoreWindow : WorkspacePage
     private async void CreateFullBackup_Click(object sender, RoutedEventArgs e)
     {
         if (_isRunning) return;
-        if (_session is not { IsSuperAdmin: true })
-            throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند از کل سامانه پشتیبان تهیه کند.");
 
+        var owner = Window.GetWindow(this);
         var dialog = new SaveFileDialog
         {
             Title = "ذخیره پشتیبان کامل سامانه",
@@ -54,21 +53,29 @@ public partial class BackupRestoreWindow : WorkspacePage
             FileName = $"moadian-full-backup-{DateTime.Now:yyyyMMdd-HHmmss}.mdcentral",
             OverwritePrompt = true
         };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (dialog.ShowDialog(owner) != true) return;
 
         SetBusy(true, "در حال تهیه نسخه کامل از پایگاه مرکزی و تمام شرکت‌ها...");
         try
         {
+            if (_session is not { IsSuperAdmin: true } session)
+                throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند از کل سامانه پشتیبان تهیه کند.");
+
             var central = new CentralDatabase();
-            var path = await central.CreateCentralBackupAsync(_session, dialog.FileName);
+            // Snapshotting SQLite databases and creating the ZIP are synchronous CPU/disk operations.
+            // Run them off the UI thread so the workspace remains responsive and completion feedback is shown.
+            var path = await Task.Run(() => central.CreateCentralBackupAsync(session, dialog.FileName));
+            if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                throw new IOException("عملیات پایان یافت، اما فایل پشتیبان در مسیر انتخاب‌شده ایجاد نشد.");
+
             StatusText.Text = $"پشتیبان کامل سامانه با موفقیت تهیه شد:\n{path}";
-            MessageBox.Show(Window.GetWindow(this), $"پشتیبان کامل سامانه و تمام شرکت‌ها ذخیره شد:\n{path}",
+            MessageBox.Show(owner, $"پشتیبان کامل سامانه و تمام شرکت‌ها ذخیره شد:\n{path}",
                 "پشتیبان کامل موفق", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception exception)
         {
             StatusText.Text = "تهیه پشتیبان کامل ناموفق بود.";
-            MessageBox.Show(Window.GetWindow(this), $"پشتیبان کامل ایجاد نشد:\n{exception.Message}",
+            MessageBox.Show(owner, $"پشتیبان کامل ایجاد نشد:\n{exception.Message}",
                 "خطا در پشتیبان کامل", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { SetBusy(false, StatusText.Text); }
