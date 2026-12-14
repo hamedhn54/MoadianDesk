@@ -223,15 +223,33 @@ public partial class DataBrowserWindow : WorkspacePage
             }
             else
             {
-                var invoiceQuery = db.Invoices.AsNoTracking()
-                    .Include(x => x.Person)
-                    .Include(x => x.ImportBatch)
-                    .AsQueryable();
+                // The invoice list needs only display fields. Avoid materializing full
+                // Invoice and ImportBatch entities for every row when opening this workspace.
+                var invoiceQuery = db.Invoices.AsNoTracking().AsQueryable();
                 if (FixedInvoiceDirection.HasValue)
                     invoiceQuery = invoiceQuery.Where(invoice => invoice.Direction == FixedInvoiceDirection.Value);
                 var invoices = await invoiceQuery
                     .OrderByDescending(x => x.IssueDate)
                     .ThenBy(x => x.TaxInvoiceNumber)
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.Direction,
+                        x.TaxInvoiceNumber,
+                        x.FiscalYearJalaliYear,
+                        x.FiscalQuarter,
+                        PersonName = x.Person.DisplayName,
+                        x.IssueDate,
+                        x.TotalAmountRial,
+                        x.VatAmountRial,
+                        x.SystemSettlementBalanceRial,
+                        x.BaseAmountRial,
+                        x.SystemStatus,
+                        x.IsVoided,
+                        x.IsRejected,
+                        x.IsAwaitingResponse,
+                        x.IsEligibleForDefinitiveBalance
+                    })
                     .ToListAsync();
 
                 foreach (var invoice in invoices)
