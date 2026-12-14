@@ -792,15 +792,17 @@ public sealed class CentralDatabase
                 var manifest = JsonSerializer.Deserialize<CentralBackupManifest>(
                     File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))
                     ?? throw new InvalidDataException("شناسنامه پشتیبان مرکزی قابل خواندن نیست.");
-                if (manifest.FormatVersion != 2 || manifest.SchemaVersion != 1 ||
-                    manifest.CompanyFiles is null || manifest.CompanyFiles.Count > 1000)
+                if (manifest.SchemaVersion != 1 ||
+                    manifest.FormatVersion is not (1 or 2) ||
+                    (manifest.FormatVersion == 2 && (manifest.CompanyFiles is null || manifest.CompanyFiles.Count > 1000)))
                     throw new InvalidDataException("نسخه یا ساختار بسته پشتیبان مرکزی پشتیبانی نمی‌شود.");
 
+                var manifestCompanyFiles = manifest.CompanyFiles ?? [];
                 var expectedEntries = new HashSet<string>(StringComparer.Ordinal)
                 {
                     "manifest.json", "central.db"
                 };
-                foreach (var fileName in manifest.CompanyFiles)
+                foreach (var fileName in manifestCompanyFiles)
                 {
                     if (string.IsNullOrWhiteSpace(fileName) ||
                         !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
@@ -821,7 +823,9 @@ public sealed class CentralDatabase
             }
 
             var restoredCentral = Path.Combine(tempRoot, "central.db");
-            ValidateCentralDatabase(restoredCentral, validateCompanyFiles: false);
+            var restoredManifest = JsonSerializer.Deserialize<CentralBackupManifest>(
+                File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))!;
+            ValidateCentralDatabase(restoredCentral, validateCompanyFiles: restoredManifest.FormatVersion == 1);
             var expectedCompanyFiles = new List<string>();
             using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             {
@@ -835,14 +839,20 @@ public sealed class CentralDatabase
                 while (reader.Read()) expectedCompanyFiles.Add(reader.GetString(0));
             }
 
-            var manifestData = JsonSerializer.Deserialize<CentralBackupManifest>(
-                File.ReadAllText(Path.Combine(tempRoot, "manifest.json")))!;
-            if (!expectedCompanyFiles.OrderBy(x => x, StringComparer.Ordinal)
-                    .SequenceEqual(manifestData.CompanyFiles.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal))
-                throw new InvalidDataException("فهرست شرکت‌های پایگاه مرکزی با فایل‌های همراه پشتیبان مطابقت ندارد.");
+            var manifestCompanyFiles = restoredManifest.CompanyFiles ?? [];
+            if (restoredManifest.FormatVersion == 2)
+            {
+                if (!expectedCompanyFiles.OrderBy(x => x, StringComparer.Ordinal)
+                        .SequenceEqual(manifestCompanyFiles.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal))
+                    throw new InvalidDataException("فهرست شرکت‌های پایگاه مرکزی با فایل‌های همراه پشتیبان مطابقت ندارد.");
 
-            foreach (var fileName in expectedCompanyFiles)
-                ValidateCompanyDatabase(Path.Combine(tempRoot, "companies", fileName));
+                foreach (var fileName in expectedCompanyFiles)
+                    ValidateCompanyDatabase(Path.Combine(tempRoot, "companies", fileName));
+            }
+            else
+            {
+                expectedCompanyFiles.Clear(); // Legacy format 1 only backed up central.db; company files remain in place.
+            }
 
             Directory.CreateDirectory(BackupsDirectory);
             if (File.Exists(CentralDatabasePath))
