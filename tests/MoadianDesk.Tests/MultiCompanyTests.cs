@@ -319,7 +319,7 @@ public sealed class MultiCompanyTests
             }
 
             var safetyPath = await central.RestoreCentralBackupAsync(admin, backupPath);
-            Assert.True(File.Exists(Path.Combine(safetyPath, "central.db")));
+            Assert.True(File.Exists(safetyPath));
 
             await using var restoredA = MoadianDatabase.CreateContext(companyA.DatabasePath);
             await using var restoredB = MoadianDatabase.CreateContext(companyB.DatabasePath);
