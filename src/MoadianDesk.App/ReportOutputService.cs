@@ -219,7 +219,6 @@ internal static class ReportOutputService
         "TotalAmountLabel" => "TotalAmountRial",
         "SystemBalanceLabel" => "SystemBalanceRial",
         "BalanceLabel" => "BalanceRial",
-        "InternalBalanceLabel" => "InternalBalanceRial",
         "AmountLabel" => "AmountRial",
         "AllocatedLabel" => "AllocatedRial",
         "ConfirmedLabel" => "ConfirmedRial",
