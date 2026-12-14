@@ -715,11 +715,37 @@ public partial class FinancialReportsPage : WorkspacePage
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new Binding(nameof(ManagementDetailRow.Amount)), Width = 145 });
         grid.Columns.Add(new DataGridTextColumn { Header = "مانده / تخصیص (ریال)", Binding = new Binding(nameof(ManagementDetailRow.Balance)), Width = 155 });
         grid.Columns.Add(new DataGridTextColumn { Header = "وضعیت / توضیحات", Binding = new Binding(nameof(ManagementDetailRow.Status)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
-        root.Children.Add(grid);
+        var gridHost = new Grid();
+        gridHost.Children.Add(grid);
+        if (rows.Count == 0)
+            gridHost.Children.Add(new TextBlock
+            {
+                Text = "برای این بخش اطلاعاتی وجود ندارد.",
+                Foreground = System.Windows.Media.Brushes.Gray,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            });
+        root.Children.Add(gridHost);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
-        var close = new Button { Content = "بستن", Padding = new Thickness(20, 8, 20, 8), MinWidth = 90 };
+        var close = new Button { Content = "بستن", Padding = new Thickness(18, 8, 18, 8), MinWidth = 90 };
         close.Click += (_, _) => window.Close();
-        footer.Children.Add(close); DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
+        var export = new Button { Content = "خروجی Excel", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
+        export.Click += (_, _) =>
+        {
+            try { ReportOutputService.ExportToExcel(window, grid, title, $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}"); }
+            catch (Exception ex) { MessageBox.Show(window, $"ساخت فایل Excel انجام نشد.\\n\\n{ex.Message}", "خطا در خروجی Excel", MessageBoxButton.OK, MessageBoxImage.Error); }
+        };
+        var print = new Button { Content = "پیش‌نمایش و چاپ", Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
+        print.Click += (_, _) =>
+        {
+            var document = ReportOutputService.CreatePrintDocument(grid, title, $"تاریخ تهیه: {PersianDateFormatter.Format(DateTime.Now)}");
+            new ReportPrintPreviewWindow(document, title) { Owner = window }.ShowDialog();
+        };
+        footer.Children.Add(close);
+        footer.Children.Add(export);
+        footer.Children.Add(print);
+        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         window.Content = root;
         window.ShowDialog();
     }
