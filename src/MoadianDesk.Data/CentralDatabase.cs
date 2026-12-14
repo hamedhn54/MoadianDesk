@@ -896,7 +896,7 @@ public sealed class CentralDatabase
             await using var auditConnection = await OpenAsync(cancellationToken);
             await InsertAuditAsync(auditConnection, null, actor.UserId, "CentralBackupRestored",
                 Path.GetFileName(archivePath), cancellationToken);
-            return safetyRoot;
+            return safetyCentral;
         }
         catch
         {
