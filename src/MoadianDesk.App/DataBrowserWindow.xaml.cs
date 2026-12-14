@@ -475,9 +475,9 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private void RecordsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (RecordsGrid.SelectedItem is InvoiceListRow invoice)
-            InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
-        else if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
+        // Invoice records are opened only through the dedicated folder icon.
+        // Keep the existing double-click behavior for person records.
+        if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
             PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
     }
 
