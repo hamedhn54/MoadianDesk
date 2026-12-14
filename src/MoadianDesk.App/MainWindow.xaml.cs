@@ -220,13 +220,8 @@ public partial class MainWindow : Window
             var pendingAllocations = db.PaymentAllocations.Where(x =>
                 !x.IsFinanciallyReversed &&
                 (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse));
-            var confirmedAllocations = db.PaymentAllocations.Where(x =>
-                !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed);
             var pendingCount = await pendingAllocations.CountAsync();
             var pendingAmount = await pendingAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
-            var confirmedCount = await confirmedAllocations.CountAsync();
-            var confirmedAmount = await confirmedAllocations.SumAsync(x => (long?)x.AmountRial) ?? 0;
-
             var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
                 .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                     e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
