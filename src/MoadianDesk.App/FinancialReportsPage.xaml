@@ -89,7 +89,7 @@
                         <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="تخصیص تأییدشده" Style="{StaticResource MutedText}"/><TextBlock x:Name="ConfirmedTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
-                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MinHeight="260"
                                   CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
                                   HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                             <DataGrid.Columns>
@@ -131,7 +131,7 @@
                         <Border Style="{StaticResource Card}" Padding="12"><StackPanel><TextBlock Text="مبلغ برگشتی" Style="{StaticResource MutedText}"/><TextBlock x:Name="BouncedCheckTotalText" Text="۰" FontSize="16" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
                     </UniformGrid>
                     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
-                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MinHeight="260"
                                   CanUserResizeColumns="True" ClipboardCopyMode="IncludeHeader" RowHeight="38"
                                   HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
                             <DataGrid.Columns>
