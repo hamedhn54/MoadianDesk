@@ -403,15 +403,17 @@
                 </TabItem>
             </TabControl>
         </Grid>
-        <Border x:Name="CopyToast" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-            FlowDirection="LeftToRight" Margin="24,0,0,22" Padding="15,10" CornerRadius="9"
+        <Canvas Grid.RowSpan="2" IsHitTestVisible="False">
+        <Border x:Name="CopyToast" Canvas.Left="24" Canvas.Bottom="22"
+            FlowDirection="LeftToRight" Padding="15,10" CornerRadius="9"
             Background="#17243A" BorderBrush="#3B4D6B" BorderThickness="1"
-            Visibility="Collapsed" IsHitTestVisible="False">
+            Visibility="Collapsed">
         <StackPanel Orientation="Horizontal">
             <TextBlock Text="✓" Foreground="#A7E0C5" FontSize="15" FontWeight="Bold" Margin="0,0,9,0" />
             <TextBlock x:Name="CopyToastText" Text="کپی شد" Foreground="White" FontSize="12.5"
                        VerticalAlignment="Center" />
         </StackPanel>
     </Border>
+        </Canvas>
 </Grid>
 </Window>
