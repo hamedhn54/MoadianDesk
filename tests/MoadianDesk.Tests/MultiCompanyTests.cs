@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
@@ -272,6 +273,77 @@ public sealed class MultiCompanyTests
             Assert.True(File.Exists(safetyBackup));
             Assert.True(File.Exists(firstCompany.DatabasePath));
             Assert.Single(await central.GetCompaniesAsync(admin));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task Central_restore_migrates_legacy_company_schema_before_validation()
+    {
+        var root = NewRoot();
+        var backupPath = Path.Combine(root, "legacy-company-schema.mdcentral");
+        var extractedCompanyPath = Path.Combine(root, "legacy-company.db");
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت قدیمی");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var company = Assert.Single(await central.GetCompaniesAsync(admin));
+
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = company.DatabasePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM SchemaVersions WHERE Version = 8;";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // Creating a full backup upgrades only its snapshot, not the live company database.
+            await central.CreateCentralBackupAsync(admin, backupPath);
+            await using (var liveDb = MoadianDatabase.CreateContext(company.DatabasePath))
+            {
+                var liveVersion = await liveDb.Database.SqlQueryRaw<int>(
+                    """SELECT COALESCE(MAX("Version"), 0) AS "Value" FROM "SchemaVersions"""").SingleAsync();
+                Assert.Equal(7, liveVersion);
+            }
+
+            // Simulate a full backup produced by an older app: company database schema v7.
+            var companyEntryName = $"companies/{Path.GetFileName(company.DatabasePath)}";
+            using (var archive = ZipFile.Open(backupPath, ZipArchiveMode.Update))
+            {
+                var oldEntry = archive.GetEntry(companyEntryName)!;
+                using (var input = oldEntry.Open())
+                using (var output = File.Create(extractedCompanyPath))
+                    await input.CopyToAsync(output);
+                oldEntry.Delete();
+
+                await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = extractedCompanyPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+                }.ToString()))
+                {
+                    await connection.OpenAsync();
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "DELETE FROM SchemaVersions WHERE Version = 8;";
+                    await command.ExecuteNonQueryAsync();
+                }
+
+                var newEntry = archive.CreateEntry(companyEntryName, CompressionLevel.Optimal);
+                using var inputStream = File.OpenRead(extractedCompanyPath);
+                using var outputStream = newEntry.Open();
+                await inputStream.CopyToAsync(outputStream);
+            }
+
+            await central.RestoreCentralBackupAsync(admin, backupPath);
+
+            await using var restoredDb = MoadianDatabase.CreateContext(company.DatabasePath);
+            var restoredVersion = await restoredDb.Database.SqlQueryRaw<int>(
+                """SELECT COALESCE(MAX("Version"), 0) AS "Value" FROM "SchemaVersions"""").SingleAsync();
+            Assert.Equal(8, restoredVersion);
         }
         finally { DeleteRoot(root); }
     }
