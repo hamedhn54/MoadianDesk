@@ -114,25 +114,6 @@
             </Style.Triggers>
         </Style>
 
-        <local:RowNumberConverter x:Key="RowNumberConverter" />
-        <Style x:Key="DataGrid.RowNumberHeader" TargetType="{x:Type DataGridRowHeader}">
-            <Setter Property="Background" Value="#EEF2F7" />
-            <Setter Property="Foreground" Value="#64748B" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="ContentTemplate">
-                <Setter.Value>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType={x:Type DataGridRow}}, Path=AlternationIndex, Converter={StaticResource RowNumberConverter}}"
-                                   FontSize="10" FontWeight="SemiBold" Foreground="#64748B"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </DataTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#E0E6EF" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-        </Style>
-
         <Style TargetType="{x:Type DataGrid}">
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="12" />
