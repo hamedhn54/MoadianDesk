@@ -75,7 +75,7 @@
         </Border>
 
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12">
-            <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="PreviewGrid" AutoGenerateColumns="False" IsReadOnly="True"
+            <DataGrid CanUserResizeColumns="True" ScrollViewer.CanContentScroll="True" x:Name="PreviewGrid" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" BorderThickness="0" Background="White"
                       RowBackground="White" AlternatingRowBackground="#F7F8FB"

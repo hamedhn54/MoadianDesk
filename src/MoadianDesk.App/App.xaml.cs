@@ -11,6 +11,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DataGridScrollBehavior.Register();
+        DataGridInteractionBehavior.Register();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         _instanceMutex = new Mutex(initiallyOwned: true, name: "Local\\MoadianDesk.SingleInstance", createdNew: out var createdNew);

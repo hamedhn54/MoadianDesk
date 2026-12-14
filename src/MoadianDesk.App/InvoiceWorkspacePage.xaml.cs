@@ -45,6 +45,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             ? Visibility.Visible : Visibility.Collapsed;
         PersonNameText.Visibility = session.HasPermission(CompanyPermission.ViewPeople)
             ? Visibility.Visible : Visibility.Collapsed;
+        OpenPersonProfileButton.Visibility = PersonNameText.Visibility;
         CreateAllocatedTransactionButton.Visibility =
             session.HasPermission(CompanyPermission.ManageAllocations) &&
             (session.HasPermission(CompanyPermission.CreatePayment) || session.HasPermission(CompanyPermission.CreateReceipt))
@@ -53,12 +54,23 @@ public partial class InvoiceWorkspacePage : WorkspacePage
 
     private void PersonNameText_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        CopyFeedbackService.Copy(_personName, "نام شرکت کپی شد");
+        e.Handled = true;
+    }
+
+    private void InvoiceNumberText_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        CopyFeedbackService.Copy(_invoiceNumber, "شماره مالیاتی کپی شد");
+        e.Handled = true;
+    }
+
+    private void OpenPersonProfile_Click(object sender, RoutedEventArgs e)
+    {
         AccessControlContext.Demand(CompanyPermission.ViewPeople);
         if (_personId == Guid.Empty) return;
         var role = _transactionDirection == FinancialTransactionDirection.Payment
             ? PersonRoleType.Supplier : PersonRoleType.Customer;
         PersonOpenRequested?.Invoke(_personId, role);
-        e.Handled = true;
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e) => await LoadInvoiceAsync();

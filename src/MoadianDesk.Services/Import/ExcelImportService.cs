@@ -95,12 +95,47 @@ public sealed class ExcelImportService(MoadianDbContext db)
             return result;
         }
 
-        var existingInvoices = await _db.Invoices.AsNoTracking()
-            .Where(x => x.Direction == ToInvoiceDirection(direction))
-            .ToDictionaryAsync(x => x.TaxInvoiceNumber, StringComparer.OrdinalIgnoreCase, cancellationToken);
-        var existingIdentifiers = await _db.PersonIdentifiers.AsNoTracking()
-            .Include(x => x.Person)
-            .ToListAsync(cancellationToken);
+        // Restrict database lookups to identifiers and invoice numbers present in
+        // this workbook. Loading every historical invoice/person identifier made
+        // preview time grow with the entire company database, even for small files.
+        var candidateTaxNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidateIdentifierValues = new HashSet<string>(StringComparer.Ordinal);
+        for (var candidateRowNumber = firstRow + 1; candidateRowNumber <= lastRow; candidateRowNumber++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidateRow = worksheet.Row(candidateRowNumber);
+            if (candidateRow.IsEmpty()) continue;
+
+            var candidateTaxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(candidateRow, columns.TaxNumber));
+            if (!string.IsNullOrWhiteSpace(candidateTaxNumber))
+                candidateTaxNumbers.Add(candidateTaxNumber);
+
+            foreach (var identifier in ReadIdentifiers(candidateRow, columns.IdentifierColumns))
+                if (!string.IsNullOrWhiteSpace(identifier.NormalizedValue))
+                    candidateIdentifierValues.Add(identifier.NormalizedValue);
+        }
+
+        var existingInvoices = new Dictionary<string, Invoice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var taxNumberBatch in candidateTaxNumbers.Chunk(400))
+        {
+            var matchingInvoices = await _db.Invoices.AsNoTracking()
+                .Where(x => x.Direction == ToInvoiceDirection(direction) &&
+                            taxNumberBatch.Contains(x.TaxInvoiceNumber))
+                .ToListAsync(cancellationToken);
+            foreach (var invoice in matchingInvoices)
+                existingInvoices.TryAdd(invoice.TaxInvoiceNumber, invoice);
+        }
+
+        var existingIdentifiers = new List<PersonIdentifier>();
+        foreach (var identifierBatch in candidateIdentifierValues.Chunk(400))
+        {
+            var matchingIdentifiers = await _db.PersonIdentifiers.AsNoTracking()
+                .Include(x => x.Person)
+                .Where(x => identifierBatch.Contains(x.NormalizedValue))
+                .ToListAsync(cancellationToken);
+            existingIdentifiers.AddRange(matchingIdentifiers);
+        }
+
         var identifierLookup = existingIdentifiers
             .GroupBy(x => (x.Type, x.NormalizedValue))
             .ToDictionary(g => g.Key, g => g.First());
@@ -560,25 +595,70 @@ public sealed class ExcelImportService(MoadianDbContext db)
 
         var direction = ToInvoiceDirection(preview.Direction);
         var role = preview.Direction == ImportDirection.Purchase ? PersonRoleType.Supplier : PersonRoleType.Customer;
-        var invoiceCache = await _db.Invoices
-            .Where(x => x.Direction == direction)
-            .ToDictionaryAsync(x => x.TaxInvoiceNumber, StringComparer.OrdinalIgnoreCase, cancellationToken);
-        var personCache = await _db.PersonIdentifiers
-            .Include(x => x.Person)
-            .ToListAsync(cancellationToken);
+        var rowsToImport = preview.Rows.Where(x =>
+            ExcelValueNormalizer.NormalizeHeader(x.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
+            x.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged).ToList();
+
+        // Confirmation needs only the invoices and people referenced by this import.
+        // Fetching every historical invoice and identifier on each import caused
+        // confirmation cost and memory usage to increase with the whole company database.
+        var importTaxNumbers = rowsToImport.Select(x => x.TaxInvoiceNumber)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var importIdentifierValues = rowsToImport.SelectMany(x => x.Identifiers)
+            .Select(x => x.NormalizedValue)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal).ToArray();
+
+        var invoiceCache = new Dictionary<string, Invoice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var taxNumberBatch in importTaxNumbers.Chunk(400))
+        {
+            var matchingInvoices = await _db.Invoices
+                .Where(x => x.Direction == direction && taxNumberBatch.Contains(x.TaxInvoiceNumber))
+                .ToListAsync(cancellationToken);
+            foreach (var invoice in matchingInvoices)
+                invoiceCache.TryAdd(invoice.TaxInvoiceNumber, invoice);
+        }
+
+        var personCacheById = new Dictionary<Guid, PersonIdentifier>();
+        foreach (var identifierBatch in importIdentifierValues.Chunk(400))
+        {
+            var matchingIdentifiers = await _db.PersonIdentifiers
+                .Include(x => x.Person)
+                .Where(x => identifierBatch.Contains(x.NormalizedValue))
+                .ToListAsync(cancellationToken);
+            foreach (var identifier in matchingIdentifiers)
+                personCacheById.TryAdd(identifier.Id, identifier);
+        }
+
+        var matchedPersonIds = personCacheById.Values.Select(x => x.PersonId).Distinct().ToArray();
+        foreach (var personIdBatch in matchedPersonIds.Chunk(400))
+        {
+            var relatedIdentifiers = await _db.PersonIdentifiers
+                .Include(x => x.Person)
+                .Where(x => personIdBatch.Contains(x.PersonId))
+                .ToListAsync(cancellationToken);
+            foreach (var identifier in relatedIdentifiers)
+                personCacheById.TryAdd(identifier.Id, identifier);
+        }
+
+        var personCache = personCacheById.Values.ToList();
         var personByIdentifier = personCache.ToDictionary(
             x => (x.Type, x.NormalizedValue), x => x.Person);
-        var existingRoles = (await _db.PersonRoles.AsNoTracking()
-            .Where(x => x.Role == role)
-            .Select(x => x.PersonId)
-            .ToListAsync(cancellationToken)).ToHashSet();
+        var existingRoles = new HashSet<Guid>();
+        foreach (var personIdBatch in matchedPersonIds.Chunk(400))
+        {
+            var rolePersonIds = await _db.PersonRoles.AsNoTracking()
+                .Where(x => x.Role == role && personIdBatch.Contains(x.PersonId))
+                .Select(x => x.PersonId)
+                .ToListAsync(cancellationToken);
+            existingRoles.UnionWith(rolePersonIds);
+        }
 
         var newlyCreatedPeople = new Dictionary<(PersonIdentifierType Type, string Value), Person>();
         var confirmedInvoices = new List<(Invoice Invoice, InvoiceImportPreviewRow Row)>();
 
-        foreach (var row in preview.Rows.Where(x =>
-            ExcelValueNormalizer.NormalizeHeader(x.SettlementMethod).Contains("نسیه", StringComparison.Ordinal) &&
-            x.Outcome is ImportRowOutcome.New or ImportRowOutcome.Updated or ImportRowOutcome.Unchanged))
+        foreach (var row in rowsToImport)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var matches = row.Identifiers

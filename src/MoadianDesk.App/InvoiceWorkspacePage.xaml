@@ -18,7 +18,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="پرونده صورتحساب" Foreground="{StaticResource Brush.Muted}" FontSize="11"/>
-                    <TextBlock x:Name="InvoiceNumberText" Text="در حال بارگذاری..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,5,0,0"/>
+                    <TextBlock x:Name="InvoiceNumberText" Text="در حال بارگذاری..." Foreground="{StaticResource Brush.Text}" FontSize="20" FontWeight="Bold" Margin="0,5,0,0" Cursor="Hand" MouseLeftButtonUp="InvoiceNumberText_MouseLeftButtonUp" ToolTip="برای کپی شماره مالیاتی کلیک کنید"/>
                     <TextBlock x:Name="InvoiceMetaText" Foreground="{StaticResource Brush.Muted}" FontSize="11" Margin="0,5,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" Background="{StaticResource Brush.Canvas}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="9" Padding="14,9" VerticalAlignment="Center">
@@ -29,7 +29,16 @@
                 </Border>
                 <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel><TextBlock Text="شخص / شرکت" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="PersonNameText" Text="—" Foreground="{StaticResource Brush.Blue}" FontWeight="SemiBold" Margin="0,4,0,0" Cursor="Hand" MouseLeftButtonUp="PersonNameText_MouseLeftButtonUp" ToolTip="باز کردن پرونده شخص"/></StackPanel>
+                    <StackPanel><TextBlock Text="شخص / شرکت" Foreground="{StaticResource Brush.Muted}" FontSize="10"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <Button x:Name="OpenPersonProfileButton" Content="↗" Width="25" Height="24" Padding="0"
+                                    FontSize="12" Margin="0,0,6,0" Click="OpenPersonProfile_Click"
+                                    ToolTip="باز کردن پرونده شخص" Background="#EEF2F7" BorderBrush="{StaticResource Brush.Border}" />
+                            <TextBlock x:Name="PersonNameText" Text="—" Foreground="{StaticResource Brush.Blue}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="PersonNameText_MouseLeftButtonUp"
+                                       ToolTip="برای کپی نام شخص کلیک کنید"/>
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel Grid.Column="1"><TextBlock Text="مبلغ کل صورتحساب" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="TotalAmountText" Text="—" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
                     <StackPanel Grid.Column="2"><TextBlock Text="مانده تسویه" Foreground="{StaticResource Brush.Muted}" FontSize="10"/><TextBlock x:Name="SystemBalanceText" Text="—" Foreground="{StaticResource Brush.Text}" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
                 </Grid>

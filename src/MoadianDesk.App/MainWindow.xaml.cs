@@ -15,6 +15,7 @@ namespace MoadianDesk.App;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _dateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _copyToastTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private LocalUserSession? _session;
 
     public bool RequestCompanySwitch { get; private set; }
@@ -25,6 +26,8 @@ public partial class MainWindow : Window
     {
         _session = session;
         InitializeComponent();
+        CopyFeedbackService.NotificationRequested += CopyFeedbackService_NotificationRequested;
+        _copyToastTimer.Tick += (_, _) => { _copyToastTimer.Stop(); CopyToast.Visibility = Visibility.Collapsed; };
         InitializeDashboardFilters();
         if (session?.Company is { } company)
         {
@@ -42,8 +45,19 @@ public partial class MainWindow : Window
         UpdateCurrentDate();
         _dateTimer.Tick += (_, _) => UpdateCurrentDate();
         _dateTimer.Start();
-        Closed += (_, _) => _dateTimer.Stop();
+        Closed += (_, _) => { _dateTimer.Stop(); _copyToastTimer.Stop(); CopyFeedbackService.NotificationRequested -= CopyFeedbackService_NotificationRequested; };
         Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private void CopyFeedbackService_NotificationRequested(object? sender, string message)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            CopyToastText.Text = message;
+            CopyToast.Visibility = Visibility.Visible;
+            _copyToastTimer.Stop();
+            _copyToastTimer.Start();
+        }));
     }
 
     private void ApplyPermissions()
@@ -909,6 +923,10 @@ public partial class MainWindow : Window
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
         Demand(CompanyPermission.ViewInvoices);
+        var existing = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => Equals(tab.Tag, "purchase-invoices"));
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
+
         var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های خرید", "purchase-invoices", page);
@@ -916,6 +934,10 @@ public partial class MainWindow : Window
     private void SalesInvoices_Click(object sender, RoutedEventArgs e)
     {
         Demand(CompanyPermission.ViewInvoices);
+        var existing = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => Equals(tab.Tag, "sales-invoices"));
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
+
         var page = new DataBrowserWindow(DataBrowserMode.SalesInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های فروش", "sales-invoices", page);

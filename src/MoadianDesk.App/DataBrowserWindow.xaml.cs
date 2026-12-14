@@ -88,6 +88,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedPersonRole == PersonRoleType.Customer
                     ? "فهرست مشتریان و مانده صورتحساب‌های فروش"
                     : "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
+            AddOpenRecordColumn();
             AddTextColumn("نام شخص / شرکت", "DisplayName", 220);
             AddTextColumn("شناسه ملی / اقتصادی", "PrimaryIdentifier", 170);
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
@@ -102,6 +103,7 @@ public partial class DataBrowserWindow : WorkspacePage
                     ? "صورتحساب‌های فروش | MoadianDesk"
                     : "فهرست صورتحساب‌ها | MoadianDesk";
             PageSubtitle.Text = "مانده تسویه بر اساس مانده خالص اکسل و سهم متناسب مالیات بر ارزش افزوده محاسبه می‌شود و با فایل سامانه مودیان یکسان است.";
+            AddOpenRecordColumn();
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             if (!FixedInvoiceDirection.HasValue)
                 AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
@@ -114,6 +116,37 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 165);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
         }
+    }
+
+    private void AddOpenRecordColumn()
+    {
+        var buttonFactory = new FrameworkElementFactory(typeof(Button));
+        buttonFactory.SetValue(Button.ContentProperty, "↗");
+        buttonFactory.SetValue(Button.WidthProperty, 25d);
+        buttonFactory.SetValue(Button.HeightProperty, 24d);
+        buttonFactory.SetValue(Button.PaddingProperty, new Thickness(0));
+        buttonFactory.SetValue(Button.ToolTipProperty, IsInvoiceMode ? "باز کردن پرونده صورتحساب" : "باز کردن پرونده شخص");
+        buttonFactory.SetValue(Button.TagProperty, new Binding());
+        buttonFactory.AddHandler(Button.ClickEvent, new RoutedEventHandler(OpenRecordIcon_Click));
+        var template = new DataTemplate { VisualTree = buttonFactory };
+        var column = new DataGridTemplateColumn
+        {
+            Header = "پرونده",
+            Width = new DataGridLength(58),
+            CellTemplate = template,
+            IsReadOnly = true
+        };
+        RecordsGrid.Columns.Add(column);
+    }
+
+    private void OpenRecordIcon_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is null) return;
+        if (button.Tag is InvoiceListRow invoice)
+            InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+        else if (button.Tag is PersonListRow person && FixedPersonRole.HasValue)
+            PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
+        e.Handled = true;
     }
 
     private void AddTextColumn(string header, string path, double width, bool handCursor = false)
@@ -190,15 +223,33 @@ public partial class DataBrowserWindow : WorkspacePage
             }
             else
             {
-                var invoiceQuery = db.Invoices.AsNoTracking()
-                    .Include(x => x.Person)
-                    .Include(x => x.ImportBatch)
-                    .AsQueryable();
+                // The invoice list needs only display fields. Avoid materializing full
+                // Invoice and ImportBatch entities for every row when opening this workspace.
+                var invoiceQuery = db.Invoices.AsNoTracking().AsQueryable();
                 if (FixedInvoiceDirection.HasValue)
                     invoiceQuery = invoiceQuery.Where(invoice => invoice.Direction == FixedInvoiceDirection.Value);
                 var invoices = await invoiceQuery
                     .OrderByDescending(x => x.IssueDate)
                     .ThenBy(x => x.TaxInvoiceNumber)
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.Direction,
+                        x.TaxInvoiceNumber,
+                        x.FiscalYearJalaliYear,
+                        x.FiscalQuarter,
+                        PersonName = x.Person.DisplayName,
+                        x.IssueDate,
+                        x.TotalAmountRial,
+                        x.VatAmountRial,
+                        x.SystemSettlementBalanceRial,
+                        x.BaseAmountRial,
+                        x.SystemStatus,
+                        x.IsVoided,
+                        x.IsRejected,
+                        x.IsAwaitingResponse,
+                        x.IsEligibleForDefinitiveBalance
+                    })
                     .ToListAsync();
 
                 foreach (var invoice in invoices)
@@ -223,7 +274,7 @@ public partial class DataBrowserWindow : WorkspacePage
                         JalaliYearLabel = invoice.FiscalYearJalaliYear?.ToString() ?? "نامشخص",
                         FiscalQuarter = quarter,
                         FiscalQuarterLabel = quarterLabel,
-                        PersonName = invoice.Person.DisplayName,
+                        PersonName = invoice.PersonName,
                         IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
                         VatAmountLabel = invoice.VatAmountRial.ToString("N0"),
@@ -235,7 +286,7 @@ public partial class DataBrowserWindow : WorkspacePage
                             invoice.SystemSettlementBalanceRial == 0 ? "مانده نسیه صفر" :
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
                             invoice.IsEligibleForDefinitiveBalance ? "تأییدشده" : "غیرقطعی",
-                        SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.Person.DisplayName,
+                        SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.PersonName,
                             invoice.SystemStatus, directionLabel, invoice.FiscalYearJalaliYear, quarterLabel)
                     });
                 }
@@ -442,9 +493,9 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private void RecordsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (RecordsGrid.SelectedItem is InvoiceListRow invoice)
-            InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
-        else if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
+        // Invoice records are opened only through the dedicated folder icon.
+        // Keep the existing double-click behavior for person records.
+        if (RecordsGrid.SelectedItem is PersonListRow person && FixedPersonRole.HasValue)
             PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
     }
 
