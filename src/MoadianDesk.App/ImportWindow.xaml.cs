@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Diagnostics;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using MoadianDesk.Core.Entities;
@@ -57,17 +58,19 @@ public partial class ImportWindow : WorkspacePage
             PreviewButton.IsEnabled = false;
             ConfirmButton.IsEnabled = false;
             StatusText.Text = "در حال بررسی فایل اکسل و تطبیق با اطلاعات ذخیره‌شده...";
+            var stopwatch = Stopwatch.StartNew();
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
-            _preview = await service.PreviewAsync(
-                _selectedFilePath, _direction, SelectedFiscalYear, SelectedFiscalQuarter);
+            _preview = await Task.Run(() => service.PreviewAsync(
+                _selectedFilePath, _direction, SelectedFiscalYear, SelectedFiscalQuarter));
+            stopwatch.Stop();
             ShowPreview(_preview);
             ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
             StatusText.Text = _preview.RequiresDecision
                 ? "ثبت نهایی متوقف است؛ نوع فایل یا تاریخ صدور با خرید/فروش و سال/فصل انتخابی تطبیق ندارد."
                 : _preview.Warnings.Count == 0
-                    ? "پیش‌نمایش آماده است. اطلاعات را بررسی و در صورت صحت تأیید کنید."
-                    : "پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید.";
+                    ? $"پیش‌نمایش آماده است. زمان بررسی: {stopwatch.Elapsed.TotalSeconds:N1} ثانیه. اطلاعات را بررسی و در صورت صحت تأیید کنید."
+                    : $"پیش‌نمایش آماده است؛ هشدارهای شناسایی ستون‌ها را پیش از ثبت بررسی کنید. زمان بررسی: {stopwatch.Elapsed.TotalSeconds:N1} ثانیه.";
         }
         catch (Exception exception)
         {
@@ -100,7 +103,7 @@ public partial class ImportWindow : WorkspacePage
             StatusText.Text = "در حال ثبت تراکنشی اطلاعات...";
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
-            var batch = await service.ConfirmAsync(_preview);
+            var batch = await Task.Run(() => service.ConfirmAsync(_preview));
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
             MessageBox.Show(Window.GetWindow(this), "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
         }
