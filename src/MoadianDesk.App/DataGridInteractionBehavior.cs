@@ -53,7 +53,7 @@ public static class DataGridInteractionBehavior
         textFactory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
         textFactory.SetValue(TextBlock.FontSizeProperty, 10d);
         textFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        var rowBinding = new Binding("(ItemsControl.AlternationIndex)")
+        var rowBinding = new Binding(".")
         {
             RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
             Converter = new RowNumberConverter()
@@ -127,7 +127,7 @@ public sealed class RowNumberConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        var index = value is int number ? number : -1;
+        var index = value is DataGridRow row ? row.GetIndex() : -1;
         return index < 0 ? string.Empty : (index + 1).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 
