@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private bool _exitBackupInProgress;
 
     public bool RequestCompanySwitch { get; private set; }
+    public bool SkipExitBackup { get; set; }
 
     public MainWindow() : this(AccessControlContext.Current) { }
 
@@ -53,7 +54,7 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
-        if (_allowCloseAfterExitBackup || RequestCompanySwitch || _session?.Company is not { } company)
+        if (_allowCloseAfterExitBackup || SkipExitBackup || RequestCompanySwitch || _session?.Company is not { } company)
             return;
 
         e.Cancel = true;
