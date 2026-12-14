@@ -27,6 +27,7 @@ public static class DataGridInteractionBehavior
         grid.AlternationCount = int.MaxValue;
         grid.HeadersVisibility = DataGridHeadersVisibility.All;
         grid.RowHeaderWidth = 42;
+        grid.TopLeftHeader = "ردیف";
         grid.RowHeaderStyle = Application.Current.TryFindResource("DataGrid.RowNumberHeader") as Style;
         grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
     }
