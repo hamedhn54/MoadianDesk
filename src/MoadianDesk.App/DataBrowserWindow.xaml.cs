@@ -88,6 +88,7 @@ public partial class DataBrowserWindow : WorkspacePage
                 : FixedPersonRole == PersonRoleType.Customer
                     ? "فهرست مشتریان و مانده صورتحساب‌های فروش"
                     : "مانده‌گیری تا سال انتخابی؛ مانده باز صورتحساب‌های سال‌های قبل نیز به سال جدید منتقل و محاسبه می‌شود.";
+            AddOpenRecordColumn();
             AddTextColumn("نام شخص / شرکت", "DisplayName", 220);
             AddTextColumn("شناسه ملی / اقتصادی", "PrimaryIdentifier", 170);
             AddTextColumn("تعداد صورتحساب", "InvoiceCount", 110);
@@ -102,6 +103,7 @@ public partial class DataBrowserWindow : WorkspacePage
                     ? "صورتحساب‌های فروش | MoadianDesk"
                     : "فهرست صورتحساب‌ها | MoadianDesk";
             PageSubtitle.Text = "مانده تسویه بر اساس مانده خالص اکسل و سهم متناسب مالیات بر ارزش افزوده محاسبه می‌شود و با فایل سامانه مودیان یکسان است.";
+            AddOpenRecordColumn();
             AddTextColumn("شماره مالیاتی", "TaxInvoiceNumber", 235, handCursor: true);
             if (!FixedInvoiceDirection.HasValue)
                 AddTextColumn("نوع صورتحساب", "DirectionLabel", 95);
@@ -114,6 +116,36 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 165);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
         }
+    }
+
+    private void AddOpenRecordColumn()
+    {
+        var buttonFactory = new FrameworkElementFactory(typeof(Button));
+        buttonFactory.SetValue(Button.ContentProperty, "↗");
+        buttonFactory.SetValue(Button.WidthProperty, 25d);
+        buttonFactory.SetValue(Button.HeightProperty, 24d);
+        buttonFactory.SetValue(Button.PaddingProperty, new Thickness(0));
+        buttonFactory.SetValue(Button.ToolTipProperty, IsInvoiceMode ? "باز کردن پرونده صورتحساب" : "باز کردن پرونده شخص");
+        buttonFactory.SetValue(Button.TagProperty, new Binding());
+        buttonFactory.AddHandler(Button.ClickEvent, new RoutedEventHandler(OpenRecordIcon_Click));
+        var template = new DataTemplate { VisualTree = buttonFactory };
+        var column = new DataGridTemplateColumn
+        {
+            Header = "پرونده",
+            Width = new DataGridLength(58),
+            CellTemplate = template,
+            IsReadOnly = true
+        };
+        RecordsGrid.Columns.Add(column);
+    }
+
+    private void OpenRecordIcon_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: not null } button) return;
+        if (button.Tag is InvoiceListRow invoice)
+            InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+        else if (button.Tag is PersonListRow person && FixedPersonRole.HasValue)
+            PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
     }
 
     private void AddTextColumn(string header, string path, double width, bool handCursor = false)
