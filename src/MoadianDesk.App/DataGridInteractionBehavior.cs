@@ -143,7 +143,7 @@ public sealed class RowNumberConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var index = value is int number ? number : -1;
-        return index < 0 ? string.Empty : (index + 1).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        return index < 1 ? string.Empty : index.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
