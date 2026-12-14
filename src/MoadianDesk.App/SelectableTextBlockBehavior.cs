@@ -8,8 +8,8 @@ namespace MoadianDesk.App;
 internal static class SelectableTextBlockBehavior
 {
     private static readonly ConditionalWeakTable<TextBlock, TextEditorWrapper> Editors = new();
-    private static readonly Type TextEditorType = ResolveType("System.Windows.Documents.TextEditor, PresentationFramework");
-    private static readonly Type TextContainerType = ResolveType("System.Windows.Documents.ITextContainer, PresentationFramework");
+    private static readonly Type? TextEditorType = ResolveType("System.Windows.Documents.TextEditor, PresentationFramework");
+    private static readonly Type? TextContainerType = ResolveType("System.Windows.Documents.ITextContainer, PresentationFramework");
     private static readonly PropertyInfo? TextContainerProperty = typeof(TextBlock).GetProperty("TextContainer", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly PropertyInfo? ContainerTextViewProperty = TextContainerType?.GetProperty("TextView");
     private static readonly PropertyInfo? EditorReadOnlyProperty = TextEditorType?.GetProperty("IsReadOnly", BindingFlags.Instance | BindingFlags.NonPublic);
