@@ -306,9 +306,9 @@ public sealed class ExcelImportServiceTests
 
         var preview = await new ExcelImportService(database.Context).PreviewAsync(file, ImportDirection.Sales, 1405, 3);
 
-        Assert.Equal(625_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATPARTIAL001")).SystemSettlementBalanceWithVatRial);
-        Assert.Equal(500_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATZERO001")).SystemSettlementBalanceWithVatRial);
-        Assert.Equal(500_000, Assert.Single(preview.Rows.Where(x => x.TaxInvoiceNumber == "TAXVATBLANK001")).SystemSettlementBalanceWithVatRial);
+        Assert.Equal(625_000, Assert.Single(preview.Rows, x => x.TaxInvoiceNumber == "TAXVATPARTIAL001").SystemSettlementBalanceWithVatRial);
+        Assert.Equal(500_000, Assert.Single(preview.Rows, x => x.TaxInvoiceNumber == "TAXVATZERO001").SystemSettlementBalanceWithVatRial);
+        Assert.Equal(500_000, Assert.Single(preview.Rows, x => x.TaxInvoiceNumber == "TAXVATBLANK001").SystemSettlementBalanceWithVatRial);
         Assert.Equal(0, preview.InvalidRows);
     }
 
