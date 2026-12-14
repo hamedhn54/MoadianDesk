@@ -39,6 +39,7 @@
         </Style>
         <Style TargetType="{x:Type TextBlock}">
             <Setter Property="Focusable" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
             <EventSetter Event="Loaded" Handler="TextBlock_Loaded" />
         </Style>
 
