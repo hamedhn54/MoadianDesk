@@ -177,6 +177,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         panel.Children.Add(metrics);
         panel.Children.Add(SectionLabel("آخرین عملیات مالی"));
         var recent = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 35, FontSize = 11, MinHeight = 260, ItemsSource = _transactions };
+        SetHandCursorForRows(recent);
         AddColumn(recent, "تاریخ", "Date", 120); AddColumn(recent, "نوع عملیات", "Direction", 110);
         AddColumn(recent, "روش", "Method", 130); AddColumn(recent, "مبلغ (ریال)", "Amount", 150);
         recent.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(recent.SelectedItem as TransactionRow);
@@ -202,6 +203,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
         DockPanel.SetDock(toolbar, Dock.Top); panel.Children.Add(toolbar);
         ConfigureInvoiceGrid();
         panel.Children.Add(_invoiceGrid);
+        SetHandCursorForRows(_invoiceGrid);
         _invoiceGrid.MouseDoubleClick += (_, _) =>
         {
             if (_invoiceGrid.SelectedItem is InvoiceRow row) InvoiceOpenRequested?.Invoke(row.Id, row.TaxNumber);
@@ -238,6 +240,16 @@ public sealed class PersonWorkspacePage : WorkspacePage
         var panel = Card(); panel.Padding = new Thickness(10); panel.Margin = new Thickness(4, 12, 4, 10);
         panel.Child = _historyGrid;
         return new TabItem { Header = "تاریخچه و رویدادها", Content = panel };
+    }
+
+    private static void SetHandCursorForRows(DataGrid grid)
+    {
+        var style = new Style(typeof(DataGridRow))
+        {
+            BasedOn = Application.Current.TryFindResource(typeof(DataGridRow)) as Style
+        };
+        style.Setters.Add(new Setter(Control.CursorProperty, Cursors.Hand));
+        grid.RowStyle = style;
     }
 
     private void ConfigureInvoiceGrid()
