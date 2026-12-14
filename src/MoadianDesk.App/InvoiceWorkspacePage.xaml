@@ -53,7 +53,7 @@
                         <Border Style="{StaticResource Card}" Padding="16">
                             <StackPanel>
                                 <TextBlock Text="آخرین فعالیت‌های مالی" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
-                                <DataGrid x:Name="RecentAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="36" FontSize="12" MinHeight="300" Height="320" ScrollViewer.CanContentScroll="False">
+                                <DataGrid x:Name="RecentAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="36" FontSize="12" MinHeight="360" Height="420" ScrollViewer.CanContentScroll="False">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="تاریخ عملیات" Binding="{Binding DateLabel}" Width="130"/>
                                         <DataGridTextColumn Header="نوع عملیات" Binding="{Binding DirectionLabel}" Width="110"/>
@@ -71,7 +71,7 @@
                 <Border Style="{StaticResource Card}" Padding="12" Margin="4,14">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition x:Name="TransactionListRow" Height="2*"/><RowDefinition x:Name="TransactionDetailsRow" Height="0"/></Grid.RowDefinitions>
-                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12" SelectionChanged="TransactionsGrid_SelectionChanged" ScrollViewer.CanContentScroll="False" MinHeight="260">
+                        <DataGrid x:Name="TransactionsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40" FontSize="12" SelectionChanged="TransactionsGrid_SelectionChanged" ScrollViewer.CanContentScroll="False" MinHeight="360">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="تاریخ" Binding="{Binding DateLabel}" Width="130"/>
                                 <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
@@ -89,7 +89,7 @@
                                     <TextBlock Text="جزئیات عملیات انتخاب‌شده" FontWeight="Bold" Foreground="{StaticResource Brush.Text}" Margin="0,0,14,0"/>
                                     <TextBlock x:Name="TransactionDetailsSummaryText" Foreground="{StaticResource Brush.Muted}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
-                                <DataGrid Grid.Row="1" x:Name="TransactionAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="32" FontSize="11" MouseDoubleClick="TransactionAllocationsGrid_MouseDoubleClick" ScrollViewer.CanContentScroll="False" MinHeight="220">
+                                <DataGrid Grid.Row="1" x:Name="TransactionAllocationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="32" FontSize="11" MouseDoubleClick="TransactionAllocationsGrid_MouseDoubleClick" ScrollViewer.CanContentScroll="False" MinHeight="300">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="شماره مالیاتی صورتحساب" Binding="{Binding TaxInvoiceNumber}" Width="2*"/>
                                         <DataGridTextColumn Header="شخص" Binding="{Binding PersonName}" Width="2*"/>
