@@ -25,13 +25,36 @@ public static class DataGridInteractionBehavior
     {
         if (sender is not DataGrid grid || !InitializedGrids.Add(grid)) return;
         grid.AlternationCount = int.MaxValue;
-        grid.HeadersVisibility = DataGridHeadersVisibility.All;
-        grid.RowHeaderWidth = 42;
-        grid.TopLeftHeader = "ردیف";
-        grid.RowHeaderStyle = Application.Current.TryFindResource("DataGrid.RowNumberHeader") as Style;
+        grid.HeadersVisibility = DataGridHeadersVisibility.Column;
+        grid.RowHeaderWidth = 0;
+        AddRowNumberColumn(grid);
         grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
     }
 
+    private static void AddRowNumberColumn(DataGrid grid)
+    {
+        if (grid.Columns.Count > 0 && Equals(grid.Columns[0].Header, "ردیف")) return;
+        var textFactory = new FrameworkElementFactory(typeof(TextBlock));
+        textFactory.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        textFactory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+        textFactory.SetValue(TextBlock.FontSizeProperty, 10d);
+        textFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        var rowBinding = new Binding("AlternationIndex")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
+            Converter = new RowNumberConverter()
+        };
+        textFactory.SetBinding(TextBlock.TextProperty, rowBinding);
+        grid.Columns.Insert(0, new DataGridTemplateColumn
+        {
+            Header = "ردیف",
+            Width = new DataGridLength(58),
+            IsReadOnly = true,
+            CanUserSort = false,
+            CanUserReorder = false,
+            CellTemplate = new DataTemplate { VisualTree = textFactory }
+        });
+    }
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid) return;
