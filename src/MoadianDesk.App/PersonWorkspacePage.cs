@@ -80,6 +80,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
         headerGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var identityStack = new StackPanel();
         _name.FontSize = 21; _name.FontWeight = FontWeights.Bold; _name.Foreground = BrushResource("Brush.Text");
+        _name.Cursor = Cursors.Hand;
+        _name.ToolTip = "برای کپی نام شخص کلیک کنید";
+        _name.MouseLeftButtonUp += (_, e) => { CopyFeedbackService.Copy(_person?.DisplayName ?? _name.Text, "نام شرکت کپی شد"); e.Handled = true; };
         _identity.FontSize = 11; _identity.Foreground = BrushResource("Brush.Muted"); _identity.Margin = new Thickness(0, 5, 0, 0);
         identityStack.Children.Add(_name); identityStack.Children.Add(_identity);
         headerGrid.Children.Add(identityStack);
