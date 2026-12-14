@@ -422,6 +422,9 @@ public partial class BackupRestoreWindow : WorkspacePage
     {
         _isRunning = busy;
         RestoreButton.IsEnabled = !busy;
+        CreateBackupButton.IsEnabled = !busy;
+        CreateFullBackupButton.IsEnabled = !busy;
+        RestoreFullBackupButton.IsEnabled = !busy;
         StatusText.Text = status;
     }
 
