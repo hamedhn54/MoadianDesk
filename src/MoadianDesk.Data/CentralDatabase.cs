@@ -894,8 +894,12 @@ public sealed class CentralDatabase
             foreach (var fileName in replacedCompanyFiles)
             {
                 var safetyCompany = Path.Combine(safetyRoot, "companies", fileName);
-                if (!File.Exists(safetyCompany)) continue;
                 var target = Path.Combine(CompaniesDirectory, fileName);
+                if (!File.Exists(safetyCompany))
+                {
+                    TryDelete(target);
+                    continue;
+                }
                 var rollback = Path.Combine(CompaniesDirectory, $"rollback-{Guid.NewGuid():N}.db");
                 CopySqliteDatabase(safetyCompany, rollback);
                 SqliteConnection.ClearAllPools();
