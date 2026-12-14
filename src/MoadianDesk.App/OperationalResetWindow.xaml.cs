@@ -99,6 +99,7 @@ public partial class OperationalResetWindow : WorkspacePage
             var deleteStatements = new[]
             {
                 "DELETE FROM \"FinancialTransactionEvents\";",
+                "DELETE FROM \"PaymentAllocationStatusHistory\";",
                 "DELETE FROM \"PaymentAllocations\";",
                 "DELETE FROM \"CheckInstruments\";",
                 "DELETE FROM \"FinancialTransactions\";",
