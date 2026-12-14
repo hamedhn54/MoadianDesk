@@ -51,13 +51,13 @@ public partial class MainWindow : Window
 
     private void CopyFeedbackService_NotificationRequested(object? sender, string message)
     {
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(new Action(() =>
         {
             CopyToastText.Text = message;
             CopyToast.Visibility = Visibility.Visible;
             _copyToastTimer.Stop();
             _copyToastTimer.Start();
-        });
+        }));
     }
 
     private void ApplyPermissions()
