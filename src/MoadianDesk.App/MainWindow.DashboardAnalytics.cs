@@ -335,6 +335,7 @@ public partial class MainWindow
                 Tag = new AnalyticsSliceTag(report, slice.Key),
                 Cursor = Cursors.Hand
             };
+            ToolTipService.SetInitialShowDelay(path, 0);
             path.MouseLeftButtonUp += DashboardAnalyticsSlice_Click;
             canvas.Children.Add(path);
             angle += sweep;
@@ -353,6 +354,7 @@ public partial class MainWindow
             var value = new TextBlock { Text = report == "InvoiceStatus" && SelectedTag(DashboardInvoiceStatusMetric) == "Count" ? slice.Value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : FormatCompactRial(slice.Value), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(105, 118, 135)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
+            ToolTipService.SetInitialShowDelay(row, 0);
             row.MouseLeftButtonUp += DashboardAnalyticsSlice_Click;
             legend.Children.Add(row);
         }
