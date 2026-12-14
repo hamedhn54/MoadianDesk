@@ -141,11 +141,12 @@ public partial class DataBrowserWindow : WorkspacePage
 
     private void OpenRecordIcon_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: not null } button) return;
+        if (sender is not Button button || button.Tag is null) return;
         if (button.Tag is InvoiceListRow invoice)
             InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
         else if (button.Tag is PersonListRow person && FixedPersonRole.HasValue)
             PersonOpenRequested?.Invoke(person.Id, FixedPersonRole.Value);
+        e.Handled = true;
     }
 
     private void AddTextColumn(string header, string path, double width, bool handCursor = false)
