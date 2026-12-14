@@ -246,7 +246,7 @@ public sealed class PersonWorkspacePage : WorkspacePage
     {
         var style = new Style(typeof(DataGridRow))
         {
-            BasedOn = Application.Current.TryFindResource(typeof(DataGridRow)) as Style
+            BasedOn = Application.Current?.Resources[typeof(DataGridRow)] as Style
         };
         style.Setters.Add(new Setter(Control.CursorProperty, Cursors.Hand));
         grid.RowStyle = style;
