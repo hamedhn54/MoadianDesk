@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 
@@ -29,12 +30,18 @@ public static class DataGridInteractionBehavior
         InitializedGrids.Add(grid, new object());
         grid.HeadersVisibility = DataGridHeadersVisibility.Column;
         grid.RowHeaderWidth = 0;
-        AddRowNumberColumn(grid);
-        grid.LoadingRow += Grid_LoadingRow;
-        grid.ItemContainerGenerator.ItemsChanged += (_, _) => ScheduleVisibleRowNumberRefresh(grid);
-        grid.Sorting += (_, _) => ScheduleVisibleRowNumberRefresh(grid);
+        grid.AlternationCount = int.MaxValue;
+        // Some workspace grids create or replace their columns after Loaded.
+        // Re-check after layout and whenever the column collection changes.
+        grid.Columns.CollectionChanged += (_, _) => ScheduleRowNumberColumn(grid);
+        ScheduleRowNumberColumn(grid);
         grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
-        ScheduleVisibleRowNumberRefresh(grid);
+    }
+
+    private static void ScheduleRowNumberColumn(DataGrid grid)
+    {
+        if (!grid.Dispatcher.HasShutdownStarted)
+            grid.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => AddRowNumberColumn(grid)));
     }
 
     private static void AddRowNumberColumn(DataGrid grid)
@@ -46,7 +53,7 @@ public static class DataGridInteractionBehavior
         textFactory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
         textFactory.SetValue(TextBlock.FontSizeProperty, 10d);
         textFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        var rowBinding = new Binding(nameof(DataGridRow.Header))
+        var rowBinding = new Binding("(ItemsControl.AlternationIndex)")
         {
             RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
             Converter = new RowNumberConverter()
@@ -62,28 +69,6 @@ public static class DataGridInteractionBehavior
             CellTemplate = new DataTemplate { VisualTree = textFactory }
         });
     }
-    private static void Grid_LoadingRow(object? sender, DataGridRowEventArgs e)
-    {
-        var index = e.Row.GetIndex();
-        e.Row.Header = index >= 0 ? index + 1 : null;
-    }
-
-    private static void ScheduleVisibleRowNumberRefresh(DataGrid grid)
-    {
-        grid.Dispatcher.BeginInvoke(DispatcherPriority.Background,
-            new Action(() => RefreshVisibleRowNumbers(grid)));
-    }
-
-    private static void RefreshVisibleRowNumbers(DataGrid grid)
-    {
-        if (!grid.IsLoaded || grid.Items.Count == 0) return;
-        for (var index = 0; index < grid.Items.Count; index++)
-        {
-            if (grid.ItemContainerGenerator.ContainerFromIndex(index) is DataGridRow row)
-                row.Header = index + 1;
-        }
-    }
-
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid) return;
@@ -143,7 +128,7 @@ public sealed class RowNumberConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var index = value is int number ? number : -1;
-        return index < 1 ? string.Empty : index.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+        return index < 0 ? string.Empty : (index + 1).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
