@@ -116,8 +116,8 @@ public partial class BackupRestoreWindow : WorkspacePage
         }
         finally
         {
-            if (Application.Current is { } app && app.Dispatcher.HasShutdownStarted) return;
-            SetBusy(false, StatusText.Text);
+            if (!Application.Current.Dispatcher.HasShutdownStarted)
+                SetBusy(false, StatusText.Text);
         }
     }
 
