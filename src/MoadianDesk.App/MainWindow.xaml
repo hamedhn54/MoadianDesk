@@ -393,8 +393,9 @@
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                                 <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock x:Name="DashboardZoomTitle" Text="نمای بزرگ نمودار" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                    <Button Content="بستن" Click="DashboardChartZoomClose_Click" HorizontalAlignment="Left" Padding="14,6"/>
+                                    <Button Grid.Column="1" Content="بستن" Click="DashboardChartZoomClose_Click" Padding="14,6"/>
                                 </Grid>
                                 <Border Grid.Row="1" x:Name="DashboardZoomPreview" Background="#FFFFFF" CornerRadius="10"
                                         MinWidth="760" MinHeight="480" Padding="18"/>
