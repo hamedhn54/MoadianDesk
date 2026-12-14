@@ -654,6 +654,9 @@ public partial class FinancialReportsPage : WorkspacePage
             {
                 var row = new Grid { Margin = new Thickness(0, 3, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = $"مشاهده جزئیات: {item.Label}" };
+                ToolTipService.SetInitialShowDelay(row, 0);
+                row.MouseEnter += (_, _) => row.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(241, 245, 250));
+                row.MouseLeave += (_, _) => row.Background = System.Windows.Media.Brushes.Transparent;
                 row.MouseLeftButtonUp += (_, e) => { openDetails(item.Label); e.Handled = true; };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
