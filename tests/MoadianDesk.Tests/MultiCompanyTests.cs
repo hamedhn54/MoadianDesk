@@ -277,6 +277,60 @@ public sealed class MultiCompanyTests
     }
 
     [Fact]
+    public async Task Central_backup_and_restore_round_trip_every_company_database()
+    {
+        var root = NewRoot();
+        var backupPath = Path.Combine(root, "full-system.mdcentral");
+        try
+        {
+            var central = new CentralDatabase(root);
+            await central.InitializeAsync();
+            await central.BootstrapAsync("admin", "مدیر اصلی", "Strong-Pass-123!", "شرکت الف");
+            var admin = (await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!;
+            var companyA = Assert.Single(await central.GetCompaniesAsync(admin));
+            var companyB = await central.CreateCompanyAsync(admin, "شرکت ب");
+
+            await using (var dbA = MoadianDatabase.CreateContext(companyA.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbA);
+                dbA.Persons.Add(new Person { DisplayName = "اطلاعات اولیه شرکت الف" });
+                await dbA.SaveChangesAsync();
+            }
+            await using (var dbB = MoadianDatabase.CreateContext(companyB.DatabasePath))
+            {
+                await MoadianDatabase.InitializeAsync(dbB);
+                dbB.Persons.Add(new Person { DisplayName = "اطلاعات اولیه شرکت ب" });
+                await dbB.SaveChangesAsync();
+            }
+
+            await central.CreateCentralBackupAsync(admin, backupPath);
+
+            await using (var dbA = MoadianDatabase.CreateContext(companyA.DatabasePath))
+            {
+                dbA.Persons.RemoveRange(dbA.Persons);
+                dbA.Persons.Add(new Person { DisplayName = "تغییر بعد از پشتیبان شرکت الف" });
+                await dbA.SaveChangesAsync();
+            }
+            await using (var dbB = MoadianDatabase.CreateContext(companyB.DatabasePath))
+            {
+                dbB.Persons.RemoveRange(dbB.Persons);
+                dbB.Persons.Add(new Person { DisplayName = "تغییر بعد از پشتیبان شرکت ب" });
+                await dbB.SaveChangesAsync();
+            }
+
+            var safetyPath = await central.RestoreCentralBackupAsync(admin, backupPath);
+            Assert.True(File.Exists(Path.Combine(safetyPath, "central.db")));
+
+            await using var restoredA = MoadianDatabase.CreateContext(companyA.DatabasePath);
+            await using var restoredB = MoadianDatabase.CreateContext(companyB.DatabasePath);
+            Assert.Equal("اطلاعات اولیه شرکت الف", await restoredA.Persons.Select(x => x.DisplayName).SingleAsync());
+            Assert.Equal("اطلاعات اولیه شرکت ب", await restoredB.Persons.Select(x => x.DisplayName).SingleAsync());
+            Assert.Equal(2, (await central.GetCompaniesAsync((await central.AuthenticateAsync("admin", "Strong-Pass-123!"))!)).Count);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task Company_backup_is_integrity_checked_and_cannot_be_restored_to_another_company()
     {
         var databasePath = NewDatabasePath();
