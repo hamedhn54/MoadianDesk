@@ -839,11 +839,11 @@ public sealed class CentralDatabase
                 while (reader.Read()) expectedCompanyFiles.Add(reader.GetString(0));
             }
 
-            var manifestCompanyFiles = restoredManifest.CompanyFiles ?? [];
+            var restoredManifestCompanyFiles = restoredManifest.CompanyFiles ?? Array.Empty<string>();
             if (restoredManifest.FormatVersion == 2)
             {
                 if (!expectedCompanyFiles.OrderBy(x => x, StringComparer.Ordinal)
-                        .SequenceEqual(manifestCompanyFiles.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal))
+                        .SequenceEqual(restoredManifestCompanyFiles.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal))
                     throw new InvalidDataException("فهرست شرکت‌های پایگاه مرکزی با فایل‌های همراه پشتیبان مطابقت ندارد.");
 
                 foreach (var fileName in expectedCompanyFiles)
