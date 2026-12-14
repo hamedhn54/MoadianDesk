@@ -8,11 +8,13 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using System.Collections.Generic;
 
 namespace MoadianDesk.App;
 
 public static class DataGridInteractionBehavior
 {
+    private static readonly HashSet<DataGrid> InitializedGrids = [];
     public static void Register()
     {
         EventManager.RegisterClassHandler(typeof(DataGrid), FrameworkElement.LoadedEvent,
@@ -21,8 +23,7 @@ public static class DataGridInteractionBehavior
 
     private static void DataGrid_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not DataGrid grid || grid.Tag as string == "CopyAndNumberingInitialized") return;
-        grid.Tag = "CopyAndNumberingInitialized";
+        if (sender is not DataGrid grid || !InitializedGrids.Add(grid)) return;
         grid.AlternationCount = int.MaxValue;
         grid.HeadersVisibility = DataGridHeadersVisibility.All;
         grid.RowHeaderWidth = 42;
