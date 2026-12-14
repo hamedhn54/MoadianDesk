@@ -75,10 +75,17 @@ public sealed class LoginWindow : Window
                 return;
             }
 
-            if (_rememberMe.IsChecked == true)
-                WindowsCredentialStore.Write(_username.Text.Trim(), _password.Password);
-            else
-                WindowsCredentialStore.Delete();
+            try
+            {
+                if (_rememberMe.IsChecked == true)
+                    WindowsCredentialStore.Write(_username.Text.Trim(), _password.Password);
+                else
+                    WindowsCredentialStore.Delete();
+            }
+            catch
+            {
+                _status.Text = "ورود موفق بود، اما ذخیره اطلاعات برای دفعات بعد انجام نشد.";
+            }
 
             DialogResult = true;
         }
@@ -156,8 +163,6 @@ internal static class WindowsCredentialStore
     {
         var bytes = Encoding.Unicode.GetBytes(JsonSerializer.Serialize(new SavedCredentials(username, password)));
         var blob = Marshal.AllocHGlobal(bytes.Length);
-        var target = Marshal.StringToHGlobalUni(Target);
-        var user = Marshal.StringToHGlobalUni(username);
         try
         {
             Marshal.Copy(bytes, 0, blob, bytes.Length);
@@ -177,8 +182,6 @@ internal static class WindowsCredentialStore
         {
             Array.Clear(bytes);
             Marshal.FreeHGlobal(blob);
-            Marshal.FreeHGlobal(target);
-            Marshal.FreeHGlobal(user);
         }
     }
 
