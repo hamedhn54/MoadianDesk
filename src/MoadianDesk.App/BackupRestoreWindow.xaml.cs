@@ -8,7 +8,7 @@ namespace MoadianDesk.App;
 
 public partial class BackupRestoreWindow : WorkspacePage
 {
-    private const int CurrentSchemaVersion = 7;
+    private const int CurrentSchemaVersion = 8;
     private readonly LocalUserSession? _session;
 
     private readonly CompanyBackupService _companyBackupService = new();
