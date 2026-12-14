@@ -6,6 +6,12 @@ namespace MoadianDesk.App;
 
 public partial class App : Application
 {
+    private void TextBlock_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBlock textBlock)
+            SelectableTextBlockBehavior.Enable(textBlock);
+    }
+
     private Mutex? _instanceMutex;
     protected override async void OnStartup(StartupEventArgs e)
     {
