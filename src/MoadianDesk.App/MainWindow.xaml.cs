@@ -68,7 +68,7 @@ public partial class MainWindow : Window
                 "MoadianDesk", "Backups", "Automatic", company.Id.ToString("N"));
             Directory.CreateDirectory(backupRoot);
             var backupPath = Path.Combine(backupRoot,
-                $"company-{company.Id:N}-{DateTime.Now:yyyyMMdd-HHmmss}.mdbackup");
+                $"company-{company.Id:N}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.mdbackup");
             var databasePath = company.DatabasePath;
             await Task.Run(() => new CompanyBackupService().CreateBackup(databasePath, backupPath, company));
 
