@@ -33,7 +33,7 @@ public static class DataGridInteractionBehavior
 
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not DataGrid grid) return;
+        if (sender is not DataGrid) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
         if (cell?.Column is not DataGridBoundColumn column ||
             column.Binding is not Binding binding ||
@@ -51,7 +51,8 @@ public static class DataGridInteractionBehavior
         if (!isTaxNumber && !isPersonName) return;
         var value = ResolvePath(cell.DataContext, path);
         if (value is null) return;
-        var label = isTaxNumber ? "شماره مالیاتی" : "نام شرکت";
+        if (isPersonName && value is not string)
+            value = value.GetType().GetProperty("DisplayName", BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase)?.GetValue(value) ?? value;
         CopyFeedbackService.Copy(Convert.ToString(value, CultureInfo.CurrentCulture),
             isTaxNumber ? "شماره مالیاتی کپی شد" : "نام شرکت کپی شد");
         e.Handled = true;
