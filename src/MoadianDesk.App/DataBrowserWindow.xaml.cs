@@ -274,7 +274,7 @@ public partial class DataBrowserWindow : WorkspacePage
                         JalaliYearLabel = invoice.FiscalYearJalaliYear?.ToString() ?? "نامشخص",
                         FiscalQuarter = quarter,
                         FiscalQuarterLabel = quarterLabel,
-                        PersonName = invoice.Person.DisplayName,
+                        PersonName = invoice.PersonName,
                         IssueDateLabel = PersianDateFormatter.Format(invoice.IssueDate),
                         TotalAmountLabel = invoice.TotalAmountRial.ToString("N0"),
                         VatAmountLabel = invoice.VatAmountRial.ToString("N0"),
@@ -286,7 +286,7 @@ public partial class DataBrowserWindow : WorkspacePage
                             invoice.SystemSettlementBalanceRial == 0 ? "مانده نسیه صفر" :
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
                             invoice.IsEligibleForDefinitiveBalance ? "تأییدشده" : "غیرقطعی",
-                        SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.Person.DisplayName,
+                        SearchText = string.Join(" ", invoice.TaxInvoiceNumber, invoice.PersonName,
                             invoice.SystemStatus, directionLabel, invoice.FiscalYearJalaliYear, quarterLabel)
                     });
                 }
