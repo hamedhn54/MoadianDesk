@@ -95,12 +95,47 @@ public sealed class ExcelImportService(MoadianDbContext db)
             return result;
         }
 
-        var existingInvoices = await _db.Invoices.AsNoTracking()
-            .Where(x => x.Direction == ToInvoiceDirection(direction))
-            .ToDictionaryAsync(x => x.TaxInvoiceNumber, StringComparer.OrdinalIgnoreCase, cancellationToken);
-        var existingIdentifiers = await _db.PersonIdentifiers.AsNoTracking()
-            .Include(x => x.Person)
-            .ToListAsync(cancellationToken);
+        // Restrict database lookups to identifiers and invoice numbers present in
+        // this workbook. Loading every historical invoice/person identifier made
+        // preview time grow with the entire company database, even for small files.
+        var candidateTaxNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidateIdentifierValues = new HashSet<string>(StringComparer.Ordinal);
+        for (var candidateRowNumber = firstRow + 1; candidateRowNumber <= lastRow; candidateRowNumber++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidateRow = worksheet.Row(candidateRowNumber);
+            if (candidateRow.IsEmpty()) continue;
+
+            var candidateTaxNumber = ExcelValueNormalizer.NormalizeIdentifier(Read(candidateRow, columns.TaxNumber));
+            if (!string.IsNullOrWhiteSpace(candidateTaxNumber))
+                candidateTaxNumbers.Add(candidateTaxNumber);
+
+            foreach (var identifier in ReadIdentifiers(candidateRow, columns.IdentifierColumns))
+                if (!string.IsNullOrWhiteSpace(identifier.NormalizedValue))
+                    candidateIdentifierValues.Add(identifier.NormalizedValue);
+        }
+
+        var existingInvoices = new Dictionary<string, Invoice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var taxNumberBatch in candidateTaxNumbers.Chunk(400))
+        {
+            var matchingInvoices = await _db.Invoices.AsNoTracking()
+                .Where(x => x.Direction == ToInvoiceDirection(direction) &&
+                            taxNumberBatch.Contains(x.TaxInvoiceNumber))
+                .ToListAsync(cancellationToken);
+            foreach (var invoice in matchingInvoices)
+                existingInvoices.TryAdd(invoice.TaxInvoiceNumber, invoice);
+        }
+
+        var existingIdentifiers = new List<PersonIdentifier>();
+        foreach (var identifierBatch in candidateIdentifierValues.Chunk(400))
+        {
+            var matchingIdentifiers = await _db.PersonIdentifiers.AsNoTracking()
+                .Include(x => x.Person)
+                .Where(x => identifierBatch.Contains(x.NormalizedValue))
+                .ToListAsync(cancellationToken);
+            existingIdentifiers.AddRange(matchingIdentifiers);
+        }
+
         var identifierLookup = existingIdentifiers
             .GroupBy(x => (x.Type, x.NormalizedValue))
             .ToDictionary(g => g.Key, g => g.First());
