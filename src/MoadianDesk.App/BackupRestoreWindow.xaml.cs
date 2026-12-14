@@ -35,6 +35,90 @@ public partial class BackupRestoreWindow : WorkspacePage
             ? Visibility.Visible : Visibility.Collapsed;
         RestoreButton.Visibility = session is null || session.HasPermission(CompanyPermission.RestoreCompany)
             ? Visibility.Visible : Visibility.Collapsed;
+        CreateFullBackupButton.Visibility = session?.IsSuperAdmin == true ? Visibility.Visible : Visibility.Collapsed;
+        RestoreFullBackupButton.Visibility = session?.IsSuperAdmin == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void CreateFullBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRunning) return;
+        if (_session is not { IsSuperAdmin: true })
+            throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند از کل سامانه پشتیبان تهیه کند.");
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "ذخیره پشتیبان کامل سامانه",
+            Filter = "پشتیبان کامل MoadianDesk (*.mdcentral)|*.mdcentral",
+            DefaultExt = ".mdcentral",
+            AddExtension = true,
+            FileName = $"moadian-full-backup-{DateTime.Now:yyyyMMdd-HHmmss}.mdcentral",
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+        SetBusy(true, "در حال تهیه نسخه کامل از پایگاه مرکزی و تمام شرکت‌ها...");
+        try
+        {
+            var central = new CentralDatabase();
+            var path = await central.CreateCentralBackupAsync(_session, dialog.FileName);
+            StatusText.Text = $"پشتیبان کامل سامانه با موفقیت تهیه شد:\n{path}";
+            MessageBox.Show(Window.GetWindow(this), $"پشتیبان کامل سامانه و تمام شرکت‌ها ذخیره شد:\n{path}",
+                "پشتیبان کامل موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "تهیه پشتیبان کامل ناموفق بود.";
+            MessageBox.Show(Window.GetWindow(this), $"پشتیبان کامل ایجاد نشد:\n{exception.Message}",
+                "خطا در پشتیبان کامل", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { SetBusy(false, StatusText.Text); }
+    }
+
+    private async void RestoreFullBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRunning) return;
+        if (_session is not { IsSuperAdmin: true })
+            throw new UnauthorizedAccessException("فقط مدیر اصلی می‌تواند پشتیبان کامل سامانه را بازیابی کند.");
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "انتخاب پشتیبان کامل سامانه",
+            Filter = "پشتیبان کامل MoadianDesk (*.mdcentral)|*.mdcentral",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+        var answer = MessageBox.Show(Window.GetWindow(this),
+            "با بازیابی پشتیبان کامل، فهرست شرکت‌ها، کاربران، سطح دسترسی‌ها و پایگاه داده تمام شرکت‌ها با محتوای نسخه انتخابی جایگزین می‌شود.\n\n" +
+            "پیش از شروع، از وضعیت فعلی سامانه نسخه ایمنی تهیه خواهد شد. پس از بازیابی، برنامه بسته می‌شود و باید دوباره وارد شوید.\n\nآیا ادامه می‌دهید؟",
+            "تأیید نهایی بازیابی کامل", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        SetBusy(true, "در حال اعتبارسنجی و بازیابی کامل سامانه...");
+        try
+        {
+            var central = new CentralDatabase();
+            var safetyPath = await central.RestoreCentralBackupAsync(_session, dialog.FileName);
+            StatusText.Text = $"بازیابی کامل انجام شد. نسخه ایمنی: {safetyPath}";
+            MessageBox.Show(Window.GetWindow(this),
+                $"بازیابی کامل سامانه موفق بود.\n\nنسخه ایمنی اطلاعات قبلی:\n{safetyPath}\n\nبرنامه اکنون بسته می‌شود؛ برای ادامه آن را دوباره اجرا کنید.",
+                "بازیابی کامل موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (Application.Current.MainWindow is MainWindow mainWindow)
+                mainWindow.SkipExitBackup = true;
+            Application.Current.Shutdown();
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "بازیابی کامل انجام نشد؛ نسخه قبلی حفظ شد.";
+            MessageBox.Show(Window.GetWindow(this), $"بازیابی کامل ناموفق بود:\n{exception.Message}",
+                "خطا در بازیابی کامل", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            if (Application.Current is { } app && app.Dispatcher.HasShutdownStarted) return;
+            SetBusy(false, StatusText.Text);
+        }
     }
 
     private async void CreateBackup_Click(object sender, RoutedEventArgs e)
