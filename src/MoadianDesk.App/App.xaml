@@ -123,6 +123,8 @@
             <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
         <Style TargetType="{x:Type DataGridColumnHeader}">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="برای مرتب‌سازی بر اساس این ستون کلیک کنید." />
             <Setter Property="Background" Value="#EEF2F7" />
             <Setter Property="Foreground" Value="#46556C" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -167,6 +169,7 @@
             <Setter Property="Padding" Value="0" />
         </Style>
         <Style TargetType="{x:Type TabItem}">
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
             <Setter Property="Background" Value="#E9EDF3" />
             <Setter Property="Padding" Value="11,6" />
