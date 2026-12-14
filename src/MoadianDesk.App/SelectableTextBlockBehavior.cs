@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -48,9 +49,9 @@ internal static class SelectableTextBlockBehavior
 
             Editors.Add(textBlock, new TextEditorWrapper(textContainer, textBlock));
         }
-        catch (TargetInvocationException exception)
+        catch (Exception exception)
         {
-            throw new InvalidOperationException("فعال‌سازی انتخاب متن در کنترل متنی انجام نشد.", exception.InnerException ?? exception);
+            Debug.WriteLine($"Selectable text initialization failed: {exception}");
         }
     }
 
