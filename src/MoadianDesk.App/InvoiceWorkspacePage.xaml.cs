@@ -45,6 +45,7 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             ? Visibility.Visible : Visibility.Collapsed;
         PersonNameText.Visibility = session.HasPermission(CompanyPermission.ViewPeople)
             ? Visibility.Visible : Visibility.Collapsed;
+        OpenPersonProfileButton.Visibility = PersonNameText.Visibility;
         CreateAllocatedTransactionButton.Visibility =
             session.HasPermission(CompanyPermission.ManageAllocations) &&
             (session.HasPermission(CompanyPermission.CreatePayment) || session.HasPermission(CompanyPermission.CreateReceipt))
