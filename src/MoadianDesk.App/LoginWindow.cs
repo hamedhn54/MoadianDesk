@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using MoadianDesk.Data;
@@ -9,6 +12,7 @@ public sealed class LoginWindow : Window
     private readonly CentralDatabase _central;
     private readonly TextBox _username = new() { MinWidth = 260 };
     private readonly PasswordBox _password = new() { MinWidth = 260 };
+    private readonly CheckBox _rememberMe = new() { Content = "مرا به خاطر بسپار", Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _status = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
     private readonly Button _login = new() { Content = "ورود", MinWidth = 120, Padding = new Thickness(12, 8, 12, 8) };
 
@@ -19,7 +23,7 @@ public sealed class LoginWindow : Window
         _central = central;
         Title = "ورود به MoadianDesk";
         Width = 430;
-        Height = 390;
+        Height = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         FlowDirection = FlowDirection.RightToLeft;
@@ -32,8 +36,25 @@ public sealed class LoginWindow : Window
         root.Children.Add(_username);
         root.Children.Add(new TextBlock { Text = "رمز عبور", Margin = new Thickness(0, 14, 0, 5), FontWeight = FontWeights.SemiBold });
         root.Children.Add(_password);
+        root.Children.Add(_rememberMe);
+
+        try
+        {
+            var saved = WindowsCredentialStore.Read();
+            if (saved is not null)
+            {
+                _username.Text = saved.Username;
+                _password.Password = saved.Password;
+                _rememberMe.IsChecked = true;
+            }
+        }
+        catch
+        {
+            // A missing or unreadable Windows credential must not block manual sign-in.
+        }
+
         _login.HorizontalAlignment = HorizontalAlignment.Left;
-        _login.Margin = new Thickness(0, 20, 0, 10);
+        _login.Margin = new Thickness(0, 18, 0, 10);
         _login.Click += Login_Click;
         root.Children.Add(_login);
         root.Children.Add(_status);
@@ -49,9 +70,17 @@ public sealed class LoginWindow : Window
         {
             Session = await _central.AuthenticateAsync(_username.Text, _password.Password);
             if (Session is null)
+            {
                 _status.Text = "اطلاعات ورود معتبر نیست یا حساب موقتاً مسدود شده است.";
+                return;
+            }
+
+            if (_rememberMe.IsChecked == true)
+                WindowsCredentialStore.Write(_username.Text.Trim(), _password.Password);
             else
-                DialogResult = true;
+                WindowsCredentialStore.Delete();
+
+            DialogResult = true;
         }
         catch
         {
@@ -60,6 +89,106 @@ public sealed class LoginWindow : Window
         finally
         {
             _login.IsEnabled = true;
+        }
+    }
+}
+
+internal static class WindowsCredentialStore
+{
+    private const string Target = "MoadianDesk.LocalLogin";
+    private const uint Generic = 1;
+    private const uint LocalMachine = 2;
+
+    internal sealed record SavedCredentials(string Username, string Password);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NativeCredential
+    {
+        public uint Flags;
+        public uint Type;
+        public string TargetName;
+        public string? Comment;
+        public long LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        public string? TargetAlias;
+        public string? UserName;
+    }
+
+    [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredWrite(ref NativeCredential userCredential, uint flags);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credential);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredDelete(string target, uint type, uint flags);
+
+    [DllImport("advapi32.dll", SetLastError = false)]
+    private static extern void CredFree(IntPtr buffer);
+
+    internal static SavedCredentials? Read()
+    {
+        if (!CredRead(Target, Generic, 0, out var pointer))
+            return null;
+
+        try
+        {
+            var native = Marshal.PtrToStructure<NativeCredential>(pointer);
+            if (native.CredentialBlob == IntPtr.Zero || native.CredentialBlobSize == 0)
+                return null;
+
+            var bytes = new byte[native.CredentialBlobSize];
+            Marshal.Copy(native.CredentialBlob, bytes, 0, bytes.Length);
+            var json = Encoding.Unicode.GetString(bytes);
+            return JsonSerializer.Deserialize<SavedCredentials>(json);
+        }
+        finally
+        {
+            CredFree(pointer);
+        }
+    }
+
+    internal static void Write(string username, string password)
+    {
+        var bytes = Encoding.Unicode.GetBytes(JsonSerializer.Serialize(new SavedCredentials(username, password)));
+        var blob = Marshal.AllocHGlobal(bytes.Length);
+        var target = Marshal.StringToHGlobalUni(Target);
+        var user = Marshal.StringToHGlobalUni(username);
+        try
+        {
+            Marshal.Copy(bytes, 0, blob, bytes.Length);
+            var credential = new NativeCredential
+            {
+                Type = Generic,
+                TargetName = Target,
+                CredentialBlobSize = (uint)bytes.Length,
+                CredentialBlob = blob,
+                Persist = LocalMachine,
+                UserName = username
+            };
+            if (!CredWrite(ref credential, 0))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+        finally
+        {
+            Array.Clear(bytes);
+            Marshal.FreeHGlobal(blob);
+            Marshal.FreeHGlobal(target);
+            Marshal.FreeHGlobal(user);
+        }
+    }
+
+    internal static void Delete()
+    {
+        if (!CredDelete(Target, Generic, 0))
+        {
+            var error = Marshal.GetLastWin32Error();
+            if (error != 1168) // ERROR_NOT_FOUND
+                throw new System.ComponentModel.Win32Exception(error);
         }
     }
 }
