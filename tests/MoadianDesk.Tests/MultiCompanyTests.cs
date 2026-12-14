@@ -307,7 +307,7 @@ public sealed class MultiCompanyTests
             await using (var liveDb = MoadianDatabase.CreateContext(company.DatabasePath))
             {
                 var liveVersion = await liveDb.Database.SqlQueryRaw<int>(
-                    """SELECT COALESCE(MAX("Version"), 0) AS "Value" FROM "SchemaVersions"""").SingleAsync();
+                    "SELECT COALESCE(MAX(\"Version\"), 0) AS \"Value\" FROM \"SchemaVersions\"").SingleAsync();
                 Assert.Equal(7, liveVersion);
             }
 
@@ -342,7 +342,7 @@ public sealed class MultiCompanyTests
 
             await using var restoredDb = MoadianDatabase.CreateContext(company.DatabasePath);
             var restoredVersion = await restoredDb.Database.SqlQueryRaw<int>(
-                """SELECT COALESCE(MAX("Version"), 0) AS "Value" FROM "SchemaVersions"""").SingleAsync();
+                "SELECT COALESCE(MAX(\"Version\"), 0) AS \"Value\" FROM \"SchemaVersions\"").SingleAsync();
             Assert.Equal(8, restoredVersion);
         }
         finally { DeleteRoot(root); }
