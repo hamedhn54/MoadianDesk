@@ -923,6 +923,10 @@ public partial class MainWindow : Window
     private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
     {
         Demand(CompanyPermission.ViewInvoices);
+        var existing = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => Equals(tab.Tag, "purchase-invoices"));
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
+
         var page = new DataBrowserWindow(DataBrowserMode.PurchaseInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های خرید", "purchase-invoices", page);
@@ -930,6 +934,10 @@ public partial class MainWindow : Window
     private void SalesInvoices_Click(object sender, RoutedEventArgs e)
     {
         Demand(CompanyPermission.ViewInvoices);
+        var existing = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => Equals(tab.Tag, "sales-invoices"));
+        if (existing is not null) { ActivateWorkspaceTab(existing); return; }
+
         var page = new DataBrowserWindow(DataBrowserMode.SalesInvoices);
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         OpenTab("صورتحساب‌های فروش", "sales-invoices", page);
