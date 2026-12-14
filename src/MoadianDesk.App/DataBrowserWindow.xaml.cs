@@ -113,7 +113,6 @@ public partial class DataBrowserWindow : WorkspacePage
             AddTextColumn("مبلغ کل (ریال)", "TotalAmountLabel", 125);
             AddTextColumn("مانده تسویه (ریال)", "SystemBalanceLabel", 165);
             AddTextColumn("وضعیت سامانه", "SystemStatus", 125);
-            AddTextColumn("وضعیت بررسی", "StateLabel", 110);
         }
     }
 
