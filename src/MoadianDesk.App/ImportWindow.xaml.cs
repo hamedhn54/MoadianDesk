@@ -59,10 +59,16 @@ public partial class ImportWindow : WorkspacePage
             ConfirmButton.IsEnabled = false;
             StatusText.Text = "در حال بررسی فایل اکسل و تطبیق با اطلاعات ذخیره‌شده...";
             var stopwatch = Stopwatch.StartNew();
+            // Read WPF-bound values on the UI thread before entering the worker.
+            // Accessing ComboBox.SelectedItem inside Task.Run throws a DispatcherObject
+            // cross-thread exception and aborts Excel preview.
+            var selectedFiscalYear = SelectedFiscalYear;
+            var selectedFiscalQuarter = SelectedFiscalQuarter;
+            var selectedFilePath = _selectedFilePath;
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
             _preview = await Task.Run(() => service.PreviewAsync(
-                _selectedFilePath, _direction, SelectedFiscalYear, SelectedFiscalQuarter));
+                selectedFilePath, _direction, selectedFiscalYear, selectedFiscalQuarter));
             stopwatch.Stop();
             ShowPreview(_preview);
             ConfirmButton.IsEnabled = !_preview.RequiresDecision && _preview.TotalRowsReviewed > 0;
