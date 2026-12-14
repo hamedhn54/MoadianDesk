@@ -404,7 +404,7 @@
             </TabControl>
         </Grid>
         <Border x:Name="CopyToast" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-            Margin="24,0,0,22" Padding="15,10" CornerRadius="9"
+            FlowDirection="LeftToRight" Margin="24,0,0,22" Padding="15,10" CornerRadius="9"
             Background="#17243A" BorderBrush="#3B4D6B" BorderThickness="1"
             Visibility="Collapsed" IsHitTestVisible="False">
         <StackPanel Orientation="Horizontal">
