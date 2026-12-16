@@ -204,24 +204,17 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void StepNext_Click(object sender, RoutedEventArgs e)
     {
-        if (_wizardStep == 1)
+        if (_wizardStep != 1) return;
+        if (PersonCombo.SelectedValue is not Guid)
         {
-            if (PersonCombo.SelectedValue is not Guid)
-            {
-                MessageBox.Show(Window.GetWindow(this), "شخص را از فهرست نتایج انتخاب کنید.", "انتخاب شخص",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                PersonCombo.Focus();
-                PersonCombo.IsDropDownOpen = true;
-                return;
-            }
-            UpdateWizardStep(2);
+            MessageBox.Show(Window.GetWindow(this), "شخص را از فهرست نتایج انتخاب کنید.", "انتخاب شخص",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            PersonCombo.Focus();
+            PersonCombo.IsDropDownOpen = true;
             return;
         }
-        if (_wizardStep == 2 && ValidateStepTwo())
-        {
-            UpdateReviewSummary();
-            UpdateWizardStep(3);
-        }
+        UpdateWizardStep(2);
+        UpdateReviewSummary();
     }
 
     private bool ValidateStepTwo()
@@ -269,24 +262,22 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void UpdateWizardStep(int step)
     {
-        _wizardStep = Math.Clamp(step, 1, 3);
+        _wizardStep = Math.Clamp(step, 1, 2);
         StepOnePanel.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
         StepTwoPanel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
-        StepThreePanel.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        // The second stage contains method details and the final review together.
+        StepThreePanel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         PostSavePanel.Visibility = Visibility.Collapsed;
-        StepBackButton.Visibility = _wizardStep > 1 ? Visibility.Visible : Visibility.Collapsed;
-        StepNextButton.Visibility = _wizardStep < 3 ? Visibility.Visible : Visibility.Collapsed;
-        SaveButton.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        StepBackButton.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+        StepNextButton.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         var active = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 240, 248));
         StepOneIndicator.Background = _wizardStep == 1 ? active : System.Windows.Media.Brushes.Transparent;
         StepTwoIndicator.Background = _wizardStep == 2 ? active : System.Windows.Media.Brushes.Transparent;
-        StepThreeIndicator.Background = _wizardStep == 3 ? active : System.Windows.Media.Brushes.Transparent;
-        StatusText.Text = _wizardStep switch
-        {
-            1 => "مرحله اول: شخص، مبلغ و تاریخ را وارد کنید.",
-            2 => "مرحله دوم: روش عملیات و جزئیات وابسته به آن را تعیین کنید.",
-            _ => "مرحله سوم: اطلاعات را بازبینی و سپس ثبت نهایی کنید."
-        };
+        StepThreeIndicator.Background = System.Windows.Media.Brushes.Transparent;
+        StatusText.Text = _wizardStep == 1
+            ? "مرحله اول: اطلاعات پایه شخص، مبلغ، تاریخ و شرح را وارد کنید."
+            : "مرحله دوم: روش و جزئیات را تکمیل کنید، بازبینی کنید و ثبت نهایی را بزنید.";
     }
 
     private void UpdateReviewSummary()
