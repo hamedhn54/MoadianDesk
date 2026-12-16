@@ -9,6 +9,12 @@ public class WorkspacePage : UserControl
 
     public event EventHandler? CloseRequested;
 
+    /// <summary>Raised after a committed financial change so other open workspaces can refresh their read models.</summary>
+    public static event EventHandler? FinancialDataChanged;
+
+    public static void PublishFinancialDataChanged() =>
+        FinancialDataChanged?.Invoke(null, EventArgs.Empty);
+
     protected void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
     protected override void OnContentChanged(object oldContent, object newContent)
