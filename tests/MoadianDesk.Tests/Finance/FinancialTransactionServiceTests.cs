@@ -631,53 +631,148 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
-    public async Task DeleteOperation_ReversesConfirmedAllocationsAndPreservesAuditHistory()
+    public async Task DeleteOperation_RejectsTransactionsWithAllocations()
     {
         await using var database = await TestDatabase.CreateAsync();
         var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
         var service = new FinancialTransactionService(database.Context);
         var transaction = await service.CreateAsync(new CreateFinancialTransactionInput(
             person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
-            700, new DateOnly(2026, 10, 10), "پرداخت قابل ابطال",
+            700, new DateOnly(2026, 10, 10), "پرداخت دارای تخصیص",
             [new FinancialAllocationInput(invoice.Id, 400)]));
         var allocation = await database.Context.PaymentAllocations.SingleAsync();
         await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(transaction.Id));
+
         Assert.Equal(600, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
-
-        await service.DeleteAsync(transaction.Id, "آزمون ابطال");
-
-        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
-        Assert.True((await database.Context.PaymentAllocations.SingleAsync()).IsFinanciallyReversed);
-        Assert.Contains(await database.Context.FinancialTransactionEvents
-            .Where(x => x.FinancialTransactionId == transaction.Id)
-            .Select(x => x.Notes).ToListAsync(),
-            note => note != null && note.StartsWith("ابطال عملیات مالی"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateAsync(transaction.Id,
-            new UpdateFinancialTransactionInput(person.Id, FinancialTransactionDirection.Payment,
-                FinancialTransactionMethod.BankTransfer, 700, new DateOnly(2026, 10, 10), "ویرایش پس از ابطال")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 100)]));
+        Assert.Single(await database.Context.FinancialTransactions.ToListAsync());
+        Assert.Single(await database.Context.PaymentAllocations.ToListAsync());
+        Assert.Empty(await database.Context.FinancialTransactionEvents.Where(x => x.EventType == FinancialEventType.Reversed).ToListAsync());
     }
 
     [Fact]
-    public async Task DeleteOperation_ReleasesPendingReservationWithoutChangingInvoiceBalance()
+    public async Task DeleteOperation_RemovesUnallocatedTransactionAndItsHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            700, new DateOnly(2026, 10, 10), "پرداخت بدون تخصیص", []));
+        Assert.Single(await database.Context.FinancialTransactionEvents.ToListAsync());
+
+        await service.DeleteAsync(transaction.Id, "حذف آزمایشی");
+
+        Assert.Empty(await database.Context.FinancialTransactions.ToListAsync());
+        Assert.Empty(await database.Context.FinancialTransactionEvents.ToListAsync());
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task DeleteAllocation_RestoresConfirmedBalanceAndRemovesAllocationHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
+            person.Id, FinancialTransactionDirection.Payment, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), "پرداخت", []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 350)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+        Assert.Equal(650, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+
+        await service.DeleteAllocationAsync(allocation.Id, "حذف آزمایشی");
+
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+        Assert.Empty(await database.Context.PaymentAllocationStatusHistory.ToListAsync());
+        Assert.Contains(await database.Context.FinancialTransactionEvents
+            .Where(x => x.FinancialTransactionId == transaction.Id)
+            .Select(x => x.Notes).ToListAsync(),
+            note => note != null && note.Contains("حذف تخصیص"));
+    }
+
+    [Fact]
+    public async Task DeleteAllocation_DoesNotRestoreBalanceAgainWhenAlreadyReversed()
     {
         await using var database = await TestDatabase.CreateAsync();
         var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
         var service = new FinancialTransactionService(database.Context);
         var transaction = await service.CreateUnallocatedAsync(new CreateFinancialTransactionInput(
-            person.Id, FinancialTransactionDirection.Receipt, FinancialTransactionMethod.Setoff,
-            800, new DateOnly(2026, 10, 10), "دریافت در انتظار", []));
-        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 500)]);
+            person.Id, FinancialTransactionDirection.Receipt, FinancialTransactionMethod.BankTransfer,
+            800, new DateOnly(2026, 10, 10), "دریافت", []));
+        await service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
         var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+        invoice.InternalBalanceRial += allocation.AmountRial;
+        allocation.IsFinanciallyReversed = true;
+        await database.Context.SaveChangesAsync();
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
 
-        await service.DeleteAsync(transaction.Id, "آزمون آزادسازی رزرو");
+        await service.DeleteAllocationAsync(allocation.Id, "حذف تخصیص معکوس‌شده");
 
         Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
-        Assert.True((await database.Context.PaymentAllocations.SingleAsync()).IsFinanciallyReversed);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(transaction.Id));
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task CreateBatch_CreatesIndependentTransactionsAndChecksAtomically()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, _) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+
+        var count = await service.CreateBatchAsync(person.Id, FinancialTransactionDirection.Payment,
+        [
+            new CreateFinancialTransactionBatchRowInput(FinancialTransactionMethod.BankTransfer, 100,
+                new DateOnly(2026, 10, 10), "ردیف حواله"),
+            new CreateFinancialTransactionBatchRowInput(FinancialTransactionMethod.Setoff, 200,
+                new DateOnly(2026, 10, 10), "ردیف تهاتر"),
+            new CreateFinancialTransactionBatchRowInput(FinancialTransactionMethod.Check, 300,
+                new DateOnly(2026, 10, 10), "ردیف چک", "BATCH-CHECK-01",
+                new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), "SAYAD-01", "بانک نمونه", "شعبه", "صاحب حساب")
+        ]);
+
+        Assert.Equal(3, count);
+        var transactions = await database.Context.FinancialTransactions.OrderBy(x => x.AmountRial).ToListAsync();
+        Assert.Equal(2, transactions.Count);
+        Assert.Equal(new long[] { 100, 200 }, transactions.Select(x => x.AmountRial).ToArray());
+        Assert.Equal(2, transactions.Select(x => x.Id).Distinct().Count());
+        var check = await database.Context.CheckInstruments.SingleAsync();
+        Assert.Equal("BATCH-CHECK-01", check.CheckNumber);
+        Assert.Equal(3, await database.Context.FinancialTransactionEvents.CountAsync(x => x.EventType == FinancialEventType.Created));
+    }
+
+    [Fact]
+    public async Task ReopenBouncedCheck_DoesNotReactivateOldFinancialTransaction()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Sales, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Receipt,
+            "CHK-REOPEN-01", 500, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10));
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 10, 10));
+        var firstTransaction = await database.Context.FinancialTransactions.SingleAsync();
+        await service.AllocateAsync(firstTransaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]);
+        var allocation = await database.Context.PaymentAllocations.SingleAsync();
+        await service.ChangeAllocationStatusAsync(allocation.Id, AllocationSystemStatus.Confirmed);
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Bounced, new DateOnly(2026, 10, 12));
+
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Pending, new DateOnly(2026, 10, 13));
+
+        var reopened = await database.Context.CheckInstruments.SingleAsync();
+        Assert.Equal(CheckStatus.Pending, reopened.Status);
+        Assert.Null(reopened.FinancialTransactionId);
+        Assert.Equal(1_000, (await database.Context.Invoices.SingleAsync()).InternalBalanceRial);
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cleared, new DateOnly(2026, 10, 14));
+
+        Assert.Equal(2, await database.Context.FinancialTransactions.CountAsync());
+        Assert.Contains(await database.Context.FinancialTransactionEvents
+            .Where(x => x.EventType == FinancialEventType.Reversed)
+            .Select(x => x.FinancialTransactionId).ToListAsync(), id => id == firstTransaction.Id);
     }
 
     [Fact]

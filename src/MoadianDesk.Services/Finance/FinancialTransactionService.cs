@@ -7,6 +7,19 @@ namespace MoadianDesk.Services.Finance;
 public sealed record FinancialAllocationInput(Guid InvoiceId, long AmountRial);
 public sealed record FinancialTransactionAllocationInput(Guid FinancialTransactionId, long AmountRial);
 
+public sealed record CreateFinancialTransactionBatchRowInput(
+    FinancialTransactionMethod Method,
+    long AmountRial,
+    DateOnly TransactionDate,
+    string? Description,
+    string? CheckNumber = null,
+    DateOnly? CheckIssueDate = null,
+    DateOnly? CheckDueDate = null,
+    string? SayadIdentifier = null,
+    string? BankName = null,
+    string? BranchName = null,
+    string? AccountHolder = null);
+
 public sealed record CreateFinancialTransactionInput(
     Guid PersonId,
     FinancialTransactionDirection Direction,
@@ -144,13 +157,28 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
         if (check.Status == newStatus)
             throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
-        if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
-            throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
+        if (check.Status == CheckStatus.Cancelled)
+            throw new InvalidOperationException("چک باطل‌شده قابل تغییر وضعیت نیست.");
+        if (newStatus == CheckStatus.Pending && check.Status != CheckStatus.Bounced)
+            throw new InvalidOperationException("بازگرداندن وضعیت به «در انتظار سررسید» فقط برای چک برگشتی مجاز است.");
         var wasCleared = check.Status == CheckStatus.Cleared;
         if (effectiveDate < check.InstrumentDate)
             throw new InvalidOperationException("تاریخ اقدام نمی‌تواند قبل از تاریخ صدور چک باشد.");
 
-        if (newStatus == CheckStatus.Cleared) {
+        if (newStatus == CheckStatus.Pending) {
+            var previousTransactionId = check.FinancialTransactionId;
+            check.Status = CheckStatus.Pending;
+            check.ClearedDate = null;
+            check.FinancialTransactionId = null;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+            {
+                CheckInstrumentId = check.Id,
+                EventType = FinancialEventType.Updated,
+                AmountRial = check.AmountRial,
+                EffectiveDate = effectiveDate,
+                Notes = $"بازگشت چک برگشتی به وضعیت در انتظار سررسید؛ عملیات مالی قبلی: {previousTransactionId?.ToString() ?? "ندارد"}. اثر مالی وصول قبلی در زمان برگشت چک معکوس شده و مجدداً اعمال نمی‌شود."
+            });
+        } else if (newStatus == CheckStatus.Cleared) {
             if (effectiveDate < check.DueDate) throw new InvalidOperationException("وصول قبل از سررسید مجاز نیست.");
             var financial = new FinancialTransaction {
                 PersonId = check.PersonId,
@@ -304,40 +332,29 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         await MoadianDatabase.InitializeAsync(_db, cancellationToken);
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         var transaction = await _db.FinancialTransactions
-            .Include(x => x.Allocations).ThenInclude(x => x.Invoice)
+            .Include(x => x.Allocations)
             .SingleOrDefaultAsync(x => x.Id == financialTransactionId, cancellationToken)
             ?? throw new InvalidOperationException("عملیات مالی موردنظر پیدا نشد.");
 
         if (transaction.Method == FinancialTransactionMethod.Check ||
             await _db.CheckInstruments.AnyAsync(x => x.FinancialTransactionId == transaction.Id, cancellationToken))
             throw new InvalidOperationException("عملیات مرتبط با چک از این مسیر قابل حذف نیست؛ چرخه چک را از بخش مدیریت چک پیگیری کنید.");
+        if (transaction.Allocations.Count != 0)
+            throw new InvalidOperationException("عملیات دارای تخصیص است و قابل حذف نیست؛ ابتدا باید تخصیص‌های آن از مسیر مدیریت تخصیص‌ها تعیین تکلیف شوند.");
         if (await IsVoidedTransactionAsync(transaction.Id, cancellationToken))
-            throw new InvalidOperationException("این عملیات قبلاً باطل شده است.");
+            throw new InvalidOperationException("این عملیات قبلاً حذف شده یا باطل شده است.");
 
-        foreach (var allocation in transaction.Allocations.Where(x => !x.IsFinanciallyReversed))
-        {
-            if (allocation.SystemStatus == AllocationSystemStatus.Confirmed)
-                allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
-            allocation.IsFinanciallyReversed = true;
-            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
-            {
-                FinancialTransactionId = transaction.Id,
-                EventType = FinancialEventType.AllocationReversed,
-                AmountRial = allocation.AmountRial,
-                EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
-                Notes = $"برگشت تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} به علت ابطال عملیات مالی؛ وضعیت سامانه‌ای: {allocation.SystemStatus}"
-            });
-        }
-
-        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
-        {
-            FinancialTransactionId = transaction.Id,
-            EventType = FinancialEventType.Reversed,
-            AmountRial = transaction.AmountRial,
-            EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
-            Notes = $"{VoidedTransactionNotePrefix} | علت: {Clean(reason) ?? "درخواست کاربر"} | رکورد و تاریخچه برای حسابرسی حفظ شد."
-        });
-        await _db.SaveChangesAsync(cancellationToken);
+        // A transaction with no allocations has no invoice-balance effect to reverse.
+        // Remove its audit events in the same database transaction so no orphaned history remains.
+        var events = await _db.FinancialTransactionEvents
+            .Where(x => x.FinancialTransactionId == transaction.Id)
+            .ToListAsync(cancellationToken);
+        _db.FinancialTransactionEvents.RemoveRange(events);
+        _db.FinancialTransactions.Remove(transaction);
+        // The service has already enforced VoidFinancialOperations and verified that
+        // there are no allocations or check links; permit this controlled physical delete.
+        using (AccessControlContext.Suspend())
+            await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 
@@ -384,6 +401,118 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         });
         await _db.SaveChangesAsync(cancellationToken);
         return transaction;
+    }
+
+    /// <summary>
+    /// Saves a multi-row entry in one database transaction. Every non-check row becomes
+    /// its own FinancialTransaction; check rows become independent CheckInstrument records.
+    /// </summary>
+    public async Task<int> CreateBatchAsync(
+        Guid personId,
+        FinancialTransactionDirection direction,
+        IReadOnlyCollection<CreateFinancialTransactionBatchRowInput> rows,
+        CancellationToken cancellationToken = default)
+    {
+        AccessControlContext.Demand(direction == FinancialTransactionDirection.Payment
+            ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        if (!Enum.IsDefined(direction))
+            throw new InvalidOperationException("جهت عملیات معتبر نیست.");
+        if (rows.Count is < 1 or > 50)
+            throw new InvalidOperationException("تعداد ردیف‌ها باید بین ۱ تا ۵۰ باشد.");
+
+        var items = rows.ToList();
+        var checkRows = items.Where(x => x.Method == FinancialTransactionMethod.Check).ToList();
+        foreach (var row in items)
+        {
+            if (!Enum.IsDefined(row.Method))
+                throw new InvalidOperationException("روش یکی از ردیف‌ها معتبر نیست.");
+            if (row.AmountRial <= 0)
+                throw new InvalidOperationException("مبلغ هر ردیف باید بیشتر از صفر باشد.");
+            if (direction == FinancialTransactionDirection.Receipt &&
+                row.Method == FinancialTransactionMethod.LetterOfCredit)
+                throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
+            if (row.Method == FinancialTransactionMethod.Check)
+            {
+                if (string.IsNullOrWhiteSpace(row.CheckNumber) ||
+                    !row.CheckIssueDate.HasValue || !row.CheckDueDate.HasValue)
+                    throw new InvalidOperationException("برای هر ردیف چک، شماره، تاریخ صدور و تاریخ سررسید الزامی است.");
+                if (row.CheckDueDate.Value < row.CheckIssueDate.Value)
+                    throw new InvalidOperationException("تاریخ سررسید چک نمی‌تواند قبل از تاریخ صدور باشد.");
+            }
+        }
+
+        var normalizedNumbers = checkRows.Select(x => NormalizeCheckNumber(x.CheckNumber!)).ToList();
+        if (normalizedNumbers.Distinct(StringComparer.Ordinal).Count() != normalizedNumbers.Count)
+            throw new InvalidOperationException("شماره چک در ردیف‌های همین فرم تکراری است.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        if (!await _db.Persons.AnyAsync(x => x.Id == personId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        if (normalizedNumbers.Count > 0)
+        {
+            var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+                .Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+            if (existingNumbers.Any(x => normalizedNumbers.Contains(NormalizeCheckNumber(x))))
+                throw new InvalidOperationException("حداقل یکی از شماره‌چک‌های واردشده قبلاً ثبت شده است.");
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var row in items)
+        {
+            if (row.Method == FinancialTransactionMethod.Check)
+            {
+                var check = new CheckInstrument
+                {
+                    PersonId = personId,
+                    Direction = direction == FinancialTransactionDirection.Receipt
+                        ? CheckDirection.Received : CheckDirection.Issued,
+                    CheckNumber = row.CheckNumber!.Trim(),
+                    AmountRial = row.AmountRial,
+                    InstrumentDate = row.CheckIssueDate!.Value,
+                    DueDate = row.CheckDueDate!.Value,
+                    SayadIdentifier = Clean(row.SayadIdentifier),
+                    BankName = Clean(row.BankName),
+                    BranchName = Clean(row.BranchName),
+                    AccountHolder = Clean(row.AccountHolder),
+                    Status = CheckStatus.Pending
+                };
+                _db.CheckInstruments.Add(check);
+                _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    CheckInstrument = check,
+                    EventType = FinancialEventType.Created,
+                    AmountRial = row.AmountRial,
+                    EffectiveDate = row.CheckIssueDate.Value,
+                    Notes = Clean(row.Description)
+                });
+            }
+            else
+            {
+                var transaction = new FinancialTransaction
+                {
+                    PersonId = personId,
+                    Direction = direction,
+                    Method = row.Method,
+                    AmountRial = row.AmountRial,
+                    TransactionDate = row.TransactionDate,
+                    Description = Clean(row.Description)
+                };
+                _db.FinancialTransactions.Add(transaction);
+                _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    FinancialTransaction = transaction,
+                    EventType = FinancialEventType.Created,
+                    AmountRial = row.AmountRial,
+                    EffectiveDate = row.TransactionDate,
+                    Notes = transaction.Description
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return items.Count;
     }
 
     public async Task<FinancialTransaction> CreateAndAllocateAsync(
@@ -769,6 +898,49 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         });
 
         await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+    }
+
+    public async Task DeleteAllocationAsync(
+        Guid allocationId,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        var allocation = await _db.PaymentAllocations
+            .Include(x => x.Invoice)
+            .Include(x => x.FinancialTransaction)
+            .SingleOrDefaultAsync(x => x.Id == allocationId, cancellationToken)
+            ?? throw new InvalidOperationException("تخصیص موردنظر پیدا نشد.");
+
+        if (await IsVoidedTransactionAsync(allocation.FinancialTransactionId, cancellationToken))
+            throw new InvalidOperationException("تخصیص مربوط به عملیات حذف‌شده یا باطل‌شده قابل تغییر نیست.");
+
+        // Only a confirmed allocation that has not already been reversed changes the invoice balance.
+        if (!allocation.IsFinanciallyReversed && allocation.SystemStatus == AllocationSystemStatus.Confirmed)
+            allocation.Invoice.InternalBalanceRial += allocation.AmountRial;
+
+        var statusHistory = await _db.PaymentAllocationStatusHistory
+            .Where(x => x.PaymentAllocationId == allocation.Id)
+            .ToListAsync(cancellationToken);
+        _db.PaymentAllocationStatusHistory.RemoveRange(statusHistory);
+
+        _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+        {
+            FinancialTransactionId = allocation.FinancialTransactionId,
+            EventType = FinancialEventType.Updated,
+            AmountRial = allocation.AmountRial,
+            EffectiveDate = allocation.FinancialTransaction.TransactionDate,
+            Notes = $"حذف تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} | وضعیت: {allocation.SystemStatus} | اثر مالی قبلاً معکوس شده: {(allocation.IsFinanciallyReversed ? "بله" : "خیر")} | علت: {Clean(reason) ?? "درخواست کاربر"}"
+        });
+        _db.PaymentAllocations.Remove(allocation);
+        // The service has already enforced ManageAllocations and handled the balance
+        // effect explicitly; the audit event must not require EditFinancialOperations.
+        using (AccessControlContext.Suspend())
+            await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 

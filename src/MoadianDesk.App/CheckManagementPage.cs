@@ -23,7 +23,37 @@ public sealed class CheckManagementPage : WorkspacePage
     {
         FlowDirection = FlowDirection.RightToLeft;
         BuildLayout();
-        Loaded += async (_, _) => await LoadAsync();
+        _grid.SelectionChanged += (_, _) => UpdateActionDateFromSelection();
+        _grid.CurrentCellChanged += (_, _) => UpdateActionDateFromSelection();
+        _grid.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            var element = e.OriginalSource as DependencyObject;
+            while (element is not null && element is not DataGridRow)
+                element = System.Windows.Media.VisualTreeHelper.GetParent(element);
+            if (element is DataGridRow row && row.Item is CheckRow selected)
+            {
+                _grid.SelectedItem = selected;
+                _actionDate.Text = selected.DueDate;
+            }
+        };
+        Loaded += async (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+            await LoadAsync();
+        };
+        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadAsync();
+    }
+
+    private void UpdateActionDateFromSelection()
+    {
+        if (_grid.SelectedItem is CheckRow selected && !string.IsNullOrWhiteSpace(selected.DueDate))
+            _actionDate.Text = selected.DueDate;
     }
 
     private void BuildLayout()
@@ -82,7 +112,9 @@ public sealed class CheckManagementPage : WorkspacePage
                 x.Person.DisplayName, x.Direction == CheckDirection.Issued ? "صادرشده" : "دریافتی", x.Direction.ToString(),
                 x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")), FormatDate(x.InstrumentDate),
                 FormatDate(x.DueDate), x.BankName ?? "—", Label(x.Status), x.Status)).ToList();
-            ApplyFilter(); _message.Text = $"تعداد چک‌های ثبت‌شده: {_rows.Count:N0}";
+            ApplyFilter();
+            UpdateActionDateFromSelection();
+            _message.Text = $"تعداد چک‌های ثبت‌شده: {_rows.Count:N0}";
         }
         catch (Exception ex) { _message.Text = ex.Message; }
     }
@@ -109,6 +141,7 @@ public sealed class CheckManagementPage : WorkspacePage
                 "تأیید عملیات چک", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).ChangeCheckStatusAsync(selected.Id, target, date);
+            WorkspacePage.PublishFinancialDataChanged();
             await LoadAsync();
         }
         catch (Exception ex) { _message.Text = ex.Message; }

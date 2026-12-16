@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +20,11 @@ namespace MoadianDesk.App;
 public static class DataGridInteractionBehavior
 {
     private static readonly ConditionalWeakTable<DataGrid, object> InitializedGrids = new();
+    private static readonly ConditionalWeakTable<DataGrid, HashSet<string>> RestoredColumnKeys = new();
+    private static readonly object WidthStoreLock = new();
+    private static readonly string WidthStorePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MoadianDesk", "column-widths.json");
     public static void Register()
     {
         EventManager.RegisterClassHandler(typeof(DataGrid), FrameworkElement.LoadedEvent,
@@ -33,9 +40,20 @@ public static class DataGridInteractionBehavior
         grid.AlternationCount = int.MaxValue;
         // Some workspace grids create or replace their columns after Loaded.
         // Re-check after layout and whenever the column collection changes.
-        grid.Columns.CollectionChanged += (_, _) => ScheduleRowNumberColumn(grid);
+        grid.Columns.CollectionChanged += (_, _) =>
+        {
+            ScheduleRowNumberColumn(grid);
+            grid.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => RestoreColumnWidths(grid)));
+        };
+        grid.Unloaded += (_, _) => SaveColumnWidths(grid);
+        grid.ColumnReordered += (_, _) => SaveColumnWidths(grid);
         ScheduleRowNumberColumn(grid);
-        grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
+        grid.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => RestoreColumnWidths(grid)));
+        grid.PreviewMouseLeftButtonUp += (sender, args) =>
+        {
+            Grid_PreviewMouseLeftButtonUp(sender, args);
+            SaveColumnWidths(grid);
+        };
     }
 
     private static void ScheduleRowNumberColumn(DataGrid grid)
@@ -69,15 +87,114 @@ public static class DataGridInteractionBehavior
             CellTemplate = new DataTemplate { VisualTree = textFactory }
         });
     }
+    private static string GetGridWidthKey(DataGrid grid)
+    {
+        var owner = FindVisualParent<WorkspacePage>(grid);
+        var pageKey = owner?.GetType().FullName ?? "Global";
+        var columnKeys = string.Join("|", grid.Columns
+            .Where(column => !Equals(column.Header, "ردیف"))
+            .Select(GetColumnWidthKey));
+        return $"{pageKey}::{grid.Name}::{columnKeys}";
+    }
+
+    private static string GetColumnWidthKey(DataGridColumn column)
+    {
+        if (column.Header is string header && !string.IsNullOrWhiteSpace(header))
+            return header.Trim();
+        if (column is DataGridBoundColumn bound && bound.Binding is Binding binding &&
+            !string.IsNullOrWhiteSpace(binding.Path?.Path))
+            return binding.Path.Path;
+        return column.GetType().Name;
+    }
+
+    private static Dictionary<string, Dictionary<string, double>> ReadColumnWidthStore()
+    {
+        lock (WidthStoreLock)
+        {
+            try
+            {
+                if (!File.Exists(WidthStorePath))
+                    return new Dictionary<string, Dictionary<string, double>>();
+                return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double>>>(
+                    File.ReadAllText(WidthStorePath)) ?? new Dictionary<string, Dictionary<string, double>>();
+            }
+            catch
+            {
+                return new Dictionary<string, Dictionary<string, double>>();
+            }
+        }
+    }
+
+    private static void RestoreColumnWidths(DataGrid grid)
+    {
+        if (grid.Columns.Count == 0) return;
+        var store = ReadColumnWidthStore();
+        if (!store.TryGetValue(GetGridWidthKey(grid), out var widths)) return;
+        var restored = RestoredColumnKeys.GetValue(grid, _ => new HashSet<string>(StringComparer.Ordinal));
+        foreach (var column in grid.Columns)
+        {
+            if (Equals(column.Header, "ردیف")) continue;
+            var key = GetColumnWidthKey(column);
+            if (restored.Contains(key)) continue;
+            if (widths.TryGetValue(key, out var width) &&
+                double.IsFinite(width) && width is >= 48 and <= 2000)
+            {
+                column.Width = new DataGridLength(width);
+                restored.Add(key);
+            }
+        }
+    }
+
+    private static void SaveColumnWidths(DataGrid grid)
+    {
+        if (grid.Columns.Count == 0) return;
+        lock (WidthStoreLock)
+        {
+            try
+            {
+                var store = File.Exists(WidthStorePath)
+                    ? JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double>>>(File.ReadAllText(WidthStorePath))
+                        ?? new Dictionary<string, Dictionary<string, double>>()
+                    : new Dictionary<string, Dictionary<string, double>>();
+                var widths = new Dictionary<string, double>();
+                foreach (var column in grid.Columns)
+                {
+                    if (Equals(column.Header, "ردیف")) continue;
+                    var width = column.ActualWidth;
+                    if (double.IsFinite(width) && width is >= 48 and <= 2000)
+                        widths[GetColumnWidthKey(column)] = width;
+                }
+                if (widths.Count == 0) return;
+                store[GetGridWidthKey(grid)] = widths;
+                var directory = Path.GetDirectoryName(WidthStorePath);
+                if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllText(WidthStorePath, JsonSerializer.Serialize(store));
+            }
+            catch
+            {
+                // Column sizing is a convenience; a settings-file failure must not affect data entry.
+            }
+        }
+    }
+
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
-        if (cell?.Column is not DataGridBoundColumn column ||
-            column.Binding is not Binding binding ||
-            string.IsNullOrWhiteSpace(binding.Path?.Path)) return;
+        if (cell is null) return;
 
-        var path = binding.Path.Path;
+        // Support both ordinary bound columns and template columns containing a
+        // TextBlock whose Text is data-bound (common in invoice workspaces).
+        var clickedText = FindVisualParent<TextBlock>(e.OriginalSource as DependencyObject);
+        var clickedTextPath = clickedText is null
+            ? null
+            : BindingOperations.GetBinding(clickedText, TextBlock.TextProperty)?.Path?.Path;
+        var path = cell.Column is DataGridBoundColumn boundColumn &&
+                   boundColumn.Binding is Binding boundBinding
+            ? boundBinding.Path?.Path
+            : clickedTextPath ?? FindTextBindingPath(cell);
+        if (string.IsNullOrWhiteSpace(path)) return;
+
         var leaf = path[(path.LastIndexOf('.') + 1)..];
         var isTaxNumber = leaf.Equals("TaxInvoiceNumber", StringComparison.OrdinalIgnoreCase) ||
                           leaf.Equals("InvoiceNumber", StringComparison.OrdinalIgnoreCase);
@@ -94,6 +211,19 @@ public static class DataGridInteractionBehavior
         CopyFeedbackService.Copy(Convert.ToString(value, CultureInfo.CurrentCulture),
             isTaxNumber ? "شماره مالیاتی کپی شد" : "نام شرکت کپی شد");
         e.Handled = true;
+    }
+
+    private static string? FindTextBindingPath(DependencyObject root)
+    {
+        if (root is TextBlock textBlock)
+            return BindingOperations.GetBinding(textBlock, TextBlock.TextProperty)?.Path?.Path;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var result = FindTextBindingPath(VisualTreeHelper.GetChild(root, index));
+            if (!string.IsNullOrWhiteSpace(result)) return result;
+        }
+        return null;
     }
 
     private static object? ResolvePath(object? source, string path)

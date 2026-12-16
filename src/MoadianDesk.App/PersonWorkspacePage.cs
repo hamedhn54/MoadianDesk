@@ -54,7 +54,24 @@ public sealed class PersonWorkspacePage : WorkspacePage
         FlowDirection = FlowDirection.RightToLeft;
         Background = (Brush)Application.Current.FindResource("Brush.Canvas");
         BuildLayout();
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+            await LoadAsync();
+        };
+        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (!IsLoaded) return;
+        _loadStarted = false;
+        _invoices.Clear();
+        _transactions.Clear();
+        _allocations.Clear();
+        _history.Clear();
+        await LoadAsync();
     }
 
     private string RoleTitle => _role == PersonRoleType.Customer ? "مشتری" : "تأمین‌کننده";

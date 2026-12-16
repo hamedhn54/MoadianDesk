@@ -32,9 +32,16 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Content = BuildLayout();
         Loaded += async (_, _) =>
         {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
             if (_loaded) return;
             _loaded = true;
             await LoadDashboardAsync();
+        };
+        Unloaded += (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            _loaded = false;
         };
     }
 
@@ -418,6 +425,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                     e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
                 .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
+            var reversedCheckIds = (await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync()).ToHashSet();
             var checkStatuses = canViewChecks ? await db.CheckInstruments.AsNoTracking()
                 .Where(c => c.FinancialTransactionId.HasValue)
                 .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.Status })
@@ -447,6 +457,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                       (directionTag == "Receipt" && x.Direction == FinancialTransactionDirection.Receipt))) return false;
                 if (methodTag != "All" && x.Method.ToString() != methodTag) return false;
                 var operationStatusCode = voidedIds.Contains(x.Id) ? "Voided" :
+                    reversedCheckIds.Contains(x.Id) ? "CheckBounced" :
                     checkStatuses.TryGetValue(x.Id, out var operationCheckStatus) ? operationCheckStatus switch
                     {
                         CheckStatus.Pending => "CheckPending",
@@ -572,6 +583,11 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         if (parts.Length != 3 || !int.TryParse(parts[0], out var y) || !int.TryParse(parts[1], out var m) || !int.TryParse(parts[2], out var d)) return false;
         try { date = DateOnly.FromDateTime(new PersianCalendar().ToDateTime(y, m, d, 0, 0, 0, 0)); return true; }
         catch (ArgumentOutOfRangeException) { return false; }
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadDashboardAsync();
     }
 
     private async Task LoadDashboardAsync()

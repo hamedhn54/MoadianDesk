@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         _session = session;
         InitializeComponent();
         CopyFeedbackService.NotificationRequested += CopyFeedbackService_NotificationRequested;
+        WorkspacePage.FinancialDataChanged += MainWindow_FinancialDataChanged;
         _copyToastTimer.Tick += (_, _) => { _copyToastTimer.Stop(); CopyToast.Visibility = Visibility.Collapsed; };
         InitializeDashboardFilters();
         if (session?.Company is { } company)
@@ -45,8 +46,21 @@ public partial class MainWindow : Window
         UpdateCurrentDate();
         _dateTimer.Tick += (_, _) => UpdateCurrentDate();
         _dateTimer.Start();
-        Closed += (_, _) => { _dateTimer.Stop(); _copyToastTimer.Stop(); CopyFeedbackService.NotificationRequested -= CopyFeedbackService_NotificationRequested; };
+        Closed += (_, _) =>
+        {
+            _dateTimer.Stop();
+            _copyToastTimer.Stop();
+            CopyFeedbackService.NotificationRequested -= CopyFeedbackService_NotificationRequested;
+            WorkspacePage.FinancialDataChanged -= MainWindow_FinancialDataChanged;
+        };
         Loaded += async (_, _) => await LoadDashboardAsync();
+    }
+
+    private async void MainWindow_FinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (!IsLoaded) return;
+        try { await LoadDashboardAsync(); }
+        catch { /* Dashboard refresh must not interrupt the committed financial operation. */ }
     }
 
     private void CopyFeedbackService_NotificationRequested(object? sender, string message)

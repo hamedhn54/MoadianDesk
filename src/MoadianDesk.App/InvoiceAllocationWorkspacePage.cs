@@ -84,10 +84,24 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         _grid.Columns.Add(Column("روش", "MethodLabel", 115));
         _grid.Columns.Add(Column("مبلغ عملیات (ریال)", "AmountLabel", 145));
         _grid.Columns.Add(Column("ظرفیت آزاد (ریال)", "FreeLabel", 150));
-        var amountColumn = new DataGridTextColumn { Header = "مبلغ تخصیص جدید (ریال)", Binding = new Binding(nameof(TransactionAllocationRow.AllocationAmountText)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }, Width = 190 };
-        var amountStyle = new Style(typeof(TextBox));
-        amountStyle.Setters.Add(new Setter(AmountTextBoxBehavior.IsEnabledProperty, true));
-        amountColumn.EditingElementStyle = amountStyle;
+        var amountEditor = new FrameworkElementFactory(typeof(TextBox));
+        amountEditor.SetBinding(TextBox.TextProperty, new Binding(nameof(TransactionAllocationRow.AllocationAmountText))
+        {
+            UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+        });
+        amountEditor.SetValue(AmountTextBoxBehavior.IsEnabledProperty, true);
+        amountEditor.SetValue(TextBox.BackgroundProperty, Brush("#FFF4D9"));
+        amountEditor.SetValue(TextBox.BorderBrushProperty, Brush("#D5A33B"));
+        amountEditor.SetValue(TextBox.BorderThicknessProperty, new Thickness(1));
+        amountEditor.SetValue(TextBox.PaddingProperty, new Thickness(7, 4, 7, 4));
+        amountEditor.SetValue(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        amountEditor.SetValue(FrameworkElement.ToolTipProperty, "مبلغ را به‌صورت دستی وارد کنید؛ این خانه قابل ویرایش است.");
+        var amountColumn = new DataGridTemplateColumn
+        {
+            Header = "مبلغ تخصیص جدید (ریال)",
+            CellTemplate = new DataTemplate { VisualTree = amountEditor },
+            Width = 190
+        };
         _grid.Columns.Add(amountColumn);
         _grid.ItemsSource = _rows;
         Grid.SetRow(_grid, 1);
@@ -238,7 +252,9 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
         var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Allocations)
             .Where(x => x.PersonId == personId && x.Direction == direction)
-            .OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedAtUtc).ToListAsync();
+            .ToListAsync();
+        // SQLite cannot translate DateTimeOffset ordering. Materialize first, then sort in memory.
+        transactions = transactions.OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedAtUtc).ToList();
         var checkIds = transactions.Where(x => x.Method == FinancialTransactionMethod.Check).Select(x => x.Id).ToList();
         var clearedCheckIds = await db.CheckInstruments.AsNoTracking()
             .Where(x => x.FinancialTransactionId.HasValue && checkIds.Contains(x.FinancialTransactionId.Value) && x.Status == CheckStatus.Cleared)
@@ -273,7 +289,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         foreach (var row in _rows.OrderBy(x => x.DateSort))
         {
             var amount = Math.Min(row.FreeRial, remaining);
-            row.AllocationAmountText = amount.ToString(CultureInfo.InvariantCulture);
+            row.AllocationAmountText = amount.ToString("N0", CultureInfo.InvariantCulture);
             remaining -= amount;
         }
         _grid.Items.Refresh();
@@ -322,6 +338,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             if (inputs.Count == 0) throw new InvalidOperationException("برای حداقل یک عملیات مبلغ تخصیص وارد کنید.");
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).AllocateTransactionsToInvoiceAsync(invoiceId, inputs);
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "تخصیص‌های گروهی با موفقیت ثبت شدند.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             await LoadInvoicesAsync();
         }
