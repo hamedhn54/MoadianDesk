@@ -57,7 +57,9 @@
                 </StackPanel>
 
                 <StackPanel x:Name="StepTwoPanel" Visibility="Collapsed">
-                    <TextBlock Text="روش دریافت یا پرداخت" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
+                    <CheckBox x:Name="MultiRowModeCheckBox" Content="ثبت چند ردیف مستقل در یک فرم" FontWeight="SemiBold" Margin="0,0,0,12" Checked="MultiRowMode_Changed" Unchecked="MultiRowMode_Changed"/>
+                    <StackPanel x:Name="SingleRowDetailsPanel">
+<TextBlock Text="روش دریافت یا پرداخت" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
                     <StackPanel MaxWidth="420">
                         <TextBlock Text="روش" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
                         <ComboBox x:Name="MethodCombo" Height="38" SelectionChanged="MethodCombo_SelectionChanged">
@@ -88,6 +90,37 @@
                     </Border>
                     <TextBlock Text="جزئیات روش انتخاب‌شده را بررسی کنید. اطلاعات بانکی صرفاً مشخصات حواله یا چک است و حساب بانکی در برنامه تعریف نمی‌شود."
                                Foreground="{StaticResource Brush.Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,14,0,0"/>
+
+                    </StackPanel>
+                    <StackPanel x:Name="MultiRowDetailsPanel" Visibility="Collapsed">
+                        <TextBlock Text="هر ردیف پس از ثبت، یک عملیات مالی مستقل خواهد بود؛ شخص و تاریخ عملیات از مرحله قبل به‌صورت مشترک استفاده می‌شوند." Foreground="{StaticResource Brush.Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="افزودن ردیف" Click="AddBatchRow_Click" HorizontalAlignment="Left" Padding="14,7" Margin="0,0,0,10"/>
+                        <ItemsControl ItemsSource="{Binding BatchRows, RelativeSource={RelativeSource AncestorType={x:Type local:FinancialTransactionsWindow}}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Brush.Canvas}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <WrapPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="روش" Style="{StaticResource MutedText}"/><ComboBox Width="150" Height="32" ItemsSource="{Binding BatchMethodChoices, RelativeSource={RelativeSource AncestorType={x:Type local:FinancialTransactionsWindow}}}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Method, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="مبلغ (ریال) *" Style="{StaticResource MutedText}"/><TextBox Width="150" Height="32" Padding="7,4" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" local:AmountTextBoxBehavior.IsEnabled="True"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="شرح ردیف" Style="{StaticResource MutedText}"/><TextBox Width="220" Height="32" Padding="7,4" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <Button Content="حذف ردیف" Tag="{Binding}" Click="RemoveBatchRow_Click" Padding="10,5" Margin="4,16,0,6"/>
+                                            </WrapPanel>
+                                            <WrapPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="شماره چک" Style="{StaticResource MutedText}"/><TextBox Width="135" Height="32" Padding="7,4" Text="{Binding CheckNumber, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="تاریخ صدور چک" Style="{StaticResource MutedText}"/><TextBox Width="120" Height="32" Padding="7,4" Text="{Binding CheckIssueDateText, UpdateSourceTrigger=PropertyChanged}" local:DateTextBoxBehavior.IsEnabled="True"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="تاریخ سررسید چک" Style="{StaticResource MutedText}"/><TextBox Width="120" Height="32" Padding="7,4" Text="{Binding CheckDueDateText, UpdateSourceTrigger=PropertyChanged}" local:DateTextBoxBehavior.IsEnabled="True"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="شناسه صیادی" Style="{StaticResource MutedText}"/><TextBox Width="135" Height="32" Padding="7,4" Text="{Binding SayadIdentifier, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="بانک" Style="{StaticResource MutedText}"/><TextBox Width="120" Height="32" Padding="7,4" Text="{Binding BankName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="شعبه" Style="{StaticResource MutedText}"/><TextBox Width="120" Height="32" Padding="7,4" Text="{Binding BranchName, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,6"><TextBlock Text="صاحب حساب" Style="{StaticResource MutedText}"/><TextBox Width="140" Height="32" Padding="7,4" Text="{Binding AccountHolder, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="StepThreePanel" Visibility="Collapsed">
