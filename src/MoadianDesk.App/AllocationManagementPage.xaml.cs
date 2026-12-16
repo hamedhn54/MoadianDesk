@@ -40,9 +40,19 @@ public partial class AllocationManagementPage : WorkspacePage
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
         if (_ready) return;
         _ready = true;
         await LoadAsync();
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadAsync();
     }
 
     private void ColumnFilter_TextChanged(object sender, TextChangedEventArgs e)
@@ -207,6 +217,7 @@ public partial class AllocationManagementPage : WorkspacePage
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).UpdateAllocationAsync(
                 row.Id, new UpdateAllocationInput(result.Value.AmountRial, result.Value.Notes));
+            WorkspacePage.PublishFinancialDataChanged();
             await LoadAsync();
             MessageBox.Show(owner, "مبلغ تخصیص اصلاح شد؛ اثر مالی مانده و سابقه اصلاح به‌روزرسانی شد.",
                 "ویرایش موفق", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -238,6 +249,7 @@ public partial class AllocationManagementPage : WorkspacePage
         {
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).DeleteAllocationAsync(row.Id, "حذف از مدیریت تخصیص‌ها");
+            WorkspacePage.PublishFinancialDataChanged();
             await LoadAsync();
             MessageBox.Show(owner, "تخصیص حذف شد و اثر مالی آن بدون برگشت تکراری اصلاح شد.",
                 "حذف موفق", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -276,6 +288,7 @@ public partial class AllocationManagementPage : WorkspacePage
         {
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).ChangeAllocationStatusAsync(row.Id, row.SelectedStatus, StatusNoteTextBox.Text);
+            WorkspacePage.PublishFinancialDataChanged();
             StatusNoteTextBox.Clear();
             await LoadAsync();
             MessageBox.Show(Window.GetWindow(this), "وضعیت تخصیص ثبت شد و اثر مالی صورتحساب به‌روزرسانی شد.",
