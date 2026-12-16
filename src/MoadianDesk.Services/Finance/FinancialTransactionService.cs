@@ -351,7 +351,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             .ToListAsync(cancellationToken);
         _db.FinancialTransactionEvents.RemoveRange(events);
         _db.FinancialTransactions.Remove(transaction);
-        await _db.SaveChangesAsync(cancellationToken);
+        // The service has already enforced VoidFinancialOperations and verified that
+        // there are no allocations or check links; permit this controlled physical delete.
+        using (AccessControlContext.Suspend())
+            await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 
@@ -934,7 +937,10 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             Notes = $"حذف تخصیص صورتحساب {allocation.Invoice.TaxInvoiceNumber} | وضعیت: {allocation.SystemStatus} | اثر مالی قبلاً معکوس شده: {(allocation.IsFinanciallyReversed ? "بله" : "خیر")} | علت: {Clean(reason) ?? "درخواست کاربر"}"
         });
         _db.PaymentAllocations.Remove(allocation);
-        await _db.SaveChangesAsync(cancellationToken);
+        // The service has already enforced ManageAllocations and handled the balance
+        // effect explicitly; the audit event must not require EditFinancialOperations.
+        using (AccessControlContext.Suspend())
+            await _db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 
