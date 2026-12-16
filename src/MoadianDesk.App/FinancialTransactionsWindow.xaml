@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:MoadianDesk.App"
  FlowDirection="RightToLeft"
         Background="{StaticResource Brush.Canvas}" FontFamily="Segoe UI" FontSize="13"
-        Loaded="Window_Loaded">
+        Loaded="Window_Loaded" Unloaded="Window_Unloaded">
     <Grid Margin="20,16,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
