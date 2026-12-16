@@ -275,6 +275,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             if (inputs.Count == 0) throw new InvalidOperationException("مبلغ تخصیص را برای حداقل یک صورتحساب وارد کنید.");
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).AllocateAsync(transactionId, inputs);
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "تخصیص با موفقیت ذخیره شد.", "ذخیره موفق",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             await LoadTransactionsAsync();
