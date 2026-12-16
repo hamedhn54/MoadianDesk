@@ -28,7 +28,18 @@ public sealed class CheckManagementPage : WorkspacePage
             if (_grid.SelectedItem is CheckRow selected && !string.IsNullOrWhiteSpace(selected.DueDate))
                 _actionDate.Text = selected.DueDate;
         };
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+            await LoadAsync();
+        };
+        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadAsync();
     }
 
     private void BuildLayout()
@@ -114,6 +125,7 @@ public sealed class CheckManagementPage : WorkspacePage
                 "تأیید عملیات چک", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).ChangeCheckStatusAsync(selected.Id, target, date);
+            WorkspacePage.PublishFinancialDataChanged();
             await LoadAsync();
         }
         catch (Exception ex) { _message.Text = ex.Message; }
