@@ -20,7 +20,7 @@ namespace MoadianDesk.App;
 public static class DataGridInteractionBehavior
 {
     private static readonly ConditionalWeakTable<DataGrid, object> InitializedGrids = new();
-    private static readonly ConditionalWeakTable<DataGrid, object> WidthsRestored = new();
+    private static readonly ConditionalWeakTable<DataGrid, HashSet<string>> RestoredColumnKeys = new();
     private static readonly object WidthStoreLock = new();
     private static readonly string WidthStorePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -40,11 +40,20 @@ public static class DataGridInteractionBehavior
         grid.AlternationCount = int.MaxValue;
         // Some workspace grids create or replace their columns after Loaded.
         // Re-check after layout and whenever the column collection changes.
-        grid.Columns.CollectionChanged += (_, _) => ScheduleRowNumberColumn(grid);
+        grid.Columns.CollectionChanged += (_, _) =>
+        {
+            ScheduleRowNumberColumn(grid);
+            grid.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => RestoreColumnWidths(grid)));
+        };
         grid.Unloaded += (_, _) => SaveColumnWidths(grid);
+        grid.ColumnReordered += (_, _) => SaveColumnWidths(grid);
         ScheduleRowNumberColumn(grid);
-        grid.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RestoreColumnWidths(grid)));
-        grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
+        grid.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => RestoreColumnWidths(grid)));
+        grid.PreviewMouseLeftButtonUp += (sender, args) =>
+        {
+            Grid_PreviewMouseLeftButtonUp(sender, args);
+            SaveColumnWidths(grid);
+        };
     }
 
     private static void ScheduleRowNumberColumn(DataGrid grid)
@@ -118,16 +127,21 @@ public static class DataGridInteractionBehavior
 
     private static void RestoreColumnWidths(DataGrid grid)
     {
-        if (WidthsRestored.TryGetValue(grid, out _) || grid.Columns.Count == 0) return;
-        WidthsRestored.Add(grid, new object());
+        if (grid.Columns.Count == 0) return;
         var store = ReadColumnWidthStore();
         if (!store.TryGetValue(GetGridWidthKey(grid), out var widths)) return;
+        var restored = RestoredColumnKeys.GetValue(grid, _ => new HashSet<string>(StringComparer.Ordinal));
         foreach (var column in grid.Columns)
         {
             if (Equals(column.Header, "ردیف")) continue;
-            if (widths.TryGetValue(GetColumnWidthKey(column), out var width) &&
+            var key = GetColumnWidthKey(column);
+            if (restored.Contains(key)) continue;
+            if (widths.TryGetValue(key, out var width) &&
                 double.IsFinite(width) && width is >= 48 and <= 2000)
+            {
                 column.Width = new DataGridLength(width);
+                restored.Add(key);
+            }
         }
     }
 
