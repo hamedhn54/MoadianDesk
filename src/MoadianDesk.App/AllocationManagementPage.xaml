@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MoadianDesk.App"
         FlowDirection="RightToLeft" Background="{StaticResource Brush.Canvas}"
-        FontFamily="Segoe UI" FontSize="13" Loaded="Page_Loaded">
+        FontFamily="Segoe UI" FontSize="13" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
     <Grid Margin="24">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,18">
