@@ -417,6 +417,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
             _editingCheckId = check.Id;
             _editingTransactionId = null;
+            MultiRowModeCheckBox.IsChecked = false;
+            MultiRowModeCheckBox.IsEnabled = false;
             OperationFormCard.Visibility = Visibility.Visible;
             PersonCombo.SelectedValue = check.PersonId;
             foreach (var item in MethodCombo.Items.OfType<ComboBoxItem>())
@@ -592,6 +594,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 throw new InvalidOperationException("ویرایش چک از طریق چرخه مدیریت چک انجام می‌شود.");
 
             _editingTransactionId = transaction.Id;
+            MultiRowModeCheckBox.IsChecked = false;
+            MultiRowModeCheckBox.IsEnabled = false;
             PersonCombo.SelectedValue = transaction.PersonId;
             AmountText.Text = transaction.AmountRial.ToString("N0");
             DateText.Text = FormatJalali(transaction.TransactionDate);
@@ -660,6 +664,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
         MethodCombo.SelectedIndex = 0;
         MultiRowModeCheckBox.IsChecked = false;
+        MultiRowModeCheckBox.IsEnabled = true;
         _batchRows.Clear();
         _batchRows.Add(new BatchTransactionRow());
         SaveButton.Content = "ثبت نهایی";
