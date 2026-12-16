@@ -47,8 +47,11 @@ public partial class AllocationManagementPage : WorkspacePage
         await LoadAsync();
     }
 
-    private void Page_Unloaded(object sender, RoutedEventArgs e) =>
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
         WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        _ready = false;
+    }
 
     private async void OnFinancialDataChanged(object? sender, EventArgs e)
     {
