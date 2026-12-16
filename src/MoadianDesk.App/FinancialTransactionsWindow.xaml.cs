@@ -103,6 +103,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
         try
         {
             if (_session is null || _session.HasPermission(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt) || _session.HasPermission(CompanyPermission.ViewFinancialOperations) || _session.HasPermission(CompanyPermission.ManageChecks))
@@ -122,6 +124,25 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         }
     }
 
+
+    private void Window_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadRecentTransactionsAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+                await LoadChecksAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "به‌روزرسانی خودکار سوابق ناموفق بود: " + ex.Message;
+        }
+    }
 
     private void FocusRequestedRecord()
     {
@@ -467,6 +488,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             await LoadChecksAsync();
             if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
                 await LoadRecentTransactionsAsync();
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
                 "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -600,6 +622,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             var service = new FinancialTransactionService(db);
             await service.DeleteAsync(transactionId, "حذف از سوابق فرم دریافت/پرداخت");
             await LoadRecentTransactionsAsync();
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "عملیات و تاریخچه مرتبط با آن حذف شد.",
                 "حذف عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -696,6 +719,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 }
                 if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
                     await LoadChecksAsync();
+                WorkspacePage.PublishFinancialDataChanged();
                 return;
             }
 
@@ -719,6 +743,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             }
             if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
                 await LoadRecentTransactionsAsync();
+            WorkspacePage.PublishFinancialDataChanged();
         }
         catch (Exception exception)
         {
