@@ -336,6 +336,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             if (inputs.Count == 0) throw new InvalidOperationException("برای حداقل یک عملیات مبلغ تخصیص وارد کنید.");
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).AllocateTransactionsToInvoiceAsync(invoiceId, inputs);
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "تخصیص‌های گروهی با موفقیت ثبت شدند.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
             await LoadInvoicesAsync();
         }
