@@ -273,7 +273,7 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
         foreach (var row in _rows.OrderBy(x => x.DateSort))
         {
             var amount = Math.Min(row.FreeRial, remaining);
-            row.AllocationAmountText = amount.ToString(CultureInfo.InvariantCulture);
+            row.AllocationAmountText = amount.ToString("N0", CultureInfo.InvariantCulture);
             remaining -= amount;
         }
         _grid.Items.Refresh();
