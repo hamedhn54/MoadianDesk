@@ -24,11 +24,11 @@
                     <Border x:Name="StepOneIndicator" Grid.Column="0" Background="#EAF0F8" CornerRadius="8" Padding="10" Margin="0,0,8,0">
                         <TextBlock Text="۱. اطلاعات پایه" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource Brush.Navy}"/>
                     </Border>
-                    <Border x:Name="StepTwoIndicator" Grid.Column="1" Background="{StaticResource Brush.Canvas}" CornerRadius="8" Padding="10" Margin="4,0">
-                        <TextBlock Text="۲. روش و جزئیات" HorizontalAlignment="Center" Foreground="{StaticResource Brush.Muted}"/>
+                    <Border x:Name="StepTwoIndicator" Grid.Column="1" Grid.ColumnSpan="2" Background="{StaticResource Brush.Canvas}" CornerRadius="8" Padding="10" Margin="4,0">
+                        <TextBlock Text="۲. روش، جزئیات، بازبینی و ثبت نهایی" HorizontalAlignment="Center" Foreground="{StaticResource Brush.Muted}"/>
                     </Border>
-                    <Border x:Name="StepThreeIndicator" Grid.Column="2" Background="{StaticResource Brush.Canvas}" CornerRadius="8" Padding="10" Margin="8,0,0,0">
-                        <TextBlock Text="۳. بازبینی و ثبت" HorizontalAlignment="Center" Foreground="{StaticResource Brush.Muted}"/>
+                    <Border x:Name="StepThreeIndicator" Grid.Column="2" Visibility="Collapsed" Background="{StaticResource Brush.Canvas}" CornerRadius="8" Padding="10" Margin="8,0,0,0">
+                        <TextBlock Text="بازبینی و ثبت" HorizontalAlignment="Center" Foreground="{StaticResource Brush.Muted}"/>
                     </Border>
                 </Grid>
 
