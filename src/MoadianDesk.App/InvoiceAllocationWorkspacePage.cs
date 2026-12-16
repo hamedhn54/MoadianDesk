@@ -252,7 +252,9 @@ public sealed class InvoiceAllocationWorkspacePage : WorkspacePage
             .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
         var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Allocations)
             .Where(x => x.PersonId == personId && x.Direction == direction)
-            .OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedAtUtc).ToListAsync();
+            .ToListAsync();
+        // SQLite cannot translate DateTimeOffset ordering. Materialize first, then sort in memory.
+        transactions = transactions.OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedAtUtc).ToList();
         var checkIds = transactions.Where(x => x.Method == FinancialTransactionMethod.Check).Select(x => x.Id).ToList();
         var clearedCheckIds = await db.CheckInstruments.AsNoTracking()
             .Where(x => x.FinancialTransactionId.HasValue && checkIds.Contains(x.FinancialTransactionId.Value) && x.Status == CheckStatus.Cleared)
