@@ -23,6 +23,11 @@ public sealed class CheckManagementPage : WorkspacePage
     {
         FlowDirection = FlowDirection.RightToLeft;
         BuildLayout();
+        _grid.SelectionChanged += (_, _) =>
+        {
+            if (_grid.SelectedItem is CheckRow selected && !string.IsNullOrWhiteSpace(selected.DueDate))
+                _actionDate.Text = selected.DueDate;
+        };
         Loaded += async (_, _) => await LoadAsync();
     }
 
