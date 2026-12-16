@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +20,11 @@ namespace MoadianDesk.App;
 public static class DataGridInteractionBehavior
 {
     private static readonly ConditionalWeakTable<DataGrid, object> InitializedGrids = new();
+    private static readonly ConditionalWeakTable<DataGrid, object> WidthsRestored = new();
+    private static readonly object WidthStoreLock = new();
+    private static readonly string WidthStorePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MoadianDesk", "column-widths.json");
     public static void Register()
     {
         EventManager.RegisterClassHandler(typeof(DataGrid), FrameworkElement.LoadedEvent,
@@ -34,7 +41,9 @@ public static class DataGridInteractionBehavior
         // Some workspace grids create or replace their columns after Loaded.
         // Re-check after layout and whenever the column collection changes.
         grid.Columns.CollectionChanged += (_, _) => ScheduleRowNumberColumn(grid);
+        grid.Unloaded += (_, _) => SaveColumnWidths(grid);
         ScheduleRowNumberColumn(grid);
+        grid.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RestoreColumnWidths(grid)));
         grid.PreviewMouseLeftButtonUp += Grid_PreviewMouseLeftButtonUp;
     }
 
@@ -69,6 +78,91 @@ public static class DataGridInteractionBehavior
             CellTemplate = new DataTemplate { VisualTree = textFactory }
         });
     }
+    private static string GetGridWidthKey(DataGrid grid)
+    {
+        var owner = FindVisualParent<WorkspacePage>(grid);
+        var pageKey = owner?.GetType().FullName ?? "Global";
+        var columnKeys = string.Join("|", grid.Columns
+            .Where(column => !Equals(column.Header, "ردیف"))
+            .Select(GetColumnWidthKey));
+        return $"{pageKey}::{grid.Name}::{columnKeys}";
+    }
+
+    private static string GetColumnWidthKey(DataGridColumn column)
+    {
+        if (column.Header is string header && !string.IsNullOrWhiteSpace(header))
+            return header.Trim();
+        if (column is DataGridBoundColumn bound && bound.Binding is Binding binding &&
+            !string.IsNullOrWhiteSpace(binding.Path?.Path))
+            return binding.Path.Path;
+        return column.GetType().Name;
+    }
+
+    private static Dictionary<string, Dictionary<string, double>> ReadColumnWidthStore()
+    {
+        lock (WidthStoreLock)
+        {
+            try
+            {
+                if (!File.Exists(WidthStorePath))
+                    return new Dictionary<string, Dictionary<string, double>>();
+                return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double>>>(
+                    File.ReadAllText(WidthStorePath)) ?? new Dictionary<string, Dictionary<string, double>>();
+            }
+            catch
+            {
+                return new Dictionary<string, Dictionary<string, double>>();
+            }
+        }
+    }
+
+    private static void RestoreColumnWidths(DataGrid grid)
+    {
+        if (WidthsRestored.TryGetValue(grid, out _) || grid.Columns.Count == 0) return;
+        WidthsRestored.Add(grid, new object());
+        var store = ReadColumnWidthStore();
+        if (!store.TryGetValue(GetGridWidthKey(grid), out var widths)) return;
+        foreach (var column in grid.Columns)
+        {
+            if (Equals(column.Header, "ردیف")) continue;
+            if (widths.TryGetValue(GetColumnWidthKey(column), out var width) &&
+                double.IsFinite(width) && width is >= 48 and <= 2000)
+                column.Width = new DataGridLength(width);
+        }
+    }
+
+    private static void SaveColumnWidths(DataGrid grid)
+    {
+        if (grid.Columns.Count == 0) return;
+        lock (WidthStoreLock)
+        {
+            try
+            {
+                var store = File.Exists(WidthStorePath)
+                    ? JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double>>>(File.ReadAllText(WidthStorePath))
+                        ?? new Dictionary<string, Dictionary<string, double>>()
+                    : new Dictionary<string, Dictionary<string, double>>();
+                var widths = new Dictionary<string, double>();
+                foreach (var column in grid.Columns)
+                {
+                    if (Equals(column.Header, "ردیف")) continue;
+                    var width = column.ActualWidth;
+                    if (double.IsFinite(width) && width is >= 48 and <= 2000)
+                        widths[GetColumnWidthKey(column)] = width;
+                }
+                if (widths.Count == 0) return;
+                store[GetGridWidthKey(grid)] = widths;
+                var directory = Path.GetDirectoryName(WidthStorePath);
+                if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllText(WidthStorePath, JsonSerializer.Serialize(store));
+            }
+            catch
+            {
+                // Column sizing is a convenience; a settings-file failure must not affect data entry.
+            }
+        }
+    }
+
     private static void Grid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid) return;
