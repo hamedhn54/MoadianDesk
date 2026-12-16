@@ -532,6 +532,10 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .Where(check => check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue)
             .Select(check => check.FinancialTransactionId!.Value)
             .ToListAsync() : [];
+        var bouncedCheckHistoryIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+        reversedCheckTransactionIds.AddRange(bouncedCheckHistoryIds);
         var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
