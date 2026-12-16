@@ -61,11 +61,17 @@
                 <DataGridTextColumn Header="تاریخ صدور" Binding="{Binding IssueDateLabel}" Width="115" IsReadOnly="True"/>
                 <DataGridTextColumn Header="مانده قابل تخصیص (ریال)" Binding="{Binding RemainingBalanceLabel}" Width="160" IsReadOnly="True"/>
                 <DataGridTextColumn Header="تخصیص قبلی از این عملیات" Binding="{Binding ExistingAllocationLabel}" Width="160" IsReadOnly="True"/>
-                <DataGridTextColumn Header="مبلغ تخصیص جدید (ریال)" Binding="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}" Width="180">
-                  <DataGridTextColumn.EditingElementStyle>
-                    <Style TargetType="TextBox"><Setter Property="local:AmountTextBoxBehavior.IsEnabled" Value="True"/></Style>
-                  </DataGridTextColumn.EditingElementStyle>
-                </DataGridTextColumn>
+                <DataGridTemplateColumn Header="مبلغ تخصیص جدید (ریال)" Width="190">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBox Text="{Binding AllocationAmountText, UpdateSourceTrigger=PropertyChanged}"
+                               local:AmountTextBoxBehavior.IsEnabled="True"
+                               Background="#FFFFF4D9" BorderBrush="#FFD5A33B" BorderThickness="1"
+                               Padding="7,4" VerticalContentAlignment="Center"
+                               ToolTip="مبلغ را به‌صورت دستی وارد کنید؛ این خانه قابل ویرایش است."/>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>
