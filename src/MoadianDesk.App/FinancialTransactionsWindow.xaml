@@ -208,7 +208,7 @@
                             <Button Content="ثبت برگشت" Tag="Bounced" Click="CheckStatus_Click" Padding="12,5" Margin="0,0,6,0"/>
                             <Button Content="ابطال چک" Tag="Cancelled" Click="CheckStatus_Click" Padding="12,5"/>
                         </StackPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="ChecksGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                        <DataGrid HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" CanUserResizeColumns="True" ScrollViewer.CanContentScroll="False" x:Name="ChecksGrid" SelectionChanged="ChecksGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True"
                                   CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                   FlowDirection="RightToLeft" RowHeight="30" FontSize="11">
                             <DataGrid.Columns>
