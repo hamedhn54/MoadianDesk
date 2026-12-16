@@ -144,13 +144,28 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
             ?? throw new InvalidOperationException("چک موردنظر پیدا نشد.");
         if (check.Status == newStatus)
             throw new InvalidOperationException("چک از قبل در این وضعیت قرار دارد.");
-        if (check.Status is CheckStatus.Bounced or CheckStatus.Cancelled)
-            throw new InvalidOperationException("چک برگشتی یا باطل‌شده قابل تغییر وضعیت نیست.");
+        if (check.Status == CheckStatus.Cancelled)
+            throw new InvalidOperationException("چک باطل‌شده قابل تغییر وضعیت نیست.");
+        if (newStatus == CheckStatus.Pending && check.Status != CheckStatus.Bounced)
+            throw new InvalidOperationException("بازگرداندن وضعیت به «در انتظار سررسید» فقط برای چک برگشتی مجاز است.");
         var wasCleared = check.Status == CheckStatus.Cleared;
         if (effectiveDate < check.InstrumentDate)
             throw new InvalidOperationException("تاریخ اقدام نمی‌تواند قبل از تاریخ صدور چک باشد.");
 
-        if (newStatus == CheckStatus.Cleared) {
+        if (newStatus == CheckStatus.Pending) {
+            var previousTransactionId = check.FinancialTransactionId;
+            check.Status = CheckStatus.Pending;
+            check.ClearedDate = null;
+            check.FinancialTransactionId = null;
+            _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+            {
+                CheckInstrumentId = check.Id,
+                EventType = FinancialEventType.Updated,
+                AmountRial = check.AmountRial,
+                EffectiveDate = effectiveDate,
+                Notes = $"بازگشت چک برگشتی به وضعیت در انتظار سررسید؛ عملیات مالی قبلی: {previousTransactionId?.ToString() ?? "ندارد"}. اثر مالی وصول قبلی در زمان برگشت چک معکوس شده و مجدداً اعمال نمی‌شود."
+            });
+        } else if (newStatus == CheckStatus.Cleared) {
             if (effectiveDate < check.DueDate) throw new InvalidOperationException("وصول قبل از سررسید مجاز نیست.");
             var financial = new FinancialTransaction {
                 PersonId = check.PersonId,
