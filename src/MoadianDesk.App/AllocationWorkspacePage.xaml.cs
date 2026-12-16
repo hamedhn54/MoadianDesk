@@ -118,6 +118,10 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var reversedIds = await db.CheckInstruments.AsNoTracking()
             .Where(c => (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled) && c.FinancialTransactionId.HasValue)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+        var reversedCheckHistoryIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+        reversedIds.AddRange(reversedCheckHistoryIds);
         var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
