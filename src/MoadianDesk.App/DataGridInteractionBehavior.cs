@@ -73,11 +73,16 @@ public static class DataGridInteractionBehavior
     {
         if (sender is not DataGrid) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
-        if (cell?.Column is not DataGridBoundColumn column ||
-            column.Binding is not Binding binding ||
-            string.IsNullOrWhiteSpace(binding.Path?.Path)) return;
+        if (cell is null) return;
 
-        var path = binding.Path.Path;
+        // Support both ordinary bound columns and template columns containing a
+        // TextBlock whose Text is data-bound (common in invoice workspaces).
+        var path = cell.Column is DataGridBoundColumn boundColumn &&
+                   boundColumn.Binding is Binding boundBinding
+            ? boundBinding.Path?.Path
+            : FindTextBindingPath(cell);
+        if (string.IsNullOrWhiteSpace(path)) return;
+
         var leaf = path[(path.LastIndexOf('.') + 1)..];
         var isTaxNumber = leaf.Equals("TaxInvoiceNumber", StringComparison.OrdinalIgnoreCase) ||
                           leaf.Equals("InvoiceNumber", StringComparison.OrdinalIgnoreCase);
@@ -94,6 +99,19 @@ public static class DataGridInteractionBehavior
         CopyFeedbackService.Copy(Convert.ToString(value, CultureInfo.CurrentCulture),
             isTaxNumber ? "شماره مالیاتی کپی شد" : "نام شرکت کپی شد");
         e.Handled = true;
+    }
+
+    private static string? FindTextBindingPath(DependencyObject root)
+    {
+        if (root is TextBlock textBlock)
+            return BindingOperations.GetBinding(textBlock, TextBlock.TextProperty)?.Path?.Path;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var result = FindTextBindingPath(VisualTreeHelper.GetChild(root, index));
+            if (!string.IsNullOrWhiteSpace(result)) return result;
+        }
+        return null;
     }
 
     private static object? ResolvePath(object? source, string path)
