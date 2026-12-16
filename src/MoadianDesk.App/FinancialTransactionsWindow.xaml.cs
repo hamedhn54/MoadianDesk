@@ -485,6 +485,15 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         _ => "رویداد مالی"
     };
 
+    private void ChecksGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChecksGrid.SelectedItem is CheckRow selected &&
+            !string.IsNullOrWhiteSpace(selected.DueDateLabel))
+        {
+            CheckActionDateText.Text = selected.DueDateLabel;
+        }
+    }
+
     private async void CheckStatus_Click(object sender, RoutedEventArgs e)
     {
         AccessControlContext.Demand(CompanyPermission.ManageChecks);
