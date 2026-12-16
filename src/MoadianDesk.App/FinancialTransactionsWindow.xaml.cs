@@ -501,6 +501,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
             .Select(e => e.FinancialTransactionId!.Value)
             .ToListAsync();
+        var allocatedTransactionIds = await db.PaymentAllocations.AsNoTracking()
+            .Select(allocation => allocation.FinancialTransactionId).Distinct().ToListAsync();
         IQueryable<FinancialTransaction> transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person);
         if (_session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations))
@@ -528,7 +530,9 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         {
             Id = transaction.Id,
             CanEdit = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.EditFinancialOperations)),
-            CanDelete = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.VoidFinancialOperations)),
+            CanDelete = transaction.Method != FinancialTransactionMethod.Check &&
+                !allocatedTransactionIds.Contains(transaction.Id) &&
+                (_session is null || _session.HasPermission(CompanyPermission.VoidFinancialOperations)),
             DateLabel = FormatJalali(transaction.TransactionDate),
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
@@ -588,16 +592,16 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             if (sender is not Button { Tag: Guid transactionId })
                 throw new InvalidOperationException("عملیات انتخاب‌شده معتبر نیست.");
             var answer = MessageBox.Show(Window.GetWindow(this),
-                "این عملیات از فهرست جاری خارج می‌شود. تخصیص‌های آن معکوس و اثر مانده‌ای آن‌ها اصلاح می‌شود؛ رکورد و تاریخچه برای حسابرسی باقی می‌ماند. ادامه می‌دهید؟",
-                "ابطال عملیات دریافت/پرداخت", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                "این عملیات فقط در صورتی حذف می‌شود که هیچ تخصیصی نداشته باشد. رکورد عملیات و رویدادهای تاریخچه مرتبط با آن به‌صورت یکپارچه حذف می‌شوند. ادامه می‌دهید؟",
+                "تأیید حذف عملیات دریافت/پرداخت", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) return;
 
             await using var db = MoadianDatabase.CreateContext();
             var service = new FinancialTransactionService(db);
-            await service.DeleteAsync(transactionId, "ابطال از سوابق فرم دریافت/پرداخت");
+            await service.DeleteAsync(transactionId, "حذف از سوابق فرم دریافت/پرداخت");
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت باطل شد؛ سوابق آن حذف نشده و قابل پیگیری است.",
-                "ابطال عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this), "عملیات و تاریخچه مرتبط با آن حذف شد.",
+                "حذف عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
