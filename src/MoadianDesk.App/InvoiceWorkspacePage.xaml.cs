@@ -73,7 +73,20 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         PersonOpenRequested?.Invoke(_personId, role);
     }
 
-    private async void Page_Loaded(object sender, RoutedEventArgs e) => await LoadInvoiceAsync();
+    private async void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+        await LoadInvoiceAsync();
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadInvoiceAsync();
+    }
 
     private async Task LoadInvoiceAsync()
     {
