@@ -32,10 +32,13 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         Content = BuildLayout();
         Loaded += async (_, _) =>
         {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
             if (_loaded) return;
             _loaded = true;
             await LoadDashboardAsync();
         };
+        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
     }
 
     private UIElement BuildLayout()
@@ -572,6 +575,11 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
         if (parts.Length != 3 || !int.TryParse(parts[0], out var y) || !int.TryParse(parts[1], out var m) || !int.TryParse(parts[2], out var d)) return false;
         try { date = DateOnly.FromDateTime(new PersianCalendar().ToDateTime(y, m, d, 0, 0, 0, 0)); return true; }
         catch (ArgumentOutOfRangeException) { return false; }
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadDashboardAsync();
     }
 
     private async Task LoadDashboardAsync()
