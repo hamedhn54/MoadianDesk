@@ -172,11 +172,13 @@ public static class DataGridInteractionBehavior
         // Support both ordinary bound columns and template columns containing a
         // TextBlock whose Text is data-bound (common in invoice workspaces).
         var clickedText = FindVisualParent<TextBlock>(e.OriginalSource as DependencyObject);
+        var clickedTextPath = clickedText is null
+            ? null
+            : BindingOperations.GetBinding(clickedText, TextBlock.TextProperty)?.Path?.Path;
         var path = cell.Column is DataGridBoundColumn boundColumn &&
                    boundColumn.Binding is Binding boundBinding
             ? boundBinding.Path?.Path
-            : BindingOperations.GetBinding(clickedText, TextBlock.TextProperty)?.Path?.Path ??
-              FindTextBindingPath(cell);
+            : clickedTextPath ?? FindTextBindingPath(cell);
         if (string.IsNullOrWhiteSpace(path)) return;
 
         var leaf = path[(path.LastIndexOf('.') + 1)..];
