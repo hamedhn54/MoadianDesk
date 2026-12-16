@@ -421,6 +421,9 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                 .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                     e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
                 .Select(e => e.FinancialTransactionId!.Value).ToListAsync()).ToHashSet();
+            var reversedCheckIds = (await db.FinancialTransactionEvents.AsNoTracking()
+                .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+                .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync()).ToHashSet();
             var checkStatuses = canViewChecks ? await db.CheckInstruments.AsNoTracking()
                 .Where(c => c.FinancialTransactionId.HasValue)
                 .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.Status })
@@ -450,6 +453,7 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
                       (directionTag == "Receipt" && x.Direction == FinancialTransactionDirection.Receipt))) return false;
                 if (methodTag != "All" && x.Method.ToString() != methodTag) return false;
                 var operationStatusCode = voidedIds.Contains(x.Id) ? "Voided" :
+                    reversedCheckIds.Contains(x.Id) ? "CheckBounced" :
                     checkStatuses.TryGetValue(x.Id, out var operationCheckStatus) ? operationCheckStatus switch
                     {
                         CheckStatus.Pending => "CheckPending",
