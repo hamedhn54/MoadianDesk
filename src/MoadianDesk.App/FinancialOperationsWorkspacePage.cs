@@ -38,7 +38,11 @@ public sealed class FinancialOperationsWorkspacePage : WorkspacePage
             _loaded = true;
             await LoadDashboardAsync();
         };
-        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        Unloaded += (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            _loaded = false;
+        };
     }
 
     private UIElement BuildLayout()
