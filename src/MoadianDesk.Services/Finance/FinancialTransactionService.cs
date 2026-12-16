@@ -7,6 +7,19 @@ namespace MoadianDesk.Services.Finance;
 public sealed record FinancialAllocationInput(Guid InvoiceId, long AmountRial);
 public sealed record FinancialTransactionAllocationInput(Guid FinancialTransactionId, long AmountRial);
 
+public sealed record CreateFinancialTransactionBatchRowInput(
+    FinancialTransactionMethod Method,
+    long AmountRial,
+    DateOnly TransactionDate,
+    string? Description,
+    string? CheckNumber = null,
+    DateOnly? CheckIssueDate = null,
+    DateOnly? CheckDueDate = null,
+    string? SayadIdentifier = null,
+    string? BankName = null,
+    string? BranchName = null,
+    string? AccountHolder = null);
+
 public sealed record CreateFinancialTransactionInput(
     Guid PersonId,
     FinancialTransactionDirection Direction,
@@ -385,6 +398,118 @@ public sealed class FinancialTransactionService(MoadianDbContext db)
         });
         await _db.SaveChangesAsync(cancellationToken);
         return transaction;
+    }
+
+    /// <summary>
+    /// Saves a multi-row entry in one database transaction. Every non-check row becomes
+    /// its own FinancialTransaction; check rows become independent CheckInstrument records.
+    /// </summary>
+    public async Task<int> CreateBatchAsync(
+        Guid personId,
+        FinancialTransactionDirection direction,
+        IReadOnlyCollection<CreateFinancialTransactionBatchRowInput> rows,
+        CancellationToken cancellationToken = default)
+    {
+        AccessControlContext.Demand(direction == FinancialTransactionDirection.Payment
+            ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt);
+        if (!Enum.IsDefined(direction))
+            throw new InvalidOperationException("جهت عملیات معتبر نیست.");
+        if (rows.Count is < 1 or > 50)
+            throw new InvalidOperationException("تعداد ردیف‌ها باید بین ۱ تا ۵۰ باشد.");
+
+        var items = rows.ToList();
+        var checkRows = items.Where(x => x.Method == FinancialTransactionMethod.Check).ToList();
+        foreach (var row in items)
+        {
+            if (!Enum.IsDefined(row.Method))
+                throw new InvalidOperationException("روش یکی از ردیف‌ها معتبر نیست.");
+            if (row.AmountRial <= 0)
+                throw new InvalidOperationException("مبلغ هر ردیف باید بیشتر از صفر باشد.");
+            if (direction == FinancialTransactionDirection.Receipt &&
+                row.Method == FinancialTransactionMethod.LetterOfCredit)
+                throw new InvalidOperationException("اعتبار اسنادی فقط برای پرداخت مجاز است.");
+            if (row.Method == FinancialTransactionMethod.Check)
+            {
+                if (string.IsNullOrWhiteSpace(row.CheckNumber) ||
+                    !row.CheckIssueDate.HasValue || !row.CheckDueDate.HasValue)
+                    throw new InvalidOperationException("برای هر ردیف چک، شماره، تاریخ صدور و تاریخ سررسید الزامی است.");
+                if (row.CheckDueDate.Value < row.CheckIssueDate.Value)
+                    throw new InvalidOperationException("تاریخ سررسید چک نمی‌تواند قبل از تاریخ صدور باشد.");
+            }
+        }
+
+        var normalizedNumbers = checkRows.Select(x => NormalizeCheckNumber(x.CheckNumber!)).ToList();
+        if (normalizedNumbers.Distinct(StringComparer.Ordinal).Count() != normalizedNumbers.Count)
+            throw new InvalidOperationException("شماره چک در ردیف‌های همین فرم تکراری است.");
+
+        await MoadianDatabase.InitializeAsync(_db, cancellationToken);
+        if (!await _db.Persons.AnyAsync(x => x.Id == personId, cancellationToken))
+            throw new InvalidOperationException("شخص انتخاب‌شده در پرونده اشخاص پیدا نشد.");
+
+        if (normalizedNumbers.Count > 0)
+        {
+            var existingNumbers = await _db.CheckInstruments.AsNoTracking()
+                .Select(x => x.CheckNumber).ToListAsync(cancellationToken);
+            if (existingNumbers.Any(x => normalizedNumbers.Contains(NormalizeCheckNumber(x))))
+                throw new InvalidOperationException("حداقل یکی از شماره‌چک‌های واردشده قبلاً ثبت شده است.");
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var row in items)
+        {
+            if (row.Method == FinancialTransactionMethod.Check)
+            {
+                var check = new CheckInstrument
+                {
+                    PersonId = personId,
+                    Direction = direction == FinancialTransactionDirection.Receipt
+                        ? CheckDirection.Received : CheckDirection.Issued,
+                    CheckNumber = row.CheckNumber!.Trim(),
+                    AmountRial = row.AmountRial,
+                    InstrumentDate = row.CheckIssueDate!.Value,
+                    DueDate = row.CheckDueDate!.Value,
+                    SayadIdentifier = Clean(row.SayadIdentifier),
+                    BankName = Clean(row.BankName),
+                    BranchName = Clean(row.BranchName),
+                    AccountHolder = Clean(row.AccountHolder),
+                    Status = CheckStatus.Pending
+                };
+                _db.CheckInstruments.Add(check);
+                _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    CheckInstrument = check,
+                    EventType = FinancialEventType.Created,
+                    AmountRial = row.AmountRial,
+                    EffectiveDate = row.CheckIssueDate.Value,
+                    Notes = Clean(row.Description)
+                });
+            }
+            else
+            {
+                var transaction = new FinancialTransaction
+                {
+                    PersonId = personId,
+                    Direction = direction,
+                    Method = row.Method,
+                    AmountRial = row.AmountRial,
+                    TransactionDate = row.TransactionDate,
+                    Description = Clean(row.Description)
+                };
+                _db.FinancialTransactions.Add(transaction);
+                _db.FinancialTransactionEvents.Add(new FinancialTransactionEvent
+                {
+                    FinancialTransaction = transaction,
+                    EventType = FinancialEventType.Created,
+                    AmountRial = row.AmountRial,
+                    EffectiveDate = row.TransactionDate,
+                    Notes = transaction.Description
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return items.Count;
     }
 
     public async Task<FinancialTransaction> CreateAndAllocateAsync(
