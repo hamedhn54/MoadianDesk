@@ -677,6 +677,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     throw new InvalidOperationException("مبلغ کل باید عدد صحیح و بیشتر از صفر باشد.");
                 if (!TryParseJalaliDate(DateText.Text, out transactionDate))
                     throw new InvalidOperationException("تاریخ شمسی را به شکل ۱۴۰۵/۰۷/۱۴ وارد کنید.");
+                UpdateReviewSummary();
             }
 
             if (method == FinancialTransactionMethod.Check)
@@ -689,6 +690,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     throw new InvalidOperationException("تاریخ سررسید چک الزامی و باید معتبر باشد.");
                 if (!TryParseRial(CheckAmountText.Text, out var checkAmount) || checkAmount <= 0)
                     throw new InvalidOperationException("مبلغ چک الزامی و باید بیشتر از صفر باشد.");
+                UpdateReviewSummary();
                 await using var checkDb = MoadianDatabase.CreateContext();
                 var checkService = new FinancialTransactionService(checkDb);
                 if (_editingCheckId.HasValue)
