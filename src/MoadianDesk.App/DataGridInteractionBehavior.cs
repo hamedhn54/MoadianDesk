@@ -29,6 +29,7 @@ public static class DataGridInteractionBehavior
     {
         EventManager.RegisterClassHandler(typeof(DataGrid), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(DataGrid_Loaded), true);
+        DataGridTotalsBehavior.Register();
     }
 
     private static void DataGrid_Loaded(object sender, RoutedEventArgs e)
@@ -93,8 +94,12 @@ public static class DataGridInteractionBehavior
         var pageKey = owner?.GetType().FullName ?? "Global";
         var columnKeys = string.Join("|", grid.Columns
             .Where(column => !Equals(column.Header, "ردیف"))
-            .Select(GetColumnWidthKey));
-        return $"{pageKey}::{grid.Name}::{columnKeys}";
+            .Select(GetColumnWidthKey)
+            .OrderBy(key => key, StringComparer.Ordinal));
+        var stableGridName = !string.IsNullOrWhiteSpace(grid.Name)
+            ? grid.Name
+            : System.Windows.Automation.AutomationProperties.GetName(grid);
+        return $"{pageKey}::{stableGridName}::{columnKeys}";
     }
 
     private static string GetColumnWidthKey(DataGridColumn column)
