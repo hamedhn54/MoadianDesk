@@ -601,8 +601,11 @@ public sealed class PersonWorkspacePage : WorkspacePage
         await MoadianDatabase.InitializeAsync(db);
         var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.Id);
         if (invoice is null) return;
+        // SQLite cannot translate DateTimeOffset ordering. Materialize the filtered
+        // allocations first, then sort by CreatedAtUtc on the client.
         var records = await db.PaymentAllocations.AsNoTracking().Include(x => x.FinancialTransaction)
-            .Where(x => x.InvoiceId == row.Id).OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+            .Where(x => x.InvoiceId == row.Id).ToListAsync();
+        records = records.OrderByDescending(x => x.CreatedAtUtc).ToList();
         var data = records.Select(x => new AllocationActionRow(x.Id, PersianDateFormatter.Format(x.FinancialTransaction.TransactionDate),
             FormatRial(x.AmountRial), x.IsFinanciallyReversed ? "اثر مالی معکوس‌شده" : AllocationStatusLabel(x.SystemStatus))).ToList();
         var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, MinHeight = 220, ItemsSource = data };
