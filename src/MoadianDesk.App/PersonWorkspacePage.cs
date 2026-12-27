@@ -206,11 +206,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
         _followUpText.TextWrapping = TextWrapping.Wrap;
         _followUpText.Foreground = BrushResource("Brush.Text");
         followUpStack.Children.Add(_followUpText);
-        var quickActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var allocate = new Button { Content = "تخصیص به صورتحساب انتخاب‌شده" };
-        allocate.Click += async (_, _) => await AllocateSelectedInvoiceAsync();
-        quickActions.Children.Add(allocate);
-        followUpStack.Children.Add(quickActions);
         followUpCard.Child = followUpStack; panel.Children.Add(followUpCard);
         return new TabItem { Header = "نمای کلی", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel } };
     }
