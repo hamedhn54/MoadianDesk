@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
+using MoadianDesk.Services.Finance;
 
 namespace MoadianDesk.App;
 
@@ -33,6 +34,8 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private readonly Border _systemDetails = new();
     private readonly TextBlock _internalAmount = new();
     private readonly TextBlock _systemAmount = new();
+    private readonly TextBlock _pendingAmount = new();
+    private readonly TextBlock _totalAmount = new();
     private readonly DataGrid _invoiceGrid = CreateGrid();
     private readonly DataGrid _transactionGrid = CreateGrid();
     private readonly DataGrid _allocationGrid = CreateGrid();
@@ -54,7 +57,24 @@ public sealed class PersonWorkspacePage : WorkspacePage
         FlowDirection = FlowDirection.RightToLeft;
         Background = (Brush)Application.Current.FindResource("Brush.Canvas");
         BuildLayout();
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+            WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+            await LoadAsync();
+        };
+        Unloaded += (_, _) => WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+    }
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (!IsLoaded) return;
+        _loadStarted = false;
+        _invoices.Clear();
+        _transactions.Clear();
+        _allocations.Clear();
+        _history.Clear();
+        await LoadAsync();
     }
 
     private string RoleTitle => _role == PersonRoleType.Customer ? "مشتری" : "تأمین‌کننده";
@@ -115,27 +135,30 @@ public sealed class PersonWorkspacePage : WorkspacePage
         var canViewChecks = session is null || session.HasPermission(CompanyPermission.ManageChecks);
 
         var balanceGrid = new Grid { Margin = new Thickness(0, 10, 0, 12), Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed };
-        balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        var systemCard = BalanceCard("مانده تسویه " + BalanceTitle, _systemAmount, _systemDetails, "#EEF2F8");
-        balanceGrid.Children.Add(systemCard);
+        for (var i = 0; i < 3; i++) balanceGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        var confirmedCard = BalanceCard("جمع مانده صورتحساب‌های تأییدشده", _systemAmount, _systemDetails, "#EEF2F8");
+        var pendingCard = BalanceCard("جمع مانده صورتحساب‌های در انتظار واکنش", _pendingAmount, _internalDetails, "#FFF6E8");
+        var totalCard = BalanceCard("جمع کل صورتحساب‌ها", _totalAmount, new Border(), "#EAF4F0");
+        Grid.SetColumn(pendingCard, 1);
+        Grid.SetColumn(totalCard, 2);
+        balanceGrid.Children.Add(confirmedCard);
+        balanceGrid.Children.Add(pendingCard);
+        balanceGrid.Children.Add(totalCard);
         Grid.SetRow(balanceGrid, 1); root.Children.Add(balanceGrid);
 
         var tabs = new TabControl { Background = BrushResource("Brush.Canvas"), BorderThickness = new Thickness(0) };
         var overviewTab = CreateOverviewTab();
         var invoicesTab = CreateInvoicesTab();
         var transactionsTab = CreateTransactionsTab();
-        var allocationsTab = CreateAllocationsTab();
         var historyTab = CreateHistoryTab();
         overviewTab.Visibility = canViewInvoices || canViewOperations || canViewAllocations ? Visibility.Visible : Visibility.Collapsed;
-        invoicesTab.Visibility = canViewInvoices ? Visibility.Visible : Visibility.Collapsed;
+        invoicesTab.Visibility = canViewInvoices || canViewAllocations ? Visibility.Visible : Visibility.Collapsed;
         transactionsTab.Visibility = canViewOperations ? Visibility.Visible : Visibility.Collapsed;
-        allocationsTab.Visibility = canViewAllocations ? Visibility.Visible : Visibility.Collapsed;
         historyTab.Visibility = canViewInvoices || canViewOperations || canViewAllocations || canViewChecks
             ? Visibility.Visible : Visibility.Collapsed;
         tabs.Items.Add(overviewTab);
         tabs.Items.Add(invoicesTab);
         tabs.Items.Add(transactionsTab);
-        tabs.Items.Add(allocationsTab);
         tabs.Items.Add(historyTab);
         if (!canViewInvoices && !canViewOperations && !canViewAllocations && !canViewChecks)
             tabs.Visibility = Visibility.Collapsed;
@@ -169,26 +192,26 @@ public sealed class PersonWorkspacePage : WorkspacePage
     {
         var panel = new StackPanel { Margin = new Thickness(4, 12, 4, 10) };
         var metrics = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "تعداد عملیات مالی", "مجموع عملیات مالی", "تخصیص تأییدشده", "تخصیص‌های نیازمند پیگیری" })
+        foreach (var title in new[] { "تعداد صورتحساب‌ها", "مجموع مبلغ صورتحساب‌ها", "جمع تخصیص تأییدشده", "جمع تخصیص در انتظار واکنش", "مانده عملیات مالی تخصیص‌نیافته", "موارد نیازمند پیگیری" })
         {
             var value = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 8, 0, 0) };
-            var box = Card(); box.Padding = new Thickness(13); box.Margin = new Thickness(0, 0, 7, 0);
+            var box = Card(); box.Padding = new Thickness(13); box.Margin = new Thickness(0, 0, 7, 7);
             var stack = new StackPanel(); stack.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = BrushResource("Brush.Muted") }); stack.Children.Add(value);
-            box.Child = stack; metrics.Children.Add(box);
-            _overviewMetricTexts.Add(value);
+            box.Child = stack; metrics.Children.Add(box); _overviewMetricTexts.Add(value);
         }
         panel.Children.Add(metrics);
-        panel.Children.Add(SectionLabel("آخرین عملیات مالی"));
-        var recent = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 35, FontSize = 11, MinHeight = 260, ItemsSource = _transactions };
-        SetHandCursorForRows(recent);
-        AddColumn(recent, "تاریخ", "Date", 120); AddColumn(recent, "نوع عملیات", "Direction", 110);
-        AddColumn(recent, "روش", "Method", 130); AddColumn(recent, "مبلغ (ریال)", "Amount", 150);
-        recent.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(recent.SelectedItem as TransactionRow);
-        panel.Children.Add(recent);
+        panel.Children.Add(SectionLabel("موارد نیازمند پیگیری"));
+        var followUpCard = Card(); followUpCard.Padding = new Thickness(14);
+        var followUpStack = new StackPanel();
+        _followUpText.TextWrapping = TextWrapping.Wrap;
+        _followUpText.Foreground = BrushResource("Brush.Text");
+        followUpStack.Children.Add(_followUpText);
+        followUpCard.Child = followUpStack; panel.Children.Add(followUpCard);
         return new TabItem { Header = "نمای کلی", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel } };
     }
 
     private readonly List<TextBlock> _overviewMetricTexts = [];
+    private readonly TextBlock _followUpText = new();
 
     private TabItem CreateInvoicesTab()
     {
@@ -203,6 +226,32 @@ public sealed class PersonWorkspacePage : WorkspacePage
         year.SelectedIndex = 0;
         year.SelectionChanged += (_, _) => ApplyInvoiceFilter();
         toolbar.Children.Add(year);
+        var statusFilter = new ComboBox { Width = 190, Height = 34, Margin = new Thickness(8, 0, 0, 0) };
+        statusFilter.Items.Add(new ComboBoxItem { Content = "همه وضعیت‌های تخصیص", Tag = "All" });
+        statusFilter.Items.Add(new ComboBoxItem { Content = "بدون تخصیص", Tag = "None" });
+        statusFilter.Items.Add(new ComboBoxItem { Content = "در انتظار واکنش", Tag = "Pending" });
+        statusFilter.Items.Add(new ComboBoxItem { Content = "دارای تخصیص تأییدشده", Tag = "Confirmed" });
+        statusFilter.Items.Add(new ComboBoxItem { Content = "دارای تخصیص ردشده", Tag = "Rejected" });
+        statusFilter.SelectedIndex = 0;
+        statusFilter.SelectionChanged += (_, _) => ApplyInvoiceFilter();
+        toolbar.Children.Add(statusFilter);
+        var allocateButton = new Button { Content = "تخصیص جدید", Margin = new Thickness(8, 0, 0, 0) };
+        allocateButton.Click += async (_, _) => await AllocateSelectedInvoiceAsync();
+        toolbar.Children.Add(allocateButton);
+        var manageButton = new Button { Content = "مدیریت تخصیص‌ها", Margin = new Thickness(8, 0, 0, 0) };
+        manageButton.Click += async (_, _) => await ManageSelectedInvoiceAllocationsAsync();
+        toolbar.Children.Add(manageButton);
+        var allocateExistingButton = new Button { Content = "تخصیص عملیات ثبت‌شده", Margin = new Thickness(8, 0, 0, 0) };
+        allocateExistingButton.Click += async (_, _) => await AllocateExistingTransactionAsync();
+        allocateExistingButton.IsEnabled = AccessControlContext.Current is null ||
+            (AccessControlContext.Current.HasPermission(CompanyPermission.ManageAllocations) && AccessControlContext.Current.HasPermission(CompanyPermission.ViewFinancialOperations));
+        toolbar.Children.Add(allocateExistingButton);
+        allocateButton.IsEnabled = AccessControlContext.Current is null ||
+            (AccessControlContext.Current.HasPermission(CompanyPermission.ManageAllocations) &&
+             AccessControlContext.Current.HasPermission(_role == PersonRoleType.Customer ? CompanyPermission.CreateReceipt : CompanyPermission.CreatePayment));
+        manageButton.IsEnabled = AccessControlContext.Current is null ||
+            AccessControlContext.Current.HasPermission(CompanyPermission.ViewAllocations) ||
+            AccessControlContext.Current.HasPermission(CompanyPermission.ManageAllocations);
         DockPanel.SetDock(toolbar, Dock.Top); panel.Children.Add(toolbar);
         ConfigureInvoiceGrid();
         panel.Children.Add(_invoiceGrid);
@@ -212,10 +261,12 @@ public sealed class PersonWorkspacePage : WorkspacePage
             if (_invoiceGrid.SelectedItem is InvoiceRow row) InvoiceOpenRequested?.Invoke(row.Id, row.TaxNumber);
         };
         _invoiceYearFilter = year;
-        return new TabItem { Header = "صورتحساب‌ها", Content = panel };
+        _allocationStatusFilter = statusFilter;
+        return new TabItem { Header = "صورتحساب‌ها و تخصیص‌ها", Content = panel };
     }
 
     private ComboBox? _invoiceYearFilter;
+    private ComboBox? _allocationStatusFilter;
 
     private TabItem CreateTransactionsTab()
     {
@@ -227,14 +278,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
             !session.HasPermission(CompanyPermission.ManageAllocations) && _transactionGrid.Columns.Count > 4)
             _transactionGrid.Columns[4].Visibility = Visibility.Collapsed;
         return new TabItem { Header = "عملیات مالی", Content = panel };
-    }
-
-    private TabItem CreateAllocationsTab()
-    {
-        ConfigureAllocationGrid();
-        var panel = Card(); panel.Padding = new Thickness(10); panel.Margin = new Thickness(4, 12, 4, 10);
-        panel.Child = _allocationGrid;
-        return new TabItem { Header = "تخصیص‌ها", Content = panel };
     }
 
     private TabItem CreateHistoryTab()
@@ -263,6 +306,9 @@ public sealed class PersonWorkspacePage : WorkspacePage
         AddColumn(_invoiceGrid, "مبلغ کل (ریال)", "Total", 130);
         AddColumn(_invoiceGrid, "مانده تسویه (ریال)", "SystemBalance", 145);
         AddColumn(_invoiceGrid, "وضعیت سامانه", "Status", 135);
+        AddColumn(_invoiceGrid, "جمع تخصیص تأییدشده (ریال)", "ConfirmedAllocation", 170);
+        AddColumn(_invoiceGrid, "جمع تخصیص در انتظار واکنش (ریال)", "PendingAllocation", 190);
+        AddColumn(_invoiceGrid, "وضعیت تخصیص", "AllocationStatus", 140);
     }
 
     private void ConfigureTransactionGrid()
@@ -309,14 +355,22 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _personInvoices = canViewInvoices ? await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == _personId && x.Direction == Direction)
                 .OrderByDescending(x => x.IssueDate).ToListAsync() : [];
+            // Cancelled checks are historical records only: exclude their linked financial
+            // transactions and allocations from every operational total in this person file.
+            var cancelledCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.Status == CheckStatus.Cancelled && c.FinancialTransactionId.HasValue)
+                .Select(c => c.FinancialTransactionId!.Value)
+                .Distinct().ToListAsync();
             var transactionQuery = db.FinancialTransactions.AsNoTracking()
-                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection);
+                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection &&
+                    !cancelledCheckTransactionIds.Contains(x.Id));
             if (canViewAllocations) transactionQuery = transactionQuery.Include(x => x.Allocations);
             _personTransactions = canViewOperations ? await transactionQuery.ToListAsync() : [];
             _personTransactions = _personTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).ToList();
             _personAllocations = canViewAllocations ? (await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.Invoice).Include(x => x.FinancialTransaction)
-                .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
+                .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction &&
+                    !cancelledCheckTransactionIds.Contains(x.FinancialTransactionId))
                 .ToListAsync())
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToList() : [];
@@ -326,12 +380,17 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _identity.Text = $"{(_person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" : _person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع نامشخص")}  ·  شناسه: {PrimaryIdentifier(_person)}";
             _identityDetails.Child = BuildIdentityDetails(_person);
             var validInvoices = _personInvoices.Where(IsOperationalInvoice).ToList();
-            var systemBalance = validInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
-            _systemAmount.Text = FormatRial(systemBalance);
+            var pendingInvoices = _personInvoices.Where(x => x.IsAwaitingResponse && !x.IsRejected && !x.IsVoided).ToList();
+            var confirmedBalance = validInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
+            var pendingBalance = pendingInvoices.Sum(x => TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial));
+            _systemAmount.Text = FormatRial(confirmedBalance);
+            _pendingAmount.Text = FormatRial(pendingBalance);
+            _totalAmount.Text = FormatRial(confirmedBalance + pendingBalance);
             _systemDetails.Child = BuildBalanceDetails(validInvoices);
+            _internalDetails.Child = BuildBalanceDetails(pendingInvoices);
 
             foreach (var invoice in _personInvoices)
-                _invoices.Add(new InvoiceRow(invoice));
+                _invoices.Add(new InvoiceRow(invoice, _personAllocations.Where(a => a.InvoiceId == invoice.Id).ToList()));
             foreach (var transaction in _personTransactions)
                 _transactions.Add(new TransactionRow(transaction));
             foreach (var allocation in _personAllocations)
@@ -343,10 +402,15 @@ public sealed class PersonWorkspacePage : WorkspacePage
             var total = validInvoices.Sum(x => x.TotalAmountRial);
             _overviewMetricTexts[0].Text = canViewInvoices ? _personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
             _overviewMetricTexts[1].Text = canViewInvoices ? FormatRial(total) : "—";
-            _overviewMetricTexts[2].Text = canViewOperations ? _personTransactions.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
-            _overviewMetricTexts[3].Text = canViewOperations ? FormatRial(_personTransactions.Sum(x => x.AmountRial)) : "—";
-            _overviewMetricTexts[4].Text = canViewAllocations ? FormatRial(confirmed) : "—";
-            _overviewMetricTexts[5].Text = canViewAllocations ? FormatRial(pending) : "—";
+            _overviewMetricTexts[2].Text = canViewAllocations ? FormatRial(confirmed) : "—";
+            _overviewMetricTexts[3].Text = canViewAllocations ? FormatRial(pending) : "—";
+            var unallocated = _personTransactions.Sum(x => Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)));
+            _overviewMetricTexts[4].Text = canViewOperations ? FormatRial(unallocated) : "—";
+            var pendingCount = _personAllocations.Count(x => !x.IsFinanciallyReversed && (x.SystemStatus == AllocationSystemStatus.Pending || x.SystemStatus == AllocationSystemStatus.NoResponse));
+            var noAllocationCount = _personInvoices.Count(x => !_personAllocations.Any(a => a.InvoiceId == x.Id && !a.IsFinanciallyReversed));
+            _overviewMetricTexts[5].Text = canViewAllocations || canViewInvoices ? (pendingCount + noAllocationCount).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
+            var rejectedCount = _personAllocations.Count(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Rejected);
+            _followUpText.Text = $"تخصیص در انتظار واکنش: {pendingCount:N0} مورد | تخصیص ردشده: {rejectedCount:N0} مورد | صورتحساب بدون تخصیص: {noAllocationCount:N0} مورد | مانده عملیات تخصیص‌نیافته: {FormatRial(unallocated)}";
             _transactionGrid.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(_transactionGrid.SelectedItem as TransactionRow);
 
             var allEvents = new List<HistoryRow>();
@@ -426,13 +490,202 @@ public sealed class PersonWorkspacePage : WorkspacePage
         _ => "بدون پاسخ"
     };
 
+    private async Task AllocateSelectedInvoiceAsync()
+    {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+        AccessControlContext.Demand(_role == PersonRoleType.Customer ? CompanyPermission.CreateReceipt : CompanyPermission.CreatePayment);
+        if (_invoiceGrid.SelectedItem is not InvoiceRow row)
+        {
+            MessageBox.Show(Window.GetWindow(this), "ابتدا یک صورتحساب را انتخاب کنید.", "تخصیص جدید", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var invoice = _personInvoices.FirstOrDefault(x => x.Id == row.Id);
+        if (invoice is null) return;
+        var remaining = TaxAmountCalculator.AddProportionalVat(invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial);
+        if (!IsOperationalInvoice(invoice) || remaining <= 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "فقط صورتحساب تأییدشده و دارای مانده قابل تخصیص است.", "تخصیص جدید", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new InvoiceSettlementWindow(invoice.Id, _personId, TransactionDirection, _person?.DisplayName ?? "", invoice.TaxInvoiceNumber, remaining) { Owner = Window.GetWindow(this) };
+        if (dialog.ShowDialog() == true)
+        {
+            WorkspacePage.PublishFinancialDataChanged();
+            _loadStarted = false; _invoices.Clear(); _transactions.Clear(); _allocations.Clear(); _history.Clear();
+            await LoadAsync();
+        }
+    }
+
+    private async Task AllocateExistingTransactionAsync()
+    {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+        if (_invoiceGrid.SelectedItem is not InvoiceRow row)
+        {
+            MessageBox.Show(Window.GetWindow(this), "ابتدا یک صورتحساب را انتخاب کنید.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var invoice = _personInvoices.FirstOrDefault(x => x.Id == row.Id);
+        if (invoice is null || !IsOperationalInvoice(invoice) || invoice.InternalBalanceRial <= 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "صورتحساب انتخاب‌شده مانده داخلی قابل تخصیص ندارد یا تأیید نشده است.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        // Hide non-cleared checks from the picker. AllocateAsync validates again on save.
+        var checkTransactionIds = _personTransactions
+            .Where(x => x.Method == FinancialTransactionMethod.Check)
+            .Select(x => x.Id).ToList();
+        var clearedCheckTransactionIds = checkTransactionIds.Count == 0 ? new List<Guid>()
+            : await LoadClearedCheckTransactionIdsAsync(checkTransactionIds);
+        var choices = _personTransactions
+            .Where(x => x.Method != FinancialTransactionMethod.Check || clearedCheckTransactionIds.Contains(x.Id))
+            .Select(x => new ExistingTransactionChoice(x.Id,
+                $"{PersianDateFormatter.Format(x.TransactionDate)} | {x.AmountRial:N0} ریال | مانده تخصیص {Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)):N0} ریال",
+                Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial))))
+            .Where(x => x.AvailableAmount > 0).ToList();
+        if (choices.Count == 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "برای این شخص عملیات مالی تخصیص‌نیافته‌ای وجود ندارد. چک‌ها فقط پس از وصول قابل تخصیص هستند.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var combo = new ComboBox { ItemsSource = choices, DisplayMemberPath = "Label", SelectedIndex = 0, MinWidth = 480, Margin = new Thickness(0, 0, 0, 10) };
+        var amount = new TextBox { MinWidth = 220, Text = Math.Min(choices[0].AvailableAmount, invoice.InternalBalanceRial).ToString("N0"), Margin = new Thickness(0, 0, 0, 10) };
+        var save = new Button { Content = "ثبت تخصیص", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Left };
+        var layout = new StackPanel { Margin = new Thickness(16) };
+        layout.Children.Add(new TextBlock { Text = "عملیات مالی", Margin = new Thickness(0, 0, 0, 5) }); layout.Children.Add(combo);
+        layout.Children.Add(new TextBlock { Text = "مبلغ تخصیص (ریال)", Margin = new Thickness(0, 0, 0, 5) }); layout.Children.Add(amount); layout.Children.Add(save);
+        var window = new Window { Title = "تخصیص عملیات موجود به صورتحساب " + invoice.TaxInvoiceNumber, Width = 620, Height = 250, MinWidth = 540, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), Content = layout, FlowDirection = FlowDirection.RightToLeft };
+        save.Click += async (_, _) =>
+        {
+            if (combo.SelectedItem is not ExistingTransactionChoice selected || !TryParseRial(amount.Text, out var value) || value <= 0)
+            {
+                MessageBox.Show(window, "عملیات و مبلغ معتبر انتخاب کنید.", "اطلاعات نامعتبر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (value > selected.AvailableAmount || value > invoice.InternalBalanceRial)
+            {
+                MessageBox.Show(window, "مبلغ تخصیص از ظرفیت آزاد عملیات یا مانده صورتحساب بیشتر است.", "کنترل مبلغ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            try
+            {
+                await using var updateDb = MoadianDatabase.CreateContext();
+                await new FinancialTransactionService(updateDb).AllocateAsync(selected.Id, [new FinancialAllocationInput(invoice.Id, value)]);
+                WorkspacePage.PublishFinancialDataChanged();
+                window.DialogResult = true; window.Close();
+            }
+            catch (Exception ex) { MessageBox.Show(window, ex.Message, "ثبت تخصیص ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        if (window.ShowDialog() == true)
+        {
+            _loadStarted = false; _invoices.Clear(); _transactions.Clear(); _allocations.Clear(); _history.Clear();
+            await LoadAsync();
+        }
+    }
+
+    private static bool TryParseRial(string? text, out long value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var normalized = text.Trim().Replace("۰","0").Replace("۱","1").Replace("۲","2").Replace("۳","3")
+            .Replace("۴","4").Replace("۵","5").Replace("۶","6").Replace("۷","7").Replace("۸","8").Replace("۹","9")
+            .Replace("٬", "").Replace(",", "").Replace("ریال", "").Trim();
+        return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private async Task<List<Guid>> LoadClearedCheckTransactionIdsAsync(List<Guid> transactionIds)
+    {
+        await using var db = MoadianDatabase.CreateContext();
+        return await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.FinancialTransactionId.HasValue &&
+                transactionIds.Contains(x.FinancialTransactionId.Value) &&
+                x.Status == CheckStatus.Cleared)
+            .Select(x => x.FinancialTransactionId!.Value)
+            .ToListAsync();
+    }
+
+    private sealed record ExistingTransactionChoice(Guid Id, string Label, long AvailableAmount);
+
+    private async Task ManageSelectedInvoiceAllocationsAsync()
+    {
+        if (AccessControlContext.Current is { } session && !session.HasPermission(CompanyPermission.ViewAllocations) && !session.HasPermission(CompanyPermission.ManageAllocations))
+            AccessControlContext.Demand(CompanyPermission.ViewAllocations);
+        if (_invoiceGrid.SelectedItem is not InvoiceRow row)
+        {
+            MessageBox.Show(Window.GetWindow(this), "ابتدا یک صورتحساب را انتخاب کنید.", "مدیریت تخصیص‌ها", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var canManage = AccessControlContext.Current is null || AccessControlContext.Current.HasPermission(CompanyPermission.ManageAllocations);
+        await using var db = MoadianDatabase.CreateContext();
+        await MoadianDatabase.InitializeAsync(db);
+        var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.Id);
+        if (invoice is null) return;
+        // SQLite cannot translate DateTimeOffset ordering. Materialize the filtered
+        // allocations first, then sort by CreatedAtUtc on the client.
+        var records = await db.PaymentAllocations.AsNoTracking().Include(x => x.FinancialTransaction)
+            .Where(x => x.InvoiceId == row.Id).ToListAsync();
+        records = records.OrderByDescending(x => x.CreatedAtUtc).ToList();
+        var data = records.Select(x => new AllocationActionRow(x.Id, PersianDateFormatter.Format(x.FinancialTransaction.TransactionDate),
+            FormatRial(x.AmountRial), x.IsFinanciallyReversed ? "اثر مالی معکوس‌شده" : AllocationStatusLabel(x.SystemStatus))).ToList();
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, MinHeight = 220, ItemsSource = data };
+        AddColumn(grid, "تاریخ عملیات", "Date", 140); AddColumn(grid, "مبلغ تخصیص", "Amount", 170); AddColumn(grid, "وضعیت", "Status", 180);
+        var choices = new ComboBox { Width = 160, Margin = new Thickness(0, 0, 8, 0) };
+        choices.Items.Add(new ComboBoxItem { Content = "در انتظار واکنش", Tag = AllocationSystemStatus.Pending });
+        choices.Items.Add(new ComboBoxItem { Content = "تأییدشده", Tag = AllocationSystemStatus.Confirmed });
+        choices.Items.Add(new ComboBoxItem { Content = "ردشده", Tag = AllocationSystemStatus.Rejected });
+        choices.Items.Add(new ComboBoxItem { Content = "بدون پاسخ", Tag = AllocationSystemStatus.NoResponse });
+        choices.SelectedIndex = 0;
+        var update = new Button { Content = "ثبت وضعیت", IsEnabled = canManage, Margin = new Thickness(0, 0, 8, 0) };
+        var delete = new Button { Content = "حذف تخصیص", IsEnabled = canManage };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        actions.Children.Add(choices); actions.Children.Add(update); actions.Children.Add(delete);
+        var layout = new DockPanel { Margin = new Thickness(12) };
+        DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions); layout.Children.Add(grid);
+        var window = new Window { Title = "تخصیص‌های صورتحساب " + invoice.TaxInvoiceNumber, Width = 680, Height = 420, MinWidth = 540, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), Content = layout, FlowDirection = FlowDirection.RightToLeft };
+        update.Click += async (_, _) =>
+        {
+            if (grid.SelectedItem is not AllocationActionRow selected || choices.SelectedItem is not ComboBoxItem choice || choice.Tag is not AllocationSystemStatus status) return;
+            try
+            {
+                await using var updateDb = MoadianDatabase.CreateContext();
+                await new FinancialTransactionService(updateDb).ChangeAllocationStatusAsync(selected.Id, status, "تغییر وضعیت از پرونده شخص");
+                WorkspacePage.PublishFinancialDataChanged(); window.DialogResult = true; window.Close();
+            }
+            catch (Exception ex) { MessageBox.Show(window, ex.Message, "تغییر وضعیت ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        delete.Click += async (_, _) =>
+        {
+            if (grid.SelectedItem is not AllocationActionRow selected) return;
+            if (MessageBox.Show(window, "تخصیص انتخاب‌شده حذف شود؟", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            try
+            {
+                await using var updateDb = MoadianDatabase.CreateContext();
+                await new FinancialTransactionService(updateDb).DeleteAllocationAsync(selected.Id, "حذف از پرونده شخص");
+                WorkspacePage.PublishFinancialDataChanged(); window.DialogResult = true; window.Close();
+            }
+            catch (Exception ex) { MessageBox.Show(window, ex.Message, "حذف تخصیص ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        if (window.ShowDialog() == true)
+        {
+            _loadStarted = false; _invoices.Clear(); _transactions.Clear(); _allocations.Clear(); _history.Clear();
+            await LoadAsync();
+        }
+    }
+
+    private sealed record AllocationActionRow(Guid Id, string Date, string Amount, string Status);
+
     private void ApplyInvoiceFilter()
     {
         if (_invoiceGrid.ItemsSource is null) return;
         var year = (_invoiceYearFilter?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+        var allocationStatus = (_allocationStatusFilter?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
         var filtered = _invoices.Where(x =>
             (string.IsNullOrWhiteSpace(_invoiceSearch) || x.Search.Contains(_invoiceSearch, StringComparison.CurrentCultureIgnoreCase)) &&
-            (!int.TryParse(year, out var y) || x.Year == y)).ToList();
+            (!int.TryParse(year, out var y) || x.Year == y) &&
+            (allocationStatus == "All" ||
+             allocationStatus == "None" && x.AllocationStatus == "بدون تخصیص" ||
+             allocationStatus == "Pending" && x.PendingAllocation != "0" && x.PendingAllocation != "۰" ||
+             allocationStatus == "Confirmed" && x.ConfirmedAllocation != "0" && x.ConfirmedAllocation != "۰" ||
+             allocationStatus == "Rejected" && x.AllocationStatus == "دارای تخصیص ردشده")).ToList();
         _invoiceGrid.ItemsSource = filtered;
     }
 
@@ -490,12 +743,17 @@ public sealed class PersonWorkspacePage : WorkspacePage
     private static void AddColumn(DataGrid grid, string header, string binding, double width) =>
         grid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = new DataGridLength(width), IsReadOnly = true });
 
-    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string VatAmount, string Total, string SystemBalance, string Status, string Search)
+    private sealed record InvoiceRow(Guid Id, string TaxNumber, int? Year, string Quarter, string Date, string VatAmount, string Total, string SystemBalance, string Status, string ConfirmedAllocation, string PendingAllocation, string AllocationStatus, string Search)
     {
-        public InvoiceRow(Invoice x) : this(x.Id, x.TaxInvoiceNumber, x.FiscalYearJalaliYear, x.FiscalQuarter?.ToString() ?? "—",
+        public InvoiceRow(Invoice x, List<PaymentAllocation> allocations) : this(x.Id, x.TaxInvoiceNumber, x.FiscalYearJalaliYear, x.FiscalQuarter?.ToString() ?? "—",
             PersianDateFormatter.Format(x.IssueDate), x.VatAmountRial.ToString("N0"), x.TotalAmountRial.ToString("N0"),
             TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial).ToString("N0"),
             x.SystemStatus,
+            allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus == AllocationSystemStatus.Confirmed).Sum(a => a.AmountRial).ToString("N0"),
+            allocations.Where(a => !a.IsFinanciallyReversed && (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse)).Sum(a => a.AmountRial).ToString("N0"),
+            allocations.Count == 0 ? "بدون تخصیص" :
+                allocations.Any(a => !a.IsFinanciallyReversed && a.SystemStatus == AllocationSystemStatus.Confirmed) ? "دارای تخصیص تأییدشده" :
+                allocations.Any(a => !a.IsFinanciallyReversed && (a.SystemStatus == AllocationSystemStatus.Pending || a.SystemStatus == AllocationSystemStatus.NoResponse)) ? "در انتظار واکنش" : "دارای تخصیص ردشده",
             $"{x.TaxInvoiceNumber} {x.SystemStatus} {x.FiscalYearJalaliYear}") { }
     }
     private sealed record TransactionRow(Guid Id, string Date, string Direction, string Method, string Amount, string Allocated, string Description)

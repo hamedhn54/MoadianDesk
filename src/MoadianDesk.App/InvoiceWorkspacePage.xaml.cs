@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Core.Formatting;
 using MoadianDesk.Data;
+using MoadianDesk.Services.Finance;
 
 namespace MoadianDesk.App;
 
@@ -50,6 +51,10 @@ public partial class InvoiceWorkspacePage : WorkspacePage
             session.HasPermission(CompanyPermission.ManageAllocations) &&
             (session.HasPermission(CompanyPermission.CreatePayment) || session.HasPermission(CompanyPermission.CreateReceipt))
                 ? Visibility.Visible : Visibility.Collapsed;
+        AllocateExistingTransactionButton.Visibility = session.HasPermission(CompanyPermission.ManageAllocations) &&
+            session.HasPermission(CompanyPermission.ViewFinancialOperations) ? Visibility.Visible : Visibility.Collapsed;
+        ManageAllocationStatusButton.Visibility = session.HasPermission(CompanyPermission.ManageAllocations)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void PersonNameText_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -73,7 +78,20 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         PersonOpenRequested?.Invoke(_personId, role);
     }
 
-    private async void Page_Loaded(object sender, RoutedEventArgs e) => await LoadInvoiceAsync();
+    private async void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+        await LoadInvoiceAsync();
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadInvoiceAsync();
+    }
 
     private async Task LoadInvoiceAsync()
     {
@@ -237,6 +255,144 @@ public partial class InvoiceWorkspacePage : WorkspacePage
         };
         if (dialog.ShowDialog() == true)
             await LoadInvoiceAsync();
+    }
+
+    private async void AllocateExistingTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        if (_remainingBalance <= 0) return;
+        try
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            await MoadianDatabase.InitializeAsync(db);
+            var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Allocations)
+                .Where(x => x.PersonId == _personId && x.Direction == _transactionDirection).ToListAsync();
+            var options = transactions.Select(x => new ExistingInvoiceTransactionChoice
+            {
+                Id = x.Id,
+                Label = $"{PersianDateFormatter.Format(x.TransactionDate)} | {x.AmountRial:N0} ریال | مانده آزاد {Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)):N0} ریال",
+                Available = Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial))
+            }).Where(x => x.Available > 0).ToList();
+            if (options.Count == 0)
+            {
+                MessageBox.Show(Window.GetWindow(this), "عملیات مالی تخصیص‌نیافته‌ای برای این شخص وجود ندارد.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var combo = new ComboBox { ItemsSource = options, DisplayMemberPath = "Label", SelectedIndex = 0, MinWidth = 480, Margin = new Thickness(0, 0, 0, 10) };
+            var amount = new TextBox { Text = Math.Min(options[0].Available, _remainingBalance).ToString("N0"), MinWidth = 220, Margin = new Thickness(0, 0, 0, 10) };
+            var save = new Button { Content = "ثبت تخصیص", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Left };
+            var layout = new StackPanel { Margin = new Thickness(16) };
+            layout.Children.Add(new TextBlock { Text = "عملیات مالی", Margin = new Thickness(0, 0, 0, 5) }); layout.Children.Add(combo);
+            layout.Children.Add(new TextBlock { Text = "مبلغ تخصیص (ریال)", Margin = new Thickness(0, 0, 0, 5) }); layout.Children.Add(amount); layout.Children.Add(save);
+            var dialog = new Window { Title = "تخصیص عملیات به صورتحساب " + _invoiceNumber, Width = 620, Height = 250, MinWidth = 540, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), Content = layout, FlowDirection = FlowDirection.RightToLeft };
+            save.Click += async (_, _) =>
+            {
+                if (combo.SelectedItem is not ExistingInvoiceTransactionChoice selected || !TryParseRial(amount.Text, out var value) || value <= 0)
+                {
+                    MessageBox.Show(dialog, "عملیات و مبلغ معتبر انتخاب کنید.", "اطلاعات نامعتبر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (value > selected.Available || value > _remainingBalance)
+                {
+                    MessageBox.Show(dialog, "مبلغ تخصیص از ظرفیت آزاد عملیات یا مانده صورتحساب بیشتر است.", "کنترل مبلغ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                try
+                {
+                    await using var saveDb = MoadianDatabase.CreateContext();
+                    await new FinancialTransactionService(saveDb).AllocateAsync(selected.Id, [new FinancialAllocationInput(_invoiceId, value)]);
+                    WorkspacePage.PublishFinancialDataChanged();
+                    dialog.DialogResult = true; dialog.Close();
+                }
+                catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "ثبت تخصیص ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            };
+            if (dialog.ShowDialog() == true) await LoadInvoiceAsync();
+        }
+        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), ex.Message, "بارگذاری عملیات مالی ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private async void ManageAllocationStatus_Click(object sender, RoutedEventArgs e)
+    {
+        AccessControlContext.Demand(CompanyPermission.ManageAllocations);
+        var rows = _allocations.Select(x => new InvoiceAllocationActionRow
+        {
+            Id = x.Id,
+            DateLabel = PersianDateFormatter.Format(x.FinancialTransaction.TransactionDate),
+            AmountLabel = FormatRial(x.AmountRial),
+            StatusLabel = AllocationStatusLabel(x)
+        }).ToList();
+        if (rows.Count == 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "برای این صورتحساب تخصیصی ثبت نشده است.", "مدیریت تخصیص‌ها", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column, MinHeight = 220, ItemsSource = rows };
+        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ عملیات", Binding = new System.Windows.Data.Binding(nameof(InvoiceAllocationActionRow.DateLabel)), Width = 150 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ تخصیص", Binding = new System.Windows.Data.Binding(nameof(InvoiceAllocationActionRow.AmountLabel)), Width = 170 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "وضعیت", Binding = new System.Windows.Data.Binding(nameof(InvoiceAllocationActionRow.StatusLabel)), Width = 180 });
+        var choices = new ComboBox { Width = 160, Margin = new Thickness(0, 0, 8, 0) };
+        choices.Items.Add(new ComboBoxItem { Content = "در انتظار واکنش", Tag = AllocationSystemStatus.Pending });
+        choices.Items.Add(new ComboBoxItem { Content = "تأییدشده", Tag = AllocationSystemStatus.Confirmed });
+        choices.Items.Add(new ComboBoxItem { Content = "ردشده", Tag = AllocationSystemStatus.Rejected });
+        choices.Items.Add(new ComboBoxItem { Content = "بدون پاسخ", Tag = AllocationSystemStatus.NoResponse });
+        choices.SelectedIndex = 0;
+        var update = new Button { Content = "ثبت وضعیت", Margin = new Thickness(0, 0, 8, 0) };
+        var delete = new Button { Content = "حذف تخصیص" };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        actions.Children.Add(choices); actions.Children.Add(update); actions.Children.Add(delete);
+        var layout = new DockPanel { Margin = new Thickness(12) };
+        DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions); layout.Children.Add(grid);
+        var dialog = new Window { Title = "مدیریت تخصیص‌های صورتحساب " + _invoiceNumber, Width = 660, Height = 400, MinWidth = 540, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), Content = layout, FlowDirection = FlowDirection.RightToLeft };
+        update.Click += async (_, _) =>
+        {
+            if (grid.SelectedItem is not InvoiceAllocationActionRow selected || choices.SelectedItem is not ComboBoxItem choice || choice.Tag is not AllocationSystemStatus status) return;
+            try
+            {
+                await using var updateDb = MoadianDatabase.CreateContext();
+                await new FinancialTransactionService(updateDb).ChangeAllocationStatusAsync(selected.Id, status, "تغییر وضعیت از جزئیات صورتحساب");
+                WorkspacePage.PublishFinancialDataChanged(); dialog.DialogResult = true; dialog.Close();
+            }
+            catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "تغییر وضعیت ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        delete.Click += async (_, _) =>
+        {
+            if (grid.SelectedItem is not InvoiceAllocationActionRow selected) return;
+            if (MessageBox.Show(dialog, "تخصیص انتخاب‌شده حذف شود؟", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            try
+            {
+                await using var updateDb = MoadianDatabase.CreateContext();
+                await new FinancialTransactionService(updateDb).DeleteAllocationAsync(selected.Id, "حذف از جزئیات صورتحساب");
+                WorkspacePage.PublishFinancialDataChanged(); dialog.DialogResult = true; dialog.Close();
+            }
+            catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "حذف تخصیص ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        if (dialog.ShowDialog() == true) await LoadInvoiceAsync();
+    }
+
+    private static bool TryParseRial(string? text, out long value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var normalized = text.Trim().Replace("۰","0").Replace("۱","1").Replace("۲","2").Replace("۳","3")
+            .Replace("۴","4").Replace("۵","5").Replace("۶","6").Replace("۷","7").Replace("۸","8").Replace("۹","9")
+            .Replace("٬", "").Replace(",", "").Replace("ریال", "").Trim();
+        return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private sealed class ExistingInvoiceTransactionChoice
+    {
+        public Guid Id { get; init; }
+        public string Label { get; init; } = "";
+        public long Available { get; init; }
+    }
+
+    private sealed class InvoiceAllocationActionRow
+    {
+        public Guid Id { get; init; }
+        public string DateLabel { get; init; } = "";
+        public string AmountLabel { get; init; } = "";
+        public string StatusLabel { get; init; } = "";
     }
 
     private async void TransactionsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)

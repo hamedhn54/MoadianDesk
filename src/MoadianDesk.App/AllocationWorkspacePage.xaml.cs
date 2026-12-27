@@ -118,6 +118,10 @@ public partial class AllocationWorkspacePage : WorkspacePage
         var reversedIds = await db.CheckInstruments.AsNoTracking()
             .Where(c => (c.Status == CheckStatus.Bounced || c.Status == CheckStatus.Cancelled) && c.FinancialTransactionId.HasValue)
             .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+        var reversedCheckHistoryIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+        reversedIds.AddRange(reversedCheckHistoryIds);
         var voidedIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
@@ -127,9 +131,12 @@ public partial class AllocationWorkspacePage : WorkspacePage
                 !reversedIds.Contains(t.Id) && !voidedIds.Contains(t.Id))
             .ToListAsync();
         var checkIds = txs.Where(t => t.Method == FinancialTransactionMethod.Check).Select(t => t.Id).ToList();
-        var clearedCheckIds = await db.CheckInstruments.AsNoTracking()
+        var clearedChecks = await db.CheckInstruments.AsNoTracking()
             .Where(c => c.FinancialTransactionId.HasValue && checkIds.Contains(c.FinancialTransactionId.Value) && c.Status == CheckStatus.Cleared)
-            .Select(c => c.FinancialTransactionId!.Value).ToListAsync();
+            .Select(c => new { TransactionId = c.FinancialTransactionId!.Value, c.CheckNumber })
+            .ToListAsync();
+        var clearedCheckNumbers = clearedChecks.ToDictionary(c => c.TransactionId, c => c.CheckNumber);
+        var clearedCheckIds = clearedCheckNumbers.Keys.ToList();
         txs = txs.Where(t => t.Method != FinancialTransactionMethod.Check || clearedCheckIds.Contains(t.Id))
             .Where(t => t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial) > 0)
             .OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.CreatedAtUtc).ToList();
@@ -140,7 +147,9 @@ public partial class AllocationWorkspacePage : WorkspacePage
             {
                 Id = t.Id, AmountRial = t.AmountRial,
                 AllocatedRial = t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial),
-                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial):N0}"
+                DisplayLabel = $"{FormatJalali(t.TransactionDate)} | {t.AmountRial:N0} ریال | مانده تخصیص {t.AmountRial - t.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial):N0}" +
+                    (clearedCheckNumbers.TryGetValue(t.Id, out var checkNumber) ? $" | شماره چک {checkNumber}" :
+                        string.IsNullOrWhiteSpace(t.Description) ? "" : $" | سند/شرح {t.Description.Trim()}")
             }).ToList();
             TransactionCombo.SelectedIndex = txs.Count > 0 ? 0 : -1;
         }
@@ -270,6 +279,7 @@ public partial class AllocationWorkspacePage : WorkspacePage
             if (inputs.Count == 0) throw new InvalidOperationException("مبلغ تخصیص را برای حداقل یک صورتحساب وارد کنید.");
             await using var db = MoadianDatabase.CreateContext();
             await new FinancialTransactionService(db).AllocateAsync(transactionId, inputs);
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "تخصیص با موفقیت ذخیره شد.", "ذخیره موفق",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             await LoadTransactionsAsync();

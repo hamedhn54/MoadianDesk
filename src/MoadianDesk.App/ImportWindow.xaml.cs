@@ -110,6 +110,7 @@ public partial class ImportWindow : WorkspacePage
             using var db = MoadianDatabase.CreateContext();
             var service = new ExcelImportService(db);
             var batch = await Task.Run(() => service.ConfirmAsync(_preview));
+            WorkspacePage.PublishFinancialDataChanged();
             StatusText.Text = $"ثبت با موفقیت انجام شد. شناسه ورود: {batch.Id}";
             MessageBox.Show(Window.GetWindow(this), "اطلاعات با موفقیت ثبت شد.", "ثبت موفق", MessageBoxButton.OK, MessageBoxImage.Information);
         }

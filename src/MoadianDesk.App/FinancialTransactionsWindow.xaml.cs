@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -23,6 +24,9 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     private bool _suppressPersonFilter;
     private readonly Guid? _focusRecordId;
     private readonly bool _focusCheck;
+    private readonly ObservableCollection<BatchTransactionRow> _batchRows = [];
+    public ObservableCollection<BatchTransactionRow> BatchRows => _batchRows;
+    public IReadOnlyList<BatchMethodChoice> BatchMethodChoices { get; }
 
     public event EventHandler? AllocationRequested;
     public event EventHandler? OverviewRequested;
@@ -40,7 +44,9 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     {
         _fixedDirection = direction;
         _session = session;
+        BatchMethodChoices = BuildBatchMethodChoices(direction);
         InitializeComponent();
+        _batchRows.Add(new BatchTransactionRow());
         PersonCombo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(PersonCombo_TextChanged));
         UpdateWizardStep(1);
         DateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
@@ -103,6 +109,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
         try
         {
             if (_session is null || _session.HasPermission(_fixedDirection == FinancialTransactionDirection.Payment ? CompanyPermission.CreatePayment : CompanyPermission.CreateReceipt) || _session.HasPermission(CompanyPermission.ViewFinancialOperations) || _session.HasPermission(CompanyPermission.ManageChecks))
@@ -122,6 +130,25 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         }
     }
 
+
+    private void Window_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+                await LoadRecentTransactionsAsync();
+            if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+                await LoadChecksAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "به‌روزرسانی خودکار سوابق ناموفق بود: " + ex.Message;
+        }
+    }
 
     private void FocusRequestedRecord()
     {
@@ -183,24 +210,17 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void StepNext_Click(object sender, RoutedEventArgs e)
     {
-        if (_wizardStep == 1)
+        if (_wizardStep != 1) return;
+        if (PersonCombo.SelectedValue is not Guid)
         {
-            if (PersonCombo.SelectedValue is not Guid)
-            {
-                MessageBox.Show(Window.GetWindow(this), "شخص را از فهرست نتایج انتخاب کنید.", "انتخاب شخص",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                PersonCombo.Focus();
-                PersonCombo.IsDropDownOpen = true;
-                return;
-            }
-            UpdateWizardStep(2);
+            MessageBox.Show(Window.GetWindow(this), "شخص را از فهرست نتایج انتخاب کنید.", "انتخاب شخص",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            PersonCombo.Focus();
+            PersonCombo.IsDropDownOpen = true;
             return;
         }
-        if (_wizardStep == 2 && ValidateStepTwo())
-        {
-            UpdateReviewSummary();
-            UpdateWizardStep(3);
-        }
+        UpdateWizardStep(2);
+        UpdateReviewSummary();
     }
 
     private bool ValidateStepTwo()
@@ -248,28 +268,41 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
     private void UpdateWizardStep(int step)
     {
-        _wizardStep = Math.Clamp(step, 1, 3);
+        _wizardStep = Math.Clamp(step, 1, 2);
         StepOnePanel.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
         StepTwoPanel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
-        StepThreePanel.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        // The second stage contains method details and the final review together.
+        StepThreePanel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         PostSavePanel.Visibility = Visibility.Collapsed;
-        StepBackButton.Visibility = _wizardStep > 1 ? Visibility.Visible : Visibility.Collapsed;
-        StepNextButton.Visibility = _wizardStep < 3 ? Visibility.Visible : Visibility.Collapsed;
-        SaveButton.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+        StepBackButton.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+        StepNextButton.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         var active = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 240, 248));
         StepOneIndicator.Background = _wizardStep == 1 ? active : System.Windows.Media.Brushes.Transparent;
         StepTwoIndicator.Background = _wizardStep == 2 ? active : System.Windows.Media.Brushes.Transparent;
-        StepThreeIndicator.Background = _wizardStep == 3 ? active : System.Windows.Media.Brushes.Transparent;
-        StatusText.Text = _wizardStep switch
-        {
-            1 => "مرحله اول: شخص، مبلغ و تاریخ را وارد کنید.",
-            2 => "مرحله دوم: روش عملیات و جزئیات وابسته به آن را تعیین کنید.",
-            _ => "مرحله سوم: اطلاعات را بازبینی و سپس ثبت نهایی کنید."
-        };
+        StepThreeIndicator.Background = System.Windows.Media.Brushes.Transparent;
+        StatusText.Text = _wizardStep == 1
+            ? "مرحله اول: اطلاعات پایه شخص، مبلغ، تاریخ و شرح را وارد کنید."
+            : "مرحله دوم: روش و جزئیات را تکمیل کنید، بازبینی کنید و ثبت نهایی را بزنید.";
     }
 
     private void UpdateReviewSummary()
     {
+        if (MultiRowModeCheckBox.IsChecked == true)
+        {
+            var total = _batchRows.Sum(row => TryParseRial(row.AmountText, out var value) ? value : 0L);
+            ReviewDirectionText.Text = SelectedDirection == FinancialTransactionDirection.Payment ? "پرداخت به تأمین‌کننده" : "دریافت از مشتری";
+            ReviewPersonText.Text = (PersonCombo.SelectedItem as PersonChoice)?.DisplayName ?? PersonCombo.Text;
+            ReviewAmountText.Text = $"{total:N0} ریال · {_batchRows.Count:N0} ردیف مستقل";
+            ReviewDateText.Text = DateText.Text;
+            ReviewMethodText.Text = "چندردیفی؛ روش هر ردیف مستقل است";
+            ReviewDescriptionText.Text = string.Join(Environment.NewLine, _batchRows.Select((row, index) =>
+                $"{index + 1}. {MethodLabel(row.Method)} · {row.AmountText} ریال" +
+                (string.IsNullOrWhiteSpace(row.Description) ? "" : $" · {row.Description.Trim()}")));
+            ReviewNoticeText.Text = "هر ردیف به‌صورت یک رکورد مستقل ثبت می‌شود؛ چک‌ها تا زمان وصول اثری بر مانده صورتحساب ندارند.";
+            return;
+        }
+
         var person = PersonCombo.SelectedItem as PersonChoice;
         var method = (MethodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "—";
         var isCheck = MethodCombo.SelectedItem is ComboBoxItem item && item.Tag?.ToString() == "Check";
@@ -384,6 +417,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
             _editingCheckId = check.Id;
             _editingTransactionId = null;
+            MultiRowModeCheckBox.IsChecked = false;
+            MultiRowModeCheckBox.IsEnabled = false;
             OperationFormCard.Visibility = Visibility.Visible;
             PersonCombo.SelectedValue = check.PersonId;
             foreach (var item in MethodCombo.Items.OfType<ComboBoxItem>())
@@ -450,6 +485,15 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         _ => "رویداد مالی"
     };
 
+    private void ChecksGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChecksGrid.SelectedItem is CheckRow selected &&
+            !string.IsNullOrWhiteSpace(selected.DueDateLabel))
+        {
+            CheckActionDateText.Text = selected.DueDateLabel;
+        }
+    }
+
     private async void CheckStatus_Click(object sender, RoutedEventArgs e)
     {
         AccessControlContext.Demand(CompanyPermission.ManageChecks);
@@ -467,6 +511,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             await LoadChecksAsync();
             if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
                 await LoadRecentTransactionsAsync();
+            WorkspacePage.PublishFinancialDataChanged();
             MessageBox.Show(Window.GetWindow(this), "وضعیت چک به‌روزرسانی شد و سابقه آن حفظ شد.",
                 "ثبت وضعیت چک", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -496,11 +541,17 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             .Where(check => check.Status == CheckStatus.Bounced && check.FinancialTransactionId.HasValue)
             .Select(check => check.FinancialTransactionId!.Value)
             .ToListAsync() : [];
+        var bouncedCheckHistoryIds = await db.FinancialTransactionEvents.AsNoTracking()
+            .Where(e => e.EventType == FinancialEventType.Reversed && e.CheckInstrumentId.HasValue && e.FinancialTransactionId.HasValue)
+            .Select(e => e.FinancialTransactionId!.Value).Distinct().ToListAsync();
+        reversedCheckTransactionIds.AddRange(bouncedCheckHistoryIds);
         var voidedTransactionIds = await db.FinancialTransactionEvents.AsNoTracking()
             .Where(e => e.EventType == FinancialEventType.Reversed && e.Notes != null &&
                 e.Notes.StartsWith("ابطال عملیات مالی") && e.FinancialTransactionId.HasValue)
             .Select(e => e.FinancialTransactionId!.Value)
             .ToListAsync();
+        var allocatedTransactionIds = await db.PaymentAllocations.AsNoTracking()
+            .Select(allocation => allocation.FinancialTransactionId).Distinct().ToListAsync();
         IQueryable<FinancialTransaction> transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(transaction => transaction.Person);
         if (_session is null || _session.HasPermission(CompanyPermission.ViewAllocations) || _session.HasPermission(CompanyPermission.ManageAllocations))
@@ -528,7 +579,9 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         {
             Id = transaction.Id,
             CanEdit = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.EditFinancialOperations)),
-            CanDelete = transaction.Method != FinancialTransactionMethod.Check && (_session is null || _session.HasPermission(CompanyPermission.VoidFinancialOperations)),
+            CanDelete = transaction.Method != FinancialTransactionMethod.Check &&
+                !allocatedTransactionIds.Contains(transaction.Id) &&
+                (_session is null || _session.HasPermission(CompanyPermission.VoidFinancialOperations)),
             DateLabel = FormatJalali(transaction.TransactionDate),
             PersonName = transaction.Person.DisplayName,
             MethodLabel = MethodLabel(transaction.Method),
@@ -554,6 +607,8 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 throw new InvalidOperationException("ویرایش چک از طریق چرخه مدیریت چک انجام می‌شود.");
 
             _editingTransactionId = transaction.Id;
+            MultiRowModeCheckBox.IsChecked = false;
+            MultiRowModeCheckBox.IsEnabled = false;
             PersonCombo.SelectedValue = transaction.PersonId;
             AmountText.Text = transaction.AmountRial.ToString("N0");
             DateText.Text = FormatJalali(transaction.TransactionDate);
@@ -588,16 +643,17 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             if (sender is not Button { Tag: Guid transactionId })
                 throw new InvalidOperationException("عملیات انتخاب‌شده معتبر نیست.");
             var answer = MessageBox.Show(Window.GetWindow(this),
-                "این عملیات از فهرست جاری خارج می‌شود. تخصیص‌های آن معکوس و اثر مانده‌ای آن‌ها اصلاح می‌شود؛ رکورد و تاریخچه برای حسابرسی باقی می‌ماند. ادامه می‌دهید؟",
-                "ابطال عملیات دریافت/پرداخت", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                "این عملیات فقط در صورتی حذف می‌شود که هیچ تخصیصی نداشته باشد. رکورد عملیات و رویدادهای تاریخچه مرتبط با آن به‌صورت یکپارچه حذف می‌شوند. ادامه می‌دهید؟",
+                "تأیید حذف عملیات دریافت/پرداخت", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) return;
 
             await using var db = MoadianDatabase.CreateContext();
             var service = new FinancialTransactionService(db);
-            await service.DeleteAsync(transactionId, "ابطال از سوابق فرم دریافت/پرداخت");
+            await service.DeleteAsync(transactionId, "حذف از سوابق فرم دریافت/پرداخت");
             await LoadRecentTransactionsAsync();
-            MessageBox.Show(Window.GetWindow(this), "عملیات با موفقیت باطل شد؛ سوابق آن حذف نشده و قابل پیگیری است.",
-                "ابطال عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
+            WorkspacePage.PublishFinancialDataChanged();
+            MessageBox.Show(Window.GetWindow(this), "عملیات و تاریخچه مرتبط با آن حذف شد.",
+                "حذف عملیات", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -620,6 +676,10 @@ public partial class FinancialTransactionsWindow : WorkspacePage
         CheckDueDateText.Text = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
         SayadIdentifierText.Clear(); BankNameText.Clear(); BranchNameText.Clear(); AccountHolderText.Clear();
         MethodCombo.SelectedIndex = 0;
+        MultiRowModeCheckBox.IsChecked = false;
+        MultiRowModeCheckBox.IsEnabled = true;
+        _batchRows.Clear();
+        _batchRows.Add(new BatchTransactionRow());
         SaveButton.Content = "ثبت نهایی";
         CancelEditButton.Visibility = Visibility.Collapsed;
         StatusText.Text = "عملیات مالی جدید را وارد کنید.";
@@ -642,6 +702,14 @@ public partial class FinancialTransactionsWindow : WorkspacePage
 
         try
         {
+            if (MultiRowModeCheckBox.IsChecked == true)
+            {
+                if (PersonCombo.SelectedValue is not Guid batchPersonId)
+                    throw new InvalidOperationException("ابتدا شخص یا شرکت را انتخاب کنید.");
+                await SaveBatchAsync(batchPersonId);
+                return;
+            }
+
             if (PersonCombo.SelectedValue is not Guid personId)
                 throw new InvalidOperationException("ابتدا شخص یا شرکت را انتخاب کنید.");
             if (MethodCombo.SelectedItem is not ComboBoxItem methodItem ||
@@ -659,6 +727,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     throw new InvalidOperationException("مبلغ کل باید عدد صحیح و بیشتر از صفر باشد.");
                 if (!TryParseJalaliDate(DateText.Text, out transactionDate))
                     throw new InvalidOperationException("تاریخ شمسی را به شکل ۱۴۰۵/۰۷/۱۴ وارد کنید.");
+                UpdateReviewSummary();
             }
 
             if (method == FinancialTransactionMethod.Check)
@@ -671,6 +740,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                     throw new InvalidOperationException("تاریخ سررسید چک الزامی و باید معتبر باشد.");
                 if (!TryParseRial(CheckAmountText.Text, out var checkAmount) || checkAmount <= 0)
                     throw new InvalidOperationException("مبلغ چک الزامی و باید بیشتر از صفر باشد.");
+                UpdateReviewSummary();
                 await using var checkDb = MoadianDatabase.CreateContext();
                 var checkService = new FinancialTransactionService(checkDb);
                 if (_editingCheckId.HasValue)
@@ -692,6 +762,7 @@ public partial class FinancialTransactionsWindow : WorkspacePage
                 }
                 if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
                     await LoadChecksAsync();
+                WorkspacePage.PublishFinancialDataChanged();
                 return;
             }
 
@@ -715,12 +786,103 @@ public partial class FinancialTransactionsWindow : WorkspacePage
             }
             if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
                 await LoadRecentTransactionsAsync();
+            WorkspacePage.PublishFinancialDataChanged();
         }
         catch (Exception exception)
         {
             MessageBox.Show(Window.GetWindow(this), exception.Message, "ثبت عملیات ناموفق بود",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void MultiRowMode_Changed(object sender, RoutedEventArgs e)
+    {
+        var enabled = MultiRowModeCheckBox.IsChecked == true;
+        SingleRowDetailsPanel.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        MultiRowDetailsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (AmountText.Parent is FrameworkElement amountContainer)
+            amountContainer.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        UpdateReviewSummary();
+    }
+
+    private void AddBatchRow_Click(object sender, RoutedEventArgs e)
+    {
+        _batchRows.Add(new BatchTransactionRow
+        {
+            CheckIssueDateText = FormatJalali(DateOnly.FromDateTime(DateTime.Today)),
+            CheckDueDateText = FormatJalali(DateOnly.FromDateTime(DateTime.Today))
+        });
+    }
+
+    private void RemoveBatchRow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is BatchTransactionRow row)
+            _batchRows.Remove(row);
+        if (_batchRows.Count == 0) _batchRows.Add(new BatchTransactionRow());
+        UpdateReviewSummary();
+    }
+
+    private async Task SaveBatchAsync(Guid personId)
+    {
+        if (!TryParseJalaliDate(DateText.Text, out var transactionDate))
+            throw new InvalidOperationException("تاریخ مشترک عملیات را به شکل شمسی معتبر وارد کنید.");
+        if (_batchRows.Count == 0)
+            throw new InvalidOperationException("حداقل یک ردیف برای ثبت لازم است.");
+
+        var inputs = new List<CreateFinancialTransactionBatchRowInput>();
+        for (var index = 0; index < _batchRows.Count; index++)
+        {
+            var row = _batchRows[index];
+            if (!TryParseRial(row.AmountText, out var amount) || amount <= 0)
+                throw new InvalidOperationException($"مبلغ ردیف {index + 1} باید بیشتر از صفر باشد.");
+
+            DateOnly? issueDate = null;
+            DateOnly? dueDate = null;
+            if (row.Method == FinancialTransactionMethod.Check)
+            {
+                if (string.IsNullOrWhiteSpace(row.CheckNumber))
+                    throw new InvalidOperationException($"شماره چک ردیف {index + 1} الزامی است.");
+                if (!TryParseJalaliDate(row.CheckIssueDateText, out var parsedIssue))
+                    throw new InvalidOperationException($"تاریخ صدور چک ردیف {index + 1} معتبر نیست.");
+                if (!TryParseJalaliDate(row.CheckDueDateText, out var parsedDue) || parsedDue < parsedIssue)
+                    throw new InvalidOperationException($"تاریخ سررسید چک ردیف {index + 1} معتبر نیست یا قبل از تاریخ صدور است.");
+                issueDate = parsedIssue;
+                dueDate = parsedDue;
+            }
+
+            inputs.Add(new CreateFinancialTransactionBatchRowInput(
+                row.Method, amount, transactionDate,
+                string.IsNullOrWhiteSpace(row.Description) ? DescriptionText.Text : row.Description,
+                row.CheckNumber, issueDate, dueDate, row.SayadIdentifier, row.BankName,
+                row.BranchName, row.AccountHolder));
+        }
+
+        UpdateReviewSummary();
+        await using var db = MoadianDatabase.CreateContext();
+        var count = await new FinancialTransactionService(db).CreateBatchAsync(
+            personId, SelectedDirection, inputs);
+        if (_session is null || _session.HasPermission(CompanyPermission.ViewFinancialOperations))
+            await LoadRecentTransactionsAsync();
+        if (_session is null || _session.HasPermission(CompanyPermission.ManageChecks))
+            await LoadChecksAsync();
+        WorkspacePage.PublishFinancialDataChanged();
+        var canAllocate = inputs.Any(row => row.Method != FinancialTransactionMethod.Check) &&
+            (_session is null || _session.HasPermission(CompanyPermission.ManageAllocations));
+        ShowPostSaveChoices(canAllocate,
+            $"{count:N0} ردیف مستقل با موفقیت ثبت شد. هر پرداخت یا دریافت به‌صورت یک عملیات جداگانه ذخیره شده است؛ چک‌ها پس از وصول وارد فرایند تخصیص می‌شوند.");
+    }
+
+    private static IReadOnlyList<BatchMethodChoice> BuildBatchMethodChoices(FinancialTransactionDirection direction)
+    {
+        var methods = new List<BatchMethodChoice>
+        {
+            new(FinancialTransactionMethod.BankTransfer, "حواله / انتقال بانکی"),
+            new(FinancialTransactionMethod.Setoff, "تهاتر"),
+            new(FinancialTransactionMethod.Check, "چک")
+        };
+        if (direction == FinancialTransactionDirection.Payment)
+            methods.Add(new BatchMethodChoice(FinancialTransactionMethod.LetterOfCredit, "اعتبار اسنادی"));
+        return methods;
     }
 
     private FinancialTransactionDirection SelectedDirection => _fixedDirection;
@@ -778,6 +940,22 @@ public partial class FinancialTransactionsWindow : WorkspacePage
     };
 
     private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
+
+    public sealed record BatchMethodChoice(FinancialTransactionMethod Value, string Label);
+
+    public sealed class BatchTransactionRow
+    {
+        public FinancialTransactionMethod Method { get; set; } = FinancialTransactionMethod.BankTransfer;
+        public string AmountText { get; set; } = "0";
+        public string Description { get; set; } = string.Empty;
+        public string CheckNumber { get; set; } = string.Empty;
+        public string CheckIssueDateText { get; set; } = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        public string CheckDueDateText { get; set; } = FormatJalali(DateOnly.FromDateTime(DateTime.Today));
+        public string SayadIdentifier { get; set; } = string.Empty;
+        public string BankName { get; set; } = string.Empty;
+        public string BranchName { get; set; } = string.Empty;
+        public string AccountHolder { get; set; } = string.Empty;
+    }
 
     private sealed class PersonChoice
     {

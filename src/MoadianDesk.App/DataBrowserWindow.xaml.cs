@@ -167,7 +167,20 @@ public partial class DataBrowserWindow : WorkspacePage
         RecordsGrid.Columns.Add(column);
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e) => await LoadRecordsAsync();
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+        WorkspacePage.FinancialDataChanged += OnFinancialDataChanged;
+        await LoadRecordsAsync();
+    }
+
+    private void Window_Unloaded(object sender, RoutedEventArgs e) =>
+        WorkspacePage.FinancialDataChanged -= OnFinancialDataChanged;
+
+    private async void OnFinancialDataChanged(object? sender, EventArgs e)
+    {
+        if (IsLoaded) await LoadRecordsAsync();
+    }
 
     private async Task LoadRecordsAsync()
     {
