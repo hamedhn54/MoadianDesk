@@ -360,14 +360,22 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _personInvoices = canViewInvoices ? await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == _personId && x.Direction == Direction)
                 .OrderByDescending(x => x.IssueDate).ToListAsync() : [];
+            // Cancelled checks are historical records only: exclude their linked financial
+            // transactions and allocations from every operational total in this person file.
+            var cancelledCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+                .Where(c => c.Status == CheckStatus.Cancelled && c.FinancialTransactionId.HasValue)
+                .Select(c => c.FinancialTransactionId!.Value)
+                .Distinct().ToListAsync();
             var transactionQuery = db.FinancialTransactions.AsNoTracking()
-                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection);
+                .Where(x => x.PersonId == _personId && x.Direction == TransactionDirection &&
+                    !cancelledCheckTransactionIds.Contains(x.Id));
             if (canViewAllocations) transactionQuery = transactionQuery.Include(x => x.Allocations);
             _personTransactions = canViewOperations ? await transactionQuery.ToListAsync() : [];
             _personTransactions = _personTransactions.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedAtUtc).ToList();
             _personAllocations = canViewAllocations ? (await db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.Invoice).Include(x => x.FinancialTransaction)
-                .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction)
+                .Where(x => x.Invoice.PersonId == _personId && x.Invoice.Direction == Direction &&
+                    !cancelledCheckTransactionIds.Contains(x.FinancialTransactionId))
                 .ToListAsync())
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToList() : [];
