@@ -168,7 +168,7 @@ public static class DataGridTotalsBehavior
             .OrderBy(x => x.DisplayIndex).ToList();
         state.FooterGrid.Children.Clear();
         state.FooterGrid.ColumnDefinitions.Clear();
-        decimal totalWidth = 0;
+        double totalWidth = 0;
         foreach (var column in columns)
         {
             var width = Math.Max(42, column.ActualWidth);
@@ -183,7 +183,7 @@ public static class DataGridTotalsBehavior
         }
 
         var rows = grid.Items.Cast<object>()
-            .Where(x => x is not CollectionView.NewItemPlaceholder).ToList();
+            .Where(x => !ReferenceEquals(x, CollectionView.NewItemPlaceholder)).ToList();
         var hasTotals = false;
         var labelPlaced = false;
         for (var index = 0; index < columns.Count; index++)
