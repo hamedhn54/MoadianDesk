@@ -212,14 +212,11 @@ public sealed class PersonWorkspacePage : WorkspacePage
         quickActions.Children.Add(allocate);
         followUpStack.Children.Add(quickActions);
         followUpCard.Child = followUpStack; panel.Children.Add(followUpCard);
-        panel.Children.Add(SectionLabel("روند مالی"));
-        var trendCard = Card(); trendCard.Padding = new Thickness(14); trendCard.Child = _trendPanel; panel.Children.Add(trendCard);
         return new TabItem { Header = "نمای کلی", Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel } };
     }
 
     private readonly List<TextBlock> _overviewMetricTexts = [];
     private readonly TextBlock _followUpText = new();
-    private readonly StackPanel _trendPanel = new();
 
     private TabItem CreateInvoicesTab()
     {
@@ -411,7 +408,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _overviewMetricTexts[5].Text = canViewAllocations || canViewInvoices ? (pendingCount + noAllocationCount).ToString("N0", CultureInfo.GetCultureInfo("fa-IR")) : "—";
             var rejectedCount = _personAllocations.Count(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Rejected);
             _followUpText.Text = $"تخصیص در انتظار واکنش: {pendingCount:N0} مورد | تخصیص ردشده: {rejectedCount:N0} مورد | صورتحساب بدون تخصیص: {noAllocationCount:N0} مورد | مانده عملیات تخصیص‌نیافته: {FormatRial(unallocated)}";
-            BuildTrend();
             _transactionGrid.MouseDoubleClick += async (_, _) => await ShowTransactionDetailsAsync(_transactionGrid.SelectedItem as TransactionRow);
 
             var allEvents = new List<HistoryRow>();
@@ -531,13 +527,21 @@ public sealed class PersonWorkspacePage : WorkspacePage
             MessageBox.Show(Window.GetWindow(this), "صورتحساب انتخاب‌شده مانده داخلی قابل تخصیص ندارد یا تأیید نشده است.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var choices = _personTransactions.Select(x => new ExistingTransactionChoice(x.Id,
-            $"{PersianDateFormatter.Format(x.TransactionDate)} | {x.AmountRial:N0} ریال | مانده تخصیص {Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)):N0} ریال",
-            Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial))))
+        // Hide non-cleared checks from the picker. AllocateAsync validates again on save.
+        var checkTransactionIds = _personTransactions
+            .Where(x => x.Method == FinancialTransactionMethod.Check)
+            .Select(x => x.Id).ToList();
+        var clearedCheckTransactionIds = checkTransactionIds.Count == 0 ? new List<Guid>()
+            : await LoadClearedCheckTransactionIdsAsync(checkTransactionIds);
+        var choices = _personTransactions
+            .Where(x => x.Method != FinancialTransactionMethod.Check || clearedCheckTransactionIds.Contains(x.Id))
+            .Select(x => new ExistingTransactionChoice(x.Id,
+                $"{PersianDateFormatter.Format(x.TransactionDate)} | {x.AmountRial:N0} ریال | مانده تخصیص {Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial)):N0} ریال",
+                Math.Max(0, x.AmountRial - x.Allocations.Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected).Sum(a => a.AmountRial))))
             .Where(x => x.AvailableAmount > 0).ToList();
         if (choices.Count == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "برای این شخص عملیات مالی تخصیص‌نیافته‌ای وجود ندارد.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this), "برای این شخص عملیات مالی تخصیص‌نیافته‌ای وجود ندارد. چک‌ها فقط پس از وصول قابل تخصیص هستند.", "تخصیص عملیات موجود", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var combo = new ComboBox { ItemsSource = choices, DisplayMemberPath = "Label", SelectedIndex = 0, MinWidth = 480, Margin = new Thickness(0, 0, 0, 10) };
@@ -583,6 +587,17 @@ public sealed class PersonWorkspacePage : WorkspacePage
             .Replace("۴","4").Replace("۵","5").Replace("۶","6").Replace("۷","7").Replace("۸","8").Replace("۹","9")
             .Replace("٬", "").Replace(",", "").Replace("ریال", "").Trim();
         return long.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private async Task<List<Guid>> LoadClearedCheckTransactionIdsAsync(List<Guid> transactionIds)
+    {
+        await using var db = MoadianDatabase.CreateContext();
+        return await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.FinancialTransactionId.HasValue &&
+                transactionIds.Contains(x.FinancialTransactionId.Value) &&
+                x.Status == CheckStatus.Cleared)
+            .Select(x => x.FinancialTransactionId!.Value)
+            .ToListAsync();
     }
 
     private sealed record ExistingTransactionChoice(Guid Id, string Label, long AvailableAmount);
@@ -651,56 +666,6 @@ public sealed class PersonWorkspacePage : WorkspacePage
             _loadStarted = false; _invoices.Clear(); _transactions.Clear(); _allocations.Clear(); _history.Clear();
             await LoadAsync();
         }
-    }
-
-    private void BuildTrend()
-    {
-        _trendPanel.Children.Clear();
-        var calendar = new PersianCalendar();
-        (int Year, int Month) MonthPeriod(DateOnly date)
-        {
-            var value = date.ToDateTime(TimeOnly.MinValue);
-            return (calendar.GetYear(value), calendar.GetMonth(value));
-        }
-        var periods = _personTransactions.Select(x => MonthPeriod(x.TransactionDate))
-            .Concat(_personInvoices.Where(x => x.IssueDate.HasValue).Select(x => MonthPeriod(x.IssueDate!.Value)))
-            .Distinct().OrderBy(x => x.Year).ThenBy(x => x.Month).TakeLast(8).ToList();
-        if (periods.Count == 0)
-        {
-            _trendPanel.Children.Add(new TextBlock { Text = "برای نمایش روند مالی، هنوز صورتحساب یا عملیات مالی ثبت نشده است.", Foreground = BrushResource("Brush.Muted") });
-            return;
-        }
-        var values = periods.Select(period => new
-        {
-            Period = period,
-            Invoices = _personInvoices.Where(x => x.IssueDate.HasValue && MonthPeriod(x.IssueDate.Value) == period).Sum(x => x.TotalAmountRial),
-            Operations = _personTransactions.Where(x => MonthPeriod(x.TransactionDate) == period).Sum(x => x.AmountRial),
-            ConfirmedAllocations = _personAllocations.Where(x => !x.IsFinanciallyReversed && x.SystemStatus == AllocationSystemStatus.Confirmed &&
-                MonthPeriod(x.FinancialTransaction.TransactionDate) == period).Sum(x => x.AmountRial)
-        }).ToList();
-        var maximum = Math.Max(1L, values.Max(x => Math.Max(x.Invoices, Math.Max(x.Operations, x.ConfirmedAllocations))));
-        foreach (var value in values)
-        {
-            _trendPanel.Children.Add(new TextBlock { Text = $"سال {value.Period.Year} · ماه {value.Period.Month}", FontWeight = FontWeights.SemiBold, FontSize = 11, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 7, 0, 3) });
-            AddTrendBar("صورتحساب‌ها", value.Invoices, maximum, BrushResource("Brush.Blue"));
-            AddTrendBar("پرداخت / دریافت", value.Operations, maximum, BrushResource("Brush.Orange"));
-            AddTrendBar("تخصیص تأییدشده", value.ConfirmedAllocations, maximum, BrushResource("Brush.Green"));
-        }
-    }
-
-    private void AddTrendBar(string label, long value, long maximum, Brush color)
-    {
-        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(125) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new TextBlock { Text = label, FontSize = 9, Foreground = BrushResource("Brush.Muted"), VerticalAlignment = VerticalAlignment.Center });
-        var track = new Grid { Height = 10, Background = BrushResource("Brush.Canvas"), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var bar = new Border { Height = 10, Width = Math.Max(2, 360d * value / maximum), HorizontalAlignment = HorizontalAlignment.Right, Background = color, CornerRadius = new CornerRadius(4) };
-        track.Children.Add(bar);
-        Grid.SetColumn(track, 1); row.Children.Add(track);
-        var amount = new TextBlock { Text = FormatRial(value), FontSize = 9, Foreground = BrushResource("Brush.Text"), Margin = new Thickness(0, 0, 0, 3) };
-        _trendPanel.Children.Add(row);
-        _trendPanel.Children.Add(amount);
     }
 
     private sealed record AllocationActionRow(Guid Id, string Date, string Amount, string Status);

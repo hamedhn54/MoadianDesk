@@ -267,6 +267,31 @@ public sealed class FinancialTransactionServiceTests
     }
 
     [Fact]
+    public async Task AllocateAsync_RejectsCancelledCheckTransaction()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (person, invoice) = await database.AddInvoiceAsync(InvoiceDirection.Purchase, 1_000);
+        var service = new FinancialTransactionService(database.Context);
+        var check = await service.CreateCheckAsync(person.Id, FinancialTransactionDirection.Payment,
+            "CHK-CANCEL-ALLOC-01", 500, new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1));
+        await service.ChangeCheckStatusAsync(check.Id, CheckStatus.Cancelled, new DateOnly(2026, 10, 5));
+
+        var transaction = new FinancialTransaction
+        {
+            PersonId = person.Id, Direction = FinancialTransactionDirection.Payment,
+            Method = FinancialTransactionMethod.Check, AmountRial = 500,
+            TransactionDate = new DateOnly(2026, 10, 5)
+        };
+        database.Context.FinancialTransactions.Add(transaction);
+        check.FinancialTransactionId = transaction.Id;
+        await database.Context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AllocateAsync(transaction.Id, [new FinancialAllocationInput(invoice.Id, 300)]));
+        Assert.Empty(await database.Context.PaymentAllocations.ToListAsync());
+    }
+
+    [Fact]
     public async Task InitializeAsync_RepairsExistingAllocationsForPreviouslyBouncedChecks()
     {
         await using var database = await TestDatabase.CreateAsync();
