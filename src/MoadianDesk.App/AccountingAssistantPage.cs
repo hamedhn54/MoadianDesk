@@ -95,6 +95,23 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
     private async Task ProcessQuestionAsync(string question, Guid? selectedPersonId = null)
     {
+        var resetMarker = question.IndexOf("فراموش کن", StringComparison.Ordinal);
+        var contextWasReset = resetMarker >= 0;
+        if (contextWasReset)
+        {
+            _lastPersonId = null;
+            _pendingQuestion = null;
+            _pendingPersonId = null;
+            selectedPersonId = null;
+            question = question[(resetMarker + "فراموش کن".Length)..]
+                .Trim(' ', ',', '،', '.', '؛', ';', ':');
+            if (string.IsNullOrWhiteSpace(question))
+            {
+                AddMessage("زمینه شرکت قبلی پاک شد. از این به بعد درخواست را بدون محدودیت شرکت یا با نام شرکت جدید بررسی می‌کنم.", false);
+                return;
+            }
+        }
+
         _busy = true;
         _sendButton.IsEnabled = false;
         try
@@ -111,10 +128,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
                 interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
 
+            var globalChecksRequest = AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(question) &&
+                !intent.MatchedPersonId.HasValue;
+
             // The cloud model only clarifies Persian phrasing. It receives the current
             // question and, when needed, the active person's name; it never receives
             // database rows and never calculates or executes an accounting operation.
-            if (intent.Kind is not AccountingAssistantIntentKind.Greeting and not AccountingAssistantIntentKind.LegalQuestion)
+            if (!globalChecksRequest && !contextWasReset &&
+                intent.Kind is not AccountingAssistantIntentKind.Greeting and not AccountingAssistantIntentKind.LegalQuestion)
             {
                 var apiKey = KiloApiKeyStore.Read();
                 if (!string.IsNullOrWhiteSpace(apiKey))
@@ -143,6 +164,28 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // Keep the selected entity as conversation context across consecutive turns.
             // If a short follow-up is not classified by a keyword, still route it through
             // the accounting parser instead of dropping into a generic fallback.
+            if (globalChecksRequest)
+            {
+                await TryHandleGlobalChecksQuestionAsync(db);
+                return;
+            }
+
+            // If the user names a company but the partial/full name did not match,
+            // do not silently reuse the previous company. Keep the original request
+            // pending so the next message containing only the company name completes it.
+            var normalizedForEntityPrompt = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
+            var explicitlyAsksForCompany = normalizedForEntityPrompt.Contains("شرکت", StringComparison.Ordinal) ||
+                normalizedForEntityPrompt.Contains("مشتری", StringComparison.Ordinal) ||
+                normalizedForEntityPrompt.Contains("تامین کننده", StringComparison.Ordinal);
+            if (!intent.MatchedPersonId.HasValue && explicitlyAsksForCompany &&
+                intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.AccountingQuestion)
+            {
+                _pendingQuestion = question;
+                _pendingPersonId = null;
+                AddMessage("نام شرکت را به‌طور مطمئن تشخیص ندادم. نام کامل یا بخشی از نام شرکت را جداگانه بفرست تا همین درخواست را برای آن اجرا کنم.", false);
+                return;
+            }
+
             if (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue)
                 intent = intent with { Kind = AccountingAssistantIntentKind.AccountingQuestion };
 
@@ -249,7 +292,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var explicitlyNamesAnotherPerson = people.Any(p =>
                 p.Id != _lastPersonId &&
                 normalizedQuestion.Contains(AccountingAssistantIntentAnalyzer.Normalize(p.DisplayName), StringComparison.Ordinal));
-            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson)
+            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson &&
+                !AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(interpretedQuestion))
                 contextualPersonId = _lastPersonId;
 
             if (intent.MatchedPersonId.HasValue)
@@ -348,6 +392,33 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
     }
 
+
+    private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db)
+    {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+        var checks = await db.CheckInstruments.AsNoTracking().ToListAsync();
+        if (checks.Count == 0)
+        {
+            AddMessage("در کل اطلاعات شرکت، هیچ چکی ثبت نشده است.", false);
+            return;
+        }
+
+        var issued = checks.Where(x => x.Direction == CheckDirection.Issued).ToList();
+        var received = checks.Where(x => x.Direction == CheckDirection.Received).ToList();
+        string CheckSummary(List<CheckInstrument> rows)
+        {
+            var pending = rows.Where(x => x.Status == CheckStatus.Pending).ToList();
+            var cleared = rows.Where(x => x.Status == CheckStatus.Cleared).ToList();
+            var bounced = rows.Where(x => x.Status == CheckStatus.Bounced).ToList();
+            var cancelled = rows.Where(x => x.Status == CheckStatus.Cancelled).ToList();
+            return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
+        }
+
+        AddMessage($"وضعیت کل چک‌ها در شرکت جاری\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
+    }
 
     private async Task<bool> TryHandleFinancialOperationsQuestionAsync(
         MoadianDbContext db, Guid personId, string question, string personName)
