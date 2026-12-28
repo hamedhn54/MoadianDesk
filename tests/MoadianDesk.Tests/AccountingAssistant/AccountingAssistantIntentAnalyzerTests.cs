@@ -38,6 +38,16 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(People[0].Id, result.MatchedPersonId);
     }
 
+    [Theory]
+    [InlineData("وضعیت کل چک ها رو میخوام بدونم", true)]
+    [InlineData("همه چک‌های سراسری", true)]
+    [InlineData("وضعیت چک‌های شرکت پارس", false)]
+    [InlineData("چک‌های همین شرکت", false)]
+    public void IsGlobalChecksRequest_DetectsGlobalScopeWithoutOverridingCompanyScope(string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(text));
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
