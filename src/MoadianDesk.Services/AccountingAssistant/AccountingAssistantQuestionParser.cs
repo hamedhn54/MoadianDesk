@@ -54,6 +54,7 @@ public static class AccountingAssistantQuestionParser
         var chars = value.Trim()
             .Replace('ي', 'ی').Replace('ك', 'ک')
             .Replace('ۀ', 'ه').Replace('ة', 'ه')
+            .Replace('أ', 'ا').Replace('إ', 'ا').Replace('ٱ', 'ا')
             .Replace('\u200c', ' ')
             .Replace('\u200f', ' ').Replace('\u200e', ' ')
             .ToCharArray();
