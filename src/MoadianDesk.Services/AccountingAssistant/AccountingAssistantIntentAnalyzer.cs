@@ -97,26 +97,35 @@ public static class AccountingAssistantIntentAnalyzer
     {
         if (string.IsNullOrWhiteSpace(normalizedText)) return [];
 
-        var queryTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(t => !IsNoise(t)).ToArray();
-        if (queryTokens.Length == 0) return [];
-
         var scored = new List<(AccountingAssistantPerson Person, double Score)>();
+
+        // First pass: full-name and contiguous partial-name matching. Do this before
+        // removing conversational/noise words so names such as "شرکت پارس" remain matchable.
         foreach (var person in people)
         {
             var name = Normalize(person.DisplayName);
             if (name.Length < 2) continue;
 
-            // Exact full-name or exact partial phrase always takes priority.
             if (normalizedText.Equals(name, StringComparison.Ordinal) ||
                 normalizedText.Contains(name, StringComparison.Ordinal) ||
                 name.Contains(normalizedText, StringComparison.Ordinal))
             {
                 scored.Add((person, 1.0));
-                continue;
             }
+        }
 
-            var nameTokens = name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        if (scored.Count > 0)
+            return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
+
+        // Second pass: typo-tolerant token matching.
+        var queryTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(t => !IsNoise(t)).ToArray();
+        if (queryTokens.Length == 0) return [];
+
+        foreach (var person in people)
+        {
+            var nameTokens = Normalize(person.DisplayName)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Where(t => !IsNoise(t)).ToArray();
             if (nameTokens.Length == 0) continue;
 
@@ -124,7 +133,7 @@ public static class AccountingAssistantIntentAnalyzer
             foreach (var nameToken in nameTokens)
             {
                 var best = queryTokens.Max(q => TokenSimilarity(nameToken, q));
-                if (best >= 0.58) matched++;
+                if (best >= 0.55) matched++;
             }
 
             var coverage = (double)matched / nameTokens.Length;
