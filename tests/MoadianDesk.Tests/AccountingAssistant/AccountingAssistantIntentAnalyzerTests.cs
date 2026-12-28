@@ -14,6 +14,8 @@ public sealed class AccountingAssistantIntentAnalyzerTests
 
     [Theory]
     [InlineData("سلام", AccountingAssistantIntentKind.Greeting)]
+    [InlineData("خوبی؟", AccountingAssistantIntentKind.Greeting)]
+    [InlineData("سلام، خوبی؟", AccountingAssistantIntentKind.Greeting)]
     [InlineData("صبح بخیر", AccountingAssistantIntentKind.Greeting)]
     [InlineData("قانون مهلت تایید جدول پرداخت چیست؟", AccountingAssistantIntentKind.LegalQuestion)]
     [InlineData("مجموع صورتحساب‌های فروش را حساب کن", AccountingAssistantIntentKind.AccountingQuestion)]
