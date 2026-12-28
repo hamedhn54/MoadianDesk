@@ -195,7 +195,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return;
             }
 
-            var contextualPersonId = selectedPersonId;
+            var contextualPersonId = selectedPersonId ?? intent.MatchedPersonId;
             var normalizedQuestion = AccountingAssistantIntentAnalyzer.Normalize(question);
             var explicitlyNamesAnotherPerson = people.Any(p =>
                 p.Id != _lastPersonId &&
@@ -203,13 +203,16 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson)
                 contextualPersonId = _lastPersonId;
 
+            if (intent.MatchedPersonId.HasValue)
+                _lastPersonId = intent.MatchedPersonId.Value;
+
             var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
                 _pendingPersonId = null;
-                var contextName = _lastPersonId.HasValue
-                    ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                var contextName = contextualPersonId.HasValue
+                    ? personRows.FirstOrDefault(p => p.Id == contextualPersonId.Value)?.DisplayName
                     : null;
                 var prompt = contextName is not null
                     ? $"سؤال را درباره پرونده «{contextName}» دریافت کردم، اما نوع اطلاعات درخواستی هنوز مشخص نیست. منظورت تعداد صورتحساب‌ها، جمع مبلغ کل، مانده تسویه سامانه یا مانده داخلی است؟"
