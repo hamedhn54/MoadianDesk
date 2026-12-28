@@ -16,9 +16,30 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly StackPanel _conversation = new() { Margin = new Thickness(18) };
     private readonly TextBox _questionBox = new() { MinHeight = 42, MaxHeight = 110, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10) };
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
-    private string? _pendingQuestion;
-    private Guid? _pendingPersonId;
-    private Guid? _lastPersonId;
+    private readonly AccountingAssistantConversationState _conversationState = new();
+    private string? _pendingQuestion
+    {
+        get => _conversationState.PendingQuestion;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) _conversationState.ClearPending();
+            else _conversationState.SetPending(value, _pendingPersonId);
+        }
+    }
+    private Guid? _pendingPersonId
+    {
+        get => _conversationState.PendingPersonId;
+        set
+        {
+            if (_conversationState.HasPendingQuestion)
+                _conversationState.SetPending(_conversationState.PendingQuestion!, value);
+        }
+    }
+    private Guid? _lastPersonId
+    {
+        get => _conversationState.ActivePersonId;
+        set => _conversationState.SetActivePerson(value);
+    }
     private bool _busy;
 
     public AccountingAssistantPage()
@@ -86,25 +107,20 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (text.Length == 0) return;
         _questionBox.Clear();
         AddMessage(text, true);
-        var combined = string.IsNullOrWhiteSpace(_pendingQuestion) ? text : _pendingQuestion + " " + text;
-        var selectedPersonId = _pendingPersonId;
-        _pendingQuestion = null;
-        _pendingPersonId = null;
-        await ProcessQuestionAsync(combined, selectedPersonId);
+        var pending = _conversationState.TakePending(text);
+        await ProcessQuestionAsync(pending?.Question ?? text, pending?.PersonId);
     }
 
     private async Task ProcessQuestionAsync(string question, Guid? selectedPersonId = null)
     {
-        var resetMarker = question.IndexOf("فراموش کن", StringComparison.Ordinal);
-        var contextWasReset = resetMarker >= 0;
+        _conversationState.BeginTurn(question);
+        var contextWasReset = AccountingAssistantConversationState.TryExtractAfterResetCommand(
+            question, out var remainingQuestion);
         if (contextWasReset)
         {
-            _lastPersonId = null;
-            _pendingQuestion = null;
-            _pendingPersonId = null;
+            _conversationState.ClearAll();
             selectedPersonId = null;
-            question = question[(resetMarker + "فراموش کن".Length)..]
-                .Trim(' ', ',', '،', '.', '؛', ';', ':');
+            question = remainingQuestion;
             if (string.IsNullOrWhiteSpace(question))
             {
                 AddMessage("زمینه شرکت قبلی پاک شد. از این به بعد درخواست را بدون محدودیت شرکت یا با نام شرکت جدید بررسی می‌کنم.", false);
@@ -166,6 +182,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // the accounting parser instead of dropping into a generic fallback.
             if (globalChecksRequest)
             {
+                _conversationState.SetScope(AccountingAssistantConversationScope.Global);
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
                 await TryHandleGlobalChecksQuestionAsync(db);
                 return;
             }
@@ -197,6 +215,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.LegalQuestion)
             {
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Legal);
                 AddMessage("متوجه شدم سؤال درباره قوانین و مقررات سامانه مؤدیان است. زیرساخت تشخیص این نوع سؤال اضافه شده، اما بانک اسناد قانونی هنوز در این نسخه به دستیار متصل نیست. تا زمان بارگذاری و پردازش اسناد معتبر، درباره مهلت‌ها و مقررات پاسخ قطعی نمی‌دهم.", false);
                 return;
             }
@@ -254,6 +273,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 static string FormatAmount(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
                 _lastPersonId = person.Id;
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.PersonOverview);
                 AddMessage(
                     $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
                     false);
@@ -298,6 +318,19 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.MatchedPersonId.HasValue)
                 _lastPersonId = intent.MatchedPersonId.Value;
+
+            if (normalizedQuestion.Contains("صورتحساب", StringComparison.Ordinal) ||
+                normalizedQuestion.Contains("فاکتور", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
+            else if (normalizedQuestion.Contains("چک", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+            else if (normalizedQuestion.Contains("تخصیص", StringComparison.Ordinal) ||
+                     normalizedQuestion.Contains("اختصاص", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Allocation);
+            else if (normalizedQuestion.Contains("پرداخت", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
+            else if (normalizedQuestion.Contains("دریافت", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Receipt);
 
             if (contextualPersonId.HasValue &&
                 await TryHandleFinancialOperationsQuestionAsync(
@@ -416,7 +449,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
         }
 
-        AddMessage($"وضعیت کل چک‌ها در شرکت جاری\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
     }
 
