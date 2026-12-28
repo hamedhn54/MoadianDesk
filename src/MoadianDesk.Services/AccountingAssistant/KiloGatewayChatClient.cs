@@ -52,25 +52,99 @@ public sealed class KiloGatewayChatClient
         }
 
         using var document = JsonDocument.Parse(body);
-        var content = document.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content");
+        var root = document.RootElement;
 
-        if (content.ValueKind == JsonValueKind.String)
-            return content.GetString()?.Trim() ?? string.Empty;
-
-        // Some compatible providers may return content as an array of text blocks.
-        if (content.ValueKind == JsonValueKind.Array)
+        if (TryGetProperty(root, "choices", out var choices) &&
+            choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
         {
-            var parts = content.EnumerateArray()
-                .Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("text", out _))
-                .Select(x => x.GetProperty("text").GetString())
-                .Where(x => !string.IsNullOrWhiteSpace(x));
-            return string.Join(Environment.NewLine, parts).Trim();
+            var choice = choices[0];
+            if (TryGetProperty(choice, "message", out var message) &&
+                message.ValueKind == JsonValueKind.Object)
+            {
+                if (TryReadText(message, "content", out var messageText))
+                    return messageText;
+
+                // Some reasoning models/providers put the user-facing text in a
+                // separate field. Only use explicit text fields, never raw JSON.
+                if (TryReadText(message, "text", out messageText) ||
+                    TryReadText(message, "output_text", out messageText))
+                    return messageText;
+
+                var finishReason = TryGetProperty(choice, "finish_reason", out var finish)
+                    ? finish.ToString()
+                    : "نامشخص";
+                var messageFields = string.Join(", ", message.EnumerateObject().Select(x => x.Name));
+                throw new InvalidOperationException(
+                    $"سرویس پاسخ داد، اما متن قابل‌نمایش در پیام نبود (finish_reason: {finishReason}; fields: {messageFields}).");
+            }
+
+            if (TryReadText(choice, "text", out var choiceText))
+                return choiceText;
         }
 
-        throw new InvalidOperationException("پاسخ سرویس هوش مصنوعی قالب قابل‌شناسایی ندارد.");
+        if (TryReadText(root, "output_text", out var outputText))
+            return outputText;
+
+        var rootFields = root.ValueKind == JsonValueKind.Object
+            ? string.Join(", ", root.EnumerateObject().Select(x => x.Name))
+            : root.ValueKind.ToString();
+        throw new InvalidOperationException(
+            $"پاسخ سرویس دریافت شد، اما ساختار متنی شناخته‌شده‌ای نداشت (fields: {rootFields}).");
+    }
+
+    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static bool TryReadText(JsonElement parent, string propertyName, out string text)
+    {
+        text = string.Empty;
+        if (!TryGetProperty(parent, propertyName, out var value) || value.ValueKind == JsonValueKind.Null)
+            return false;
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            text = value.GetString()?.Trim() ?? string.Empty;
+            return text.Length > 0;
+        }
+
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            var parts = value.EnumerateArray()
+                .Select(item =>
+                {
+                    if (item.ValueKind == JsonValueKind.String) return item.GetString();
+                    return TryGetProperty(item, "text", out var textNode) && textNode.ValueKind == JsonValueKind.String
+                        ? textNode.GetString()
+                        : null;
+                })
+                .Where(part => !string.IsNullOrWhiteSpace(part));
+            text = string.Join(Environment.NewLine, parts).Trim();
+            return text.Length > 0;
+        }
+
+        if (value.ValueKind == JsonValueKind.Object &&
+            TryGetProperty(value, "text", out var nestedText) &&
+            nestedText.ValueKind == JsonValueKind.String)
+        {
+            text = nestedText.GetString()?.Trim() ?? string.Empty;
+            return text.Length > 0;
+        }
+
+        return false;
     }
 
     public Task<string> TestConnectionAsync(string apiKey, CancellationToken cancellationToken = default) =>
