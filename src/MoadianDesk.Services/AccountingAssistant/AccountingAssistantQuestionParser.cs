@@ -80,7 +80,7 @@ public static class AccountingAssistantQuestionParser
         var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن");
         if (!invoiceIntent || !sumIntent)
             return Result(false, AccountingAssistantClarification.None,
-                "در نسخه آزمایشی فعلاً پرس‌وجوی مجموع صورتحساب‌های اشخاص پشتیبانی می‌شود. نمونه: «مجموع صورتحساب‌های شرکت نمونه را حساب کن».",
+                "این درخواست در حال حاضر به‌عنوان پرس‌وجوی جمع صورتحساب تشخیص داده نشد.",
                 [], null, null, null, null, "نوع پرس‌وجو هنوز پشتیبانی نمی‌شود.");
 
         var matched = selectedPersonId.HasValue
