@@ -1,0 +1,52 @@
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Services.AccountingAssistant;
+
+namespace MoadianDesk.Tests.AccountingAssistant;
+
+public sealed class AccountingAssistantIntentAnalyzerTests
+{
+    private static readonly IReadOnlyList<AccountingAssistantPerson> People =
+    [
+        new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "شرکت پارس", [PersonRoleType.Customer]),
+        new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "شرکت آریا", [PersonRoleType.Supplier])
+    ];
+
+    [Theory]
+    [InlineData("سلام", AccountingAssistantIntentKind.Greeting)]
+    [InlineData("صبح بخیر", AccountingAssistantIntentKind.Greeting)]
+    [InlineData("قانون مهلت تایید جدول پرداخت چیست؟", AccountingAssistantIntentKind.LegalQuestion)]
+    [InlineData("مجموع صورتحساب‌های فروش را حساب کن", AccountingAssistantIntentKind.AccountingQuestion)]
+    public void Analyze_ClassifiesCommonTurns(string text, AccountingAssistantIntentKind expected)
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze(text, People);
+        Assert.Equal(expected, result.Kind);
+    }
+
+    [Fact]
+    public void Analyze_RecognizesStandaloneCompanyName()
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze("شرکت پارس", People);
+
+        Assert.Equal(AccountingAssistantIntentKind.PersonOrCompanyOverview, result.Kind);
+        Assert.Equal(People[0].Id, result.MatchedPersonId);
+    }
+
+    [Fact]
+    public void Analyze_RecognizesFollowUpOnlyWhenConversationHasContext()
+    {
+        Assert.Equal(AccountingAssistantIntentKind.Unknown,
+            AccountingAssistantIntentAnalyzer.Analyze("جمعش چقدر شد؟", People).Kind);
+
+        Assert.Equal(AccountingAssistantIntentKind.FollowUp,
+            AccountingAssistantIntentAnalyzer.Analyze("جمعش چقدر شد؟", People, hasPreviousTopic: true).Kind);
+    }
+
+    [Fact]
+    public void Normalize_HandlesPersianArabicCharactersAndDigits()
+    {
+        Assert.Equal("شرکت پارس 1405",
+            AccountingAssistantIntentAnalyzer.Normalize("شرکت پارس ۱۴۰۵"));
+        Assert.Equal("تایید جدول پرداخت",
+            AccountingAssistantIntentAnalyzer.Normalize("تأييد جدول پرداخت"));
+    }
+}
