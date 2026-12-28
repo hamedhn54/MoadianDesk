@@ -144,7 +144,7 @@ public static class AccountingAssistantQuestionParser
                 [person], person, null, metric, status);
 
         if (ContainsAny(normalized, "امسال", "سال جاری", "سال گذشته", "ماه جاری", "ماه قبل", "فصل", "بازه زمانی") ||
-            Regex.IsMatch(normalized, @"(?<!\\d)1[34-5]\\d{2}(?!\\d)"))
+            Regex.IsMatch(normalized, @"(?<!\d)1[34-5]\d{2}(?!\d)"))
             return Result(true, AccountingAssistantClarification.None,
                 "فیلتر بازه زمانی در این نسخه آزمایشی هنوز فعال نیست؛ برای جلوگیری از نتیجه ناقص، فعلاً درخواست را بدون قید زمانی دوباره بفرست.",
                 [person], person, direction, metric, status, "فیلتر زمانی هنوز پشتیبانی نمی‌شود.");
