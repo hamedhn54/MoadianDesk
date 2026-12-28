@@ -70,7 +70,8 @@ public static class AccountingAssistantQuestionParser
 
     public static AccountingAssistantParseResult Parse(
         string question,
-        IReadOnlyList<AccountingAssistantPerson> people)
+        IReadOnlyList<AccountingAssistantPerson> people,
+        Guid? selectedPersonId = null)
     {
         var normalized = Normalize(question);
         var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید");
@@ -80,11 +81,13 @@ public static class AccountingAssistantQuestionParser
                 "در نسخه آزمایشی فعلاً پرس‌وجوی مجموع صورتحساب‌های اشخاص پشتیبانی می‌شود. نمونه: «مجموع صورتحساب‌های شرکت نمونه را حساب کن».",
                 [], null, null, null, null, "نوع پرس‌وجو هنوز پشتیبانی نمی‌شود.");
 
-        var matched = people
-            .Where(p => Normalize(p.DisplayName).Length >= 3 &&
-                        normalized.Contains(Normalize(p.DisplayName), StringComparison.Ordinal))
-            .OrderByDescending(p => Normalize(p.DisplayName).Length)
-            .ToList();
+        var matched = selectedPersonId.HasValue
+            ? people.Where(p => p.Id == selectedPersonId.Value).ToList()
+            : people
+                .Where(p => Normalize(p.DisplayName).Length >= 3 &&
+                            normalized.Contains(Normalize(p.DisplayName), StringComparison.Ordinal))
+                .OrderByDescending(p => Normalize(p.DisplayName).Length)
+                .ToList();
 
         if (matched.Count == 0)
             return Result(true, AccountingAssistantClarification.Person,
