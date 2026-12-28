@@ -22,7 +22,7 @@ public sealed class KiloGatewayChatClient
     public async Task<string> CompleteAsync(
         string apiKey,
         IReadOnlyList<(string Role, string Content)> messages,
-        int maxTokens = 700,
+        int maxTokens = 1800,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -152,7 +152,7 @@ public sealed class KiloGatewayChatClient
         [
             ("system", "به فارسی پاسخ بده. فقط عبارت «اتصال برقرار است» را بنویس و هیچ متن دیگری اضافه نکن."),
             ("user", "آماده‌ای؟")
-        ], 64, cancellationToken);
+        ], 1400, cancellationToken);
 
     /// <summary>
     /// Rewrites a question into a concise, parser-friendly Persian accounting query.
@@ -179,7 +179,7 @@ public sealed class KiloGatewayChatClient
                 اگر بازنویسی مطمئن نیست، عین پرسش کاربر را برگردان.
                 """),
             ("user", $"{context}\nپرسش کاربر: {question}")
-        ], 300, cancellationToken);
+        ], 1800, cancellationToken);
 
         var normalized = result.Trim().Trim('"', '«', '»');
         if (normalized.Length == 0 || normalized.Length > 1200)
