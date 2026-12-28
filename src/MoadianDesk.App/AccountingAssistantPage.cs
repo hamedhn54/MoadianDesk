@@ -40,7 +40,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 Children =
                 {
                     new TextBlock { Text = "دستیار اطلاعات حسابداری", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(29, 48, 73)) },
-                    new TextBlock { Text = "نسخه آزمایشی · فقط خواندنی · بدون اتصال به سرویس خارجی", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(86, 105, 126)), Margin = new Thickness(0, 5, 0, 0) },
+                    new TextBlock { Text = KiloApiKeyStore.HasKey ? "مدل Nemotron · پردازش زبانی آنلاین · دسترسی اطلاعات فقط خواندنی" : "نسخه آزمایشی · فقط خواندنی · برای فعال‌سازی مدل، کلید را در تنظیمات حساب وارد کن", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(86, 105, 126)), Margin = new Thickness(0, 5, 0, 0) },
                     new TextBlock { Text = "نمونه: «مجموع مبلغ کل صورتحساب‌های فروش شرکت نمونه، تأییدشده و قطعی را حساب کن»", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(54, 72, 94)) }
                 }
             }
@@ -107,8 +107,38 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
+            var interpretedQuestion = question;
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
-                question, people, hasPreviousTopic: _lastPersonId.HasValue);
+                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
+
+            // The cloud model only clarifies Persian phrasing. It receives the current
+            // question and, when needed, the active person's name; it never receives
+            // database rows and never calculates or executes an accounting operation.
+            if (intent.Kind is not AccountingAssistantIntentKind.Greeting and not AccountingAssistantIntentKind.LegalQuestion)
+            {
+                var apiKey = KiloApiKeyStore.Read();
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    try
+                    {
+                        var activePersonName = _lastPersonId.HasValue
+                            ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                            : null;
+                        var normalizedByModel = await new KiloGatewayChatClient()
+                            .NormalizeQuestionAsync(apiKey, question, activePersonName);
+                        if (!string.IsNullOrWhiteSpace(normalizedByModel))
+                        {
+                            interpretedQuestion = normalizedByModel;
+                            intent = AccountingAssistantIntentAnalyzer.Analyze(
+                                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
+                        }
+                    }
+                    catch
+                    {
+                        AddMessage("ارتباط با مدل هوش مصنوعی برقرار نشد؛ پرسش را با قواعد داخلی برنامه بررسی می‌کنم.", false);
+                    }
+                }
+            }
 
             // Keep the selected entity as conversation context across consecutive turns.
             // If a short follow-up is not classified by a keyword, still route it through
@@ -191,7 +221,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.Unknown)
             {
-                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(question);
+                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
                 string clarification;
                 if (normalizedUnknown.Contains("شرکت", StringComparison.Ordinal) ||
                     normalizedUnknown.Contains("مشتری", StringComparison.Ordinal) ||
@@ -225,7 +255,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (intent.MatchedPersonId.HasValue)
                 _lastPersonId = intent.MatchedPersonId.Value;
 
-            var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
+            var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
