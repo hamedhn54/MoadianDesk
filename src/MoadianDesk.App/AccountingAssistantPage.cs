@@ -381,7 +381,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             var issued = checks.Where(x => x.Direction == CheckDirection.Issued).ToList();
             var received = checks.Where(x => x.Direction == CheckDirection.Received).ToList();
-            static string CheckSummary(List<CheckInstrument> rows)
+            string CheckSummary(List<CheckInstrument> rows)
             {
                 var pending = rows.Where(x => x.Status == CheckStatus.Pending).ToList();
                 var cleared = rows.Where(x => x.Status == CheckStatus.Cleared).ToList();
@@ -458,15 +458,17 @@ public sealed class AccountingAssistantPage : WorkspacePage
         var allocated = transactions.Sum(x => x.Allocations
             .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
             .Sum(a => (decimal)a.AmountRial));
+        static string MethodTitle(FinancialTransactionMethod method) => method switch
+        {
+            FinancialTransactionMethod.BankTransfer => "انتقال بانکی",
+            FinancialTransactionMethod.Check => "چک",
+            FinancialTransactionMethod.Setoff => "تهاتر",
+            FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+            _ => "سایر"
+        };
         var methods = transactions.GroupBy(x => x.Method)
             .OrderBy(x => x.Key)
-            .Select(g => $"{g.Key switch {
-                FinancialTransactionMethod.BankTransfer => "انتقال بانکی",
-                FinancialTransactionMethod.Check => "چک",
-                FinancialTransactionMethod.Setoff => "تهاتر",
-                FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
-                _ => "سایر"
-            }}: {F((long)g.Sum(x => (decimal)x.AmountRial))} ریال")
+            .Select(g => $"{MethodTitle(g.Key)}: {F((long)g.Sum(x => (decimal)x.AmountRial))} ریال")
             .ToList();
         AddMessage(
             $"گزارش {(asksPayment ? "پرداخت‌های" : "دریافت‌های")} «{personName}»\n" +
