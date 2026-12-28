@@ -76,8 +76,12 @@ public static class AccountingAssistantQuestionParser
         Guid? selectedPersonId = null)
     {
         var normalized = Normalize(question);
-        var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید");
-        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن");
+        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن") ||
+            (selectedPersonId.HasValue && ContainsAny(normalized, "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "تسویه"));
+        // When the conversation already has a selected person, allow follow-up questions
+        // to omit the words invoice/factor and inherit that entity from the active context.
+        var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید") ||
+            (selectedPersonId.HasValue && sumIntent);
         if (!invoiceIntent || !sumIntent)
             return Result(false, AccountingAssistantClarification.None,
                 "این درخواست در حال حاضر به‌عنوان پرس‌وجوی جمع صورتحساب تشخیص داده نشد.",
