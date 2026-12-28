@@ -156,6 +156,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AddMessage(
                     $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
                     false);
+                AddMessage("توجه: جمع مبلغ‌های بالا بر اساس همه صورتحساب‌های ثبت‌شده و بدون فیلتر وضعیت است؛ این اعداد به معنی مانده قطعی نیستند.", false);
                 AddMessage("برای ادامه می‌توانی مثلاً بپرسی: «مجموع مبلغ کل صورتحساب‌های فروش این شرکت چقدر است؟» یا «مانده داخلی این شخص را بگو».", false);
                 return;
             }
@@ -167,15 +168,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             var contextualPersonId = selectedPersonId;
-            if (!contextualPersonId.HasValue && _lastPersonId.HasValue &&
-                (intent.Kind == AccountingAssistantIntentKind.FollowUp ||
-                 question.Contains("این شرکت", StringComparison.Ordinal) ||
-                 question.Contains("همین شرکت", StringComparison.Ordinal) ||
-                 question.Contains("این شخص", StringComparison.Ordinal) ||
-                 question.Contains("همین شخص", StringComparison.Ordinal) ||
-                 question.Contains("این مشتری", StringComparison.Ordinal) ||
-                 question.Contains("این تامین کننده", StringComparison.Ordinal) ||
-                 question.Contains("این تأمین کننده", StringComparison.Ordinal)))
+            var normalizedQuestion = AccountingAssistantIntentAnalyzer.Normalize(question);
+            var explicitlyNamesAnotherPerson = people.Any(p =>
+                p.Id != _lastPersonId &&
+                normalizedQuestion.Contains(AccountingAssistantIntentAnalyzer.Normalize(p.DisplayName), StringComparison.Ordinal));
+            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson)
                 contextualPersonId = _lastPersonId;
 
             var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
