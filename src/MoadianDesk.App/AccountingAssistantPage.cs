@@ -184,6 +184,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             {
                 _conversationState.SetScope(AccountingAssistantConversationScope.Global);
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+                _conversationState.SetFilters(new AccountingAssistantConversationFilters());
                 await TryHandleGlobalChecksQuestionAsync(db);
                 return;
             }
@@ -370,6 +371,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             _pendingPersonId = null;
             _lastPersonId = parsed.Person.Id;
+            _conversationState.SetScope(AccountingAssistantConversationScope.Person);
+            _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
+            _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                InvoiceDirection: parsed.Direction,
+                Metric: parsed.Metric,
+                InvoiceStatus: parsed.StatusScope));
 
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
@@ -416,7 +423,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
         catch (Exception ex)
         {
-            AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. جزئیات: " + ex.Message, false);
+            AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. در صورت تکرار، گزارش فنی برنامه را بررسی کن.", false);
         }
         finally
         {
