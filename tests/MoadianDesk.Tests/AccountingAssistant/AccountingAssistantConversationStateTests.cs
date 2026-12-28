@@ -69,5 +69,8 @@ public sealed class AccountingAssistantConversationStateTests
         Assert.Null(state.LastUserQuestion);
         Assert.Equal(AccountingAssistantConversationTopic.None, state.Topic);
         Assert.Equal(AccountingAssistantConversationScope.Unspecified, state.Scope);
+        Assert.Equal(new AccountingAssistantConversationFilters(), state.Filters);
+        Assert.Null(state.LastActivityAt);
     }
 }
+
