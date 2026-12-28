@@ -69,7 +69,7 @@ public sealed class AccountingAssistantQuestionParserTests
             NewPerson("شرکت نمونه ب", PersonRoleType.Customer)
         };
         var result = AccountingAssistantQuestionParser.Parse(
-            "مجموع مبلغ کل صورتحساب های فروش شرکت نمونه", people);
+            "مجموع مبلغ کل صورتحساب های فروش شرکت نمونه الف یا شرکت نمونه ب", people);
 
         Assert.Equal(AccountingAssistantClarification.Person, result.Clarification);
         Assert.Equal(2, result.PersonCandidates.Count);
