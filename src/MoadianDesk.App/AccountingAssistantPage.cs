@@ -18,6 +18,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
     private string? _pendingQuestion;
     private Guid? _pendingPersonId;
+    private Guid? _lastPersonId;
+    private string? _lastPersonName;
     private bool _busy;
 
     public AccountingAssistantPage()
@@ -106,7 +108,79 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
-            var parsed = AccountingAssistantQuestionParser.Parse(question, people, selectedPersonId);
+            var intent = AccountingAssistantIntentAnalyzer.Analyze(
+                question, people, hasPreviousTopic: _lastPersonId.HasValue);
+
+            if (intent.Kind == AccountingAssistantIntentKind.Greeting)
+            {
+                AddMessage("سلام! خوشحالم که در خدمتم. می‌توانی نام یک شخص یا شرکت را بنویسی تا خلاصه پرونده‌اش را ببینی، یا درباره صورتحساب‌هایش سؤال کنی.", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.LegalQuestion)
+            {
+                AddMessage("متوجه شدم سؤال درباره قوانین و مقررات سامانه مؤدیان است. زیرساخت تشخیص این نوع سؤال اضافه شده، اما بانک اسناد قانونی هنوز در این نسخه به دستیار متصل نیست. تا زمان بارگذاری و پردازش اسناد معتبر، درباره مهلت‌ها و مقررات پاسخ قطعی نمی‌دهم.", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.PersonOrCompanyOverview)
+            {
+                if (intent.MatchedPersonId is not Guid matchedPersonId)
+                {
+                    AddMessage("چند پرونده با این نام تطبیق دارند. لطفاً نام کامل‌تر و دقیق‌تری وارد کن تا اطلاعات شخص اشتباهی نمایش داده نشود.", false);
+                    return;
+                }
+
+                var person = personRows.FirstOrDefault(x => x.Id == matchedPersonId);
+                if (person is null)
+                {
+                    AddMessage("پرونده موردنظر در اطلاعات شرکت جاری پیدا نشد.", false);
+                    return;
+                }
+
+                var personInvoices = await db.Invoices.AsNoTracking()
+                    .Where(x => x.PersonId == matchedPersonId)
+                    .ToListAsync();
+                var salesInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Sales).ToList();
+                var purchaseInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Purchase).ToList();
+                var roleNames = person.Roles.Select(x => x.Role switch
+                {
+                    PersonRoleType.Customer => "مشتری",
+                    PersonRoleType.Supplier => "تأمین‌کننده",
+                    _ => "سایر"
+                }).Distinct().ToList();
+                var kindName = person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" :
+                    person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع شخص ثبت نشده";
+                static string FormatAmount(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+                _lastPersonId = person.Id;
+                _lastPersonName = person.DisplayName;
+                AddMessage(
+                    $"خلاصه پرونده «{person.DisplayName}»\\nنوع پرونده: {kindName}\\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
+                    false);
+                AddMessage("برای ادامه می‌توانی مثلاً بپرسی: «مجموع مبلغ کل صورتحساب‌های فروش این شرکت چقدر است؟» یا «مانده داخلی این شخص را بگو».", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.Unknown)
+            {
+                AddMessage("متن را دریافت کردم، اما منظور آن را با اطمینان تشخیص ندادم. می‌توانی نام دقیق یک شخص/شرکت را بنویسی یا درباره مجموع صورتحساب‌ها، مبلغ کل، مانده تسویه سامانه و مانده داخلی سؤال کنی.", false);
+                return;
+            }
+
+            var contextualPersonId = selectedPersonId;
+            if (!contextualPersonId.HasValue && _lastPersonId.HasValue &&
+                (intent.Kind == AccountingAssistantIntentKind.FollowUp ||
+                 question.Contains("این شرکت", StringComparison.Ordinal) ||
+                 question.Contains("همین شرکت", StringComparison.Ordinal) ||
+                 question.Contains("این شخص", StringComparison.Ordinal) ||
+                 question.Contains("همین شخص", StringComparison.Ordinal) ||
+                 question.Contains("این مشتری", StringComparison.Ordinal) ||
+                 question.Contains("این تامین کننده", StringComparison.Ordinal) ||
+                 question.Contains("این تأمین کننده", StringComparison.Ordinal)))
+                contextualPersonId = _lastPersonId;
+
+            var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
@@ -131,6 +205,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             _pendingPersonId = null;
+            _lastPersonId = parsed.Person.Id;
+            _lastPersonName = parsed.Person.DisplayName;
+
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
                 .ToListAsync();
