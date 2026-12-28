@@ -27,6 +27,17 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(expected, result.Kind);
     }
 
+    [Theory]
+    [InlineData("وضعیت چک‌های شرکت پارس را بگو", AccountingAssistantIntentKind.AccountingQuestion)]
+    [InlineData("گزارش تخصیص‌های شرکت پارس", AccountingAssistantIntentKind.AccountingQuestion)]
+    [InlineData("گزارش اختصاص پرداخت به صورتحساب شرکت پارس", AccountingAssistantIntentKind.AccountingQuestion)]
+    public void Analyze_ClassifiesFinancialOperationsQuestions(string text, AccountingAssistantIntentKind expected)
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze(text, People);
+        Assert.Equal(expected, result.Kind);
+        Assert.Equal(People[0].Id, result.MatchedPersonId);
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
