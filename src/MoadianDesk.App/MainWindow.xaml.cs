@@ -94,6 +94,8 @@ public partial class MainWindow : Window
         }.Any(_session.HasPermission);
         FinancialOperationsButton.Visibility = financeAccess ? Visibility.Visible : Visibility.Collapsed;
         FinancialReportsButton.Visibility = _session.HasPermission(CompanyPermission.ViewReports) ? Visibility.Visible : Visibility.Collapsed;
+        AccountingAssistantButton.Visibility = _session.HasPermission(CompanyPermission.ViewPeople) &&
+            _session.HasPermission(CompanyPermission.ViewInvoices) ? Visibility.Visible : Visibility.Collapsed;
         BackupRestoreButton.Visibility = _session.HasPermission(CompanyPermission.BackupCompany) ||
                                          _session.HasPermission(CompanyPermission.RestoreCompany)
             ? Visibility.Visible : Visibility.Collapsed;
@@ -983,6 +985,12 @@ public partial class MainWindow : Window
     }
     private void BackupRestore_Click(object sender, RoutedEventArgs e) => OpenTab("پشتیبان‌گیری و بازیابی", "backup-restore", new BackupRestoreWindow(_session));
     private void FinancialReports_Click(object sender, RoutedEventArgs e) { Demand(CompanyPermission.ViewReports); OpenTab("گزارش‌های مالی و صورتحساب‌ها", "financial-reports", new FinancialReportsPage()); }
+    private void AccountingAssistant_Click(object sender, RoutedEventArgs e)
+    {
+        Demand(CompanyPermission.ViewPeople);
+        Demand(CompanyPermission.ViewInvoices);
+        OpenTab("دستیار اطلاعات حسابداری", "accounting-assistant", new AccountingAssistantPage());
+    }
 
     private void UpdateWorkspaceTabTitle(string key, string title)
     {
