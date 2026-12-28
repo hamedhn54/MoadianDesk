@@ -65,7 +65,10 @@ public static class AccountingAssistantIntentAnalyzer
         var containsAccountingTask = ContainsAny(normalized, "صورتحساب", "صورت حساب", "فاکتور",
             "مجموع", "جمع", "مبلغ", "مانده", "پرداخت", "دریافت", "تسویه", "خرید", "فروش");
 
-        if (matches.Count == 1)
+        // If several candidates exist, ask the user only when their scores are close.
+        // Otherwise select the clearly strongest match instead of dropping the result.
+        if (matches.Count > 0 &&
+            (matches.Count == 1 || matches[0].Score - matches[1].Score >= 0.18))
         {
             var matched = matches[0].Person;
             return new(containsAccountingTask ? AccountingAssistantIntentKind.AccountingQuestion :
