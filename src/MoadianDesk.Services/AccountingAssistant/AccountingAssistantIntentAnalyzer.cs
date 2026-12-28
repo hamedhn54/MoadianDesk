@@ -156,8 +156,36 @@ public static class AccountingAssistantIntentAnalyzer
         if (left.StartsWith(right, StringComparison.Ordinal) || right.StartsWith(left, StringComparison.Ordinal))
             return (double)Math.Min(left.Length, right.Length) / Math.Max(left.Length, right.Length);
         if (Math.Min(left.Length, right.Length) < 3) return 0;
-        var distance = Levenshtein(left, right);
+        var distance = DamerauLevenshtein(left, right);
         return 1.0 - (double)distance / Math.Max(left.Length, right.Length);
+    }
+
+    // Damerau-Levenshtein also treats one adjacent-character transposition as
+    // a single typo (e.g. "پرینا" versus "پرنیا").
+    private static int DamerauLevenshtein(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+
+        for (var i = 1; i <= a.Length; i++)
+        {
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                d[i, j] = Math.Min(
+                    Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+                    d[i - 1, j - 1] + cost);
+
+                if (i > 1 && j > 1 &&
+                    a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                {
+                    d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + cost);
+                }
+            }
+        }
+
+        return d[a.Length, b.Length];
     }
 
     private static int Levenshtein(string a, string b)
