@@ -17,6 +17,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly TextBox _questionBox = new() { MinHeight = 42, MaxHeight = 110, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10) };
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
     private string? _pendingQuestion;
+    private Guid? _pendingPersonId;
     private bool _busy;
 
     public AccountingAssistantPage()
@@ -85,11 +86,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
         _questionBox.Clear();
         AddMessage(text, true);
         var combined = string.IsNullOrWhiteSpace(_pendingQuestion) ? text : _pendingQuestion + " " + text;
+        var selectedPersonId = _pendingPersonId;
         _pendingQuestion = null;
-        await ProcessQuestionAsync(combined);
+        _pendingPersonId = null;
+        await ProcessQuestionAsync(combined, selectedPersonId);
     }
 
-    private async Task ProcessQuestionAsync(string question)
+    private async Task ProcessQuestionAsync(string question, Guid? selectedPersonId = null)
     {
         _busy = true;
         _sendButton.IsEnabled = false;
@@ -103,10 +106,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
-            var parsed = AccountingAssistantQuestionParser.Parse(question, people);
+            var parsed = AccountingAssistantQuestionParser.Parse(question, people, selectedPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
+                _pendingPersonId = null;
                 AddMessage(parsed.Prompt, false);
                 return;
             }
@@ -114,6 +118,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (parsed.Clarification != AccountingAssistantClarification.None)
             {
                 _pendingQuestion = question;
+                _pendingPersonId = parsed.Person?.Id ?? selectedPersonId;
                 AddMessage(parsed.Prompt, false);
                 AddClarificationChoices(parsed);
                 return;
@@ -125,6 +130,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return;
             }
 
+            _pendingPersonId = null;
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
                 .ToListAsync();
@@ -192,15 +198,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (parsed.Clarification == AccountingAssistantClarification.Person && parsed.PersonCandidates.Count > 1)
         {
             foreach (var person in parsed.PersonCandidates)
-                AddChoiceButton(person.DisplayName, () => ProcessQuestionAsync(_pendingQuestion + " " + person.DisplayName));
+                AddChoiceButton(person.DisplayName, person.Id);
             return;
         }
 
         foreach (var choice in choices)
-            AddChoiceButton(choice, () => ProcessQuestionAsync(_pendingQuestion + " " + choice));
+            AddChoiceButton(choice);
     }
 
-    private void AddChoiceButton(string label, Func<Task> action)
+    private void AddChoiceButton(string label, Guid? selectedPersonId = null)
     {
         var button = new Button
         {
@@ -214,8 +220,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (_busy || string.IsNullOrWhiteSpace(_pendingQuestion)) return;
             AddMessage(label, true);
             var next = _pendingQuestion + " " + label;
+            var personId = selectedPersonId ?? _pendingPersonId;
             _pendingQuestion = null;
-            await ProcessQuestionAsync(next);
+            _pendingPersonId = null;
+            await ProcessQuestionAsync(next, personId);
         };
         _conversation.Children.Add(button);
     }
