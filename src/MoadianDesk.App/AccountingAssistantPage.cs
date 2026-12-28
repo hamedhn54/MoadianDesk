@@ -191,7 +191,26 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.Unknown)
             {
-                AddMessage("متن را دریافت کردم، اما منظور آن را با اطمینان تشخیص ندادم. می‌توانی نام دقیق یک شخص/شرکت را بنویسی یا درباره مجموع صورتحساب‌ها، مبلغ کل، مانده تسویه سامانه و مانده داخلی سؤال کنی.", false);
+                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(question);
+                string clarification;
+                if (normalizedUnknown.Contains("شرکت", StringComparison.Ordinal) ||
+                    normalizedUnknown.Contains("مشتری", StringComparison.Ordinal) ||
+                    normalizedUnknown.Contains("تامین کننده", StringComparison.Ordinal))
+                {
+                    clarification = "نامی که نوشتی با اطمینان در پرونده‌های شرکت جاری پیدا نشد. بخشی از نام، نام کامل یا شناسه ملی/کد ملی را وارد کن تا گزینه‌های نزدیک را بررسی کنم.";
+                }
+                else if (normalizedUnknown.Contains("مبلغ", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("مانده", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("پرداخت", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("صورتحساب", StringComparison.Ordinal))
+                {
+                    clarification = "درخواستت به اطلاعات مالی مربوط است، اما برای انتخاب محاسبه درست هنوز یک بخش مشخص نیست. نام شخص/شرکت و اینکه مبلغ کل، مانده تسویه سامانه یا مانده داخلی را می‌خواهی مشخص کن.";
+                }
+                else
+                {
+                    clarification = $"درخواست «{question}» را دریافت کردم، اما هدف آن برایم روشن نیست. می‌خواهی اطلاعات یک شخص/شرکت را بررسی کنیم یا درباره مقررات سامانه مؤدیان سؤال داری؟";
+                }
+                AddMessage(clarification, false);
                 return;
             }
 
