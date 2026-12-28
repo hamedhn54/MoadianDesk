@@ -18,6 +18,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
     private string? _pendingQuestion;
     private Guid? _pendingPersonId;
+    private Guid? _lastPersonId;
     private bool _busy;
 
     public AccountingAssistantPage()
@@ -106,12 +107,136 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
-            var parsed = AccountingAssistantQuestionParser.Parse(question, people, selectedPersonId);
+            var intent = AccountingAssistantIntentAnalyzer.Analyze(
+                question, people, hasPreviousTopic: _lastPersonId.HasValue);
+
+            // Keep the selected entity as conversation context across consecutive turns.
+            // If a short follow-up is not classified by a keyword, still route it through
+            // the accounting parser instead of dropping into a generic fallback.
+            if (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue)
+                intent = intent with { Kind = AccountingAssistantIntentKind.AccountingQuestion };
+
+            if (intent.Kind == AccountingAssistantIntentKind.Greeting)
+            {
+                AddMessage("سلام! خوشحالم که در خدمتم. می‌توانی نام یک شخص یا شرکت را بنویسی تا خلاصه پرونده‌اش را ببینی، یا درباره صورتحساب‌هایش سؤال کنی.", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.LegalQuestion)
+            {
+                AddMessage("متوجه شدم سؤال درباره قوانین و مقررات سامانه مؤدیان است. زیرساخت تشخیص این نوع سؤال اضافه شده، اما بانک اسناد قانونی هنوز در این نسخه به دستیار متصل نیست. تا زمان بارگذاری و پردازش اسناد معتبر، درباره مهلت‌ها و مقررات پاسخ قطعی نمی‌دهم.", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.PersonOrCompanyOverview)
+            {
+                if (intent.MatchedPersonId is not Guid matchedPersonId)
+                {
+                    var candidateIds = (intent.CandidateNames ?? [])
+                        .Select(name => personRows.FirstOrDefault(p =>
+                            string.Equals(p.DisplayName, name, StringComparison.Ordinal))?.Id)
+                        .Where(id => id.HasValue)
+                        .Select(id => id!.Value)
+                        .Distinct()
+                        .ToList();
+
+                    if (candidateIds.Count > 0)
+                    {
+                        _pendingQuestion = question;
+                        _pendingPersonId = null;
+                        AddMessage("چند پرونده به عبارت واردشده نزدیک هستند. شرکت یا شخص موردنظر را انتخاب کن:", false);
+                        foreach (var candidateId in candidateIds)
+                        {
+                            var candidate = personRows.First(p => p.Id == candidateId);
+                            AddChoiceButton(candidate.DisplayName, candidateId);
+                        }
+                    }
+                    else
+                    {
+                        AddMessage("نام واردشده به‌طور مطمئن با پرونده‌ای تطبیق داده نشد. بخشی از نام یا نام کامل شرکت/شخص را بنویس تا گزینه‌های نزدیک را بررسی کنم.", false);
+                    }
+                    return;
+                }
+
+                var person = personRows.FirstOrDefault(x => x.Id == matchedPersonId);
+                if (person is null)
+                {
+                    AddMessage("پرونده موردنظر در اطلاعات شرکت جاری پیدا نشد.", false);
+                    return;
+                }
+
+                var personInvoices = await db.Invoices.AsNoTracking()
+                    .Where(x => x.PersonId == matchedPersonId)
+                    .ToListAsync();
+                var salesInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Sales).ToList();
+                var purchaseInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Purchase).ToList();
+                var roleNames = person.Roles.Select(x => x.Role switch
+                {
+                    PersonRoleType.Customer => "مشتری",
+                    PersonRoleType.Supplier => "تأمین‌کننده",
+                    _ => "سایر"
+                }).Distinct().ToList();
+                var kindName = person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" :
+                    person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع شخص ثبت نشده";
+                static string FormatAmount(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+                _lastPersonId = person.Id;
+                AddMessage(
+                    $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
+                    false);
+                AddMessage("توجه: جمع مبلغ‌های بالا بر اساس همه صورتحساب‌های ثبت‌شده و بدون فیلتر وضعیت است؛ این اعداد به معنی مانده قطعی نیستند.", false);
+                AddMessage("برای ادامه می‌توانی مثلاً بپرسی: «مجموع مبلغ کل صورتحساب‌های فروش این شرکت چقدر است؟» یا «مانده داخلی این شخص را بگو».", false);
+                return;
+            }
+
+            if (intent.Kind == AccountingAssistantIntentKind.Unknown)
+            {
+                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(question);
+                string clarification;
+                if (normalizedUnknown.Contains("شرکت", StringComparison.Ordinal) ||
+                    normalizedUnknown.Contains("مشتری", StringComparison.Ordinal) ||
+                    normalizedUnknown.Contains("تامین کننده", StringComparison.Ordinal))
+                {
+                    clarification = "نامی که نوشتی با اطمینان در پرونده‌های شرکت جاری پیدا نشد. بخشی از نام، نام کامل یا شناسه ملی/کد ملی را وارد کن تا گزینه‌های نزدیک را بررسی کنم.";
+                }
+                else if (normalizedUnknown.Contains("مبلغ", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("مانده", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("پرداخت", StringComparison.Ordinal) ||
+                         normalizedUnknown.Contains("صورتحساب", StringComparison.Ordinal))
+                {
+                    clarification = "درخواستت به اطلاعات مالی مربوط است، اما برای انتخاب محاسبه درست هنوز یک بخش مشخص نیست. نام شخص/شرکت و اینکه مبلغ کل، مانده تسویه سامانه یا مانده داخلی را می‌خواهی مشخص کن.";
+                }
+                else
+                {
+                    clarification = $"درخواست «{question}» را دریافت کردم، اما هدف آن برایم روشن نیست. می‌خواهی اطلاعات یک شخص/شرکت را بررسی کنیم یا درباره مقررات سامانه مؤدیان سؤال داری؟";
+                }
+                AddMessage(clarification, false);
+                return;
+            }
+
+            var contextualPersonId = selectedPersonId ?? intent.MatchedPersonId;
+            var normalizedQuestion = AccountingAssistantIntentAnalyzer.Normalize(question);
+            var explicitlyNamesAnotherPerson = people.Any(p =>
+                p.Id != _lastPersonId &&
+                normalizedQuestion.Contains(AccountingAssistantIntentAnalyzer.Normalize(p.DisplayName), StringComparison.Ordinal));
+            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson)
+                contextualPersonId = _lastPersonId;
+
+            if (intent.MatchedPersonId.HasValue)
+                _lastPersonId = intent.MatchedPersonId.Value;
+
+            var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
                 _pendingPersonId = null;
-                AddMessage(parsed.Prompt, false);
+                var contextName = contextualPersonId.HasValue
+                    ? personRows.FirstOrDefault(p => p.Id == contextualPersonId.Value)?.DisplayName
+                    : null;
+                var prompt = contextName is not null
+                    ? $"سؤال را درباره پرونده «{contextName}» دریافت کردم، اما نوع اطلاعات درخواستی هنوز مشخص نیست. منظورت تعداد صورتحساب‌ها، جمع مبلغ کل، مانده تسویه سامانه یا مانده داخلی است؟"
+                    : "منظورت را هنوز دقیق تشخیص ندادم. لطفاً بگو درباره کدام شخص/شرکت و چه اطلاعاتی می‌خواهی؛ مثلاً تعداد صورتحساب‌ها، جمع مبلغ کل یا مانده تسویه.";
+                AddMessage(prompt, false);
                 return;
             }
 
@@ -131,6 +256,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             _pendingPersonId = null;
+            _lastPersonId = parsed.Person.Id;
+
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
                 .ToListAsync();
