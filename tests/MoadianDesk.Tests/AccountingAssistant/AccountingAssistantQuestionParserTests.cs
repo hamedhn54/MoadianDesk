@@ -76,6 +76,42 @@ public sealed class AccountingAssistantQuestionParserTests
     }
 
     [Fact]
+    public void Explicit_person_choice_resolves_multiple_name_matches()
+    {
+        var first = NewPerson("شرکت نمونه الف", PersonRoleType.Customer);
+        var second = NewPerson("شرکت نمونه ب", PersonRoleType.Customer);
+        var people = new[] { first, second };
+        var question = "مجموع مبلغ کل صورتحساب های فروش شرکت نمونه الف یا شرکت نمونه ب تایید شده";
+
+        var ambiguous = AccountingAssistantQuestionParser.Parse(question, people);
+        var selected = AccountingAssistantQuestionParser.Parse(question, people, second.Id);
+
+        Assert.Equal(AccountingAssistantClarification.Person, ambiguous.Clarification);
+        Assert.Equal(AccountingAssistantClarification.None, selected.Clarification);
+        Assert.Equal(second.Id, selected.Person?.Id);
+    }
+
+    [Fact]
+    public void Query_mentioning_both_purchase_and_sales_requires_clarification()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer, PersonRoleType.Supplier);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "مجموع مبلغ کل صورتحساب های خرید و فروش شرکت نمونه تایید شده", [person]);
+
+        Assert.Equal(AccountingAssistantClarification.Direction, result.Clarification);
+    }
+
+    [Fact]
+    public void Explicit_year_is_not_silently_ignored()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "مجموع مبلغ کل صورتحساب های فروش شرکت نمونه تایید شده در سال 1405", [person]);
+
+        Assert.Equal("فیلتر زمانی هنوز پشتیبانی نمی‌شود.", result.Error);
+    }
+
+    [Fact]
     public void Definitive_status_excludes_awaiting_rejected_and_voided_invoices()
     {
         var definitive = new Invoice { IsEligibleForDefinitiveBalance = true };
