@@ -35,14 +35,20 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(People[0].Id, result.MatchedPersonId);
     }
 
-    [Theory]
-    [InlineData("پایون پلیمر", "پایون پلیمر پرنیا")]
-    [InlineData("پایون پلیمر پرینا", "پایون پلیمر پرنیا")]
-    public void Analyze_RecognizesPartialAndMisspelledCompanyNames(string query, string expectedName)
+    [Fact]
+    public void Analyze_RecognizesContiguousPartialCompanyName()
     {
-        var result = AccountingAssistantIntentAnalyzer.Analyze(query, People);
+        var result = AccountingAssistantIntentAnalyzer.Analyze("پایون پلیمر", People);
         Assert.Equal(AccountingAssistantIntentKind.PersonOrCompanyOverview, result.Kind);
-        Assert.Equal(expectedName, result.MatchedPersonName);
+        Assert.Equal("پایون پلیمر پرنیا", result.MatchedPersonName);
+    }
+
+    [Fact]
+    public void Analyze_DoesNotGuessWhenCompanyNameContainsTypo()
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze("پایون پلیمر پرینا", People);
+        Assert.Null(result.MatchedPersonId);
+        Assert.Null(result.MatchedPersonName);
     }
 
     [Fact]
