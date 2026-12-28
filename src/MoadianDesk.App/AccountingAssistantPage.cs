@@ -99,9 +99,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
             await using var db = MoadianDatabase.CreateContext();
-            var people = await db.Persons.AsNoTracking().Include(x => x.Roles)
-                .Select(x => new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList()))
-                .ToListAsync();
+            var personRows = await db.Persons.AsNoTracking().Include(x => x.Roles).ToListAsync();
+            var people = personRows.Select(x =>
+                new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
             var parsed = AccountingAssistantQuestionParser.Parse(question, people);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
