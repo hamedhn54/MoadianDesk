@@ -19,7 +19,7 @@ public sealed record AccountingAssistantIntentResult(
     Guid? MatchedPersonId = null,
     IReadOnlyList<string>? CandidateNames = null);
 
-/// <summary>Deterministic Persian intent and fuzzy entity recognizer.</summary>
+/// <summary>Deterministic Persian intent and exact/partial entity recognizer.</summary>
 public static class AccountingAssistantIntentAnalyzer
 {
     public static string Normalize(string? value)
@@ -120,93 +120,7 @@ public static class AccountingAssistantIntentAnalyzer
         if (scored.Count > 0)
             return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
 
-        // Second pass: typo-tolerant token matching.
-        var queryTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(t => !IsNoise(t)).ToArray();
-        if (queryTokens.Length == 0) return [];
-
-        foreach (var person in people)
-        {
-            var nameTokens = Normalize(person.DisplayName)
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(t => !IsNoise(t)).ToArray();
-            if (nameTokens.Length == 0) continue;
-
-            var matched = 0;
-            foreach (var nameToken in nameTokens)
-            {
-                var best = queryTokens.Max(q => TokenSimilarity(nameToken, q));
-                if (best >= 0.55) matched++;
-            }
-
-            var coverage = (double)matched / nameTokens.Length;
-            if (matched > 0 && coverage >= 0.30)
-            {
-                var queryCoverage = (double)Math.Min(matched, queryTokens.Length) /
-                    Math.Max(1, Math.Min(nameTokens.Length, queryTokens.Length));
-                scored.Add((person, Math.Min(1, coverage * 0.75 + queryCoverage * 0.25)));
-            }
-        }
-
-        return scored.OrderByDescending(x => x.Score)
-            .ThenByDescending(x => Normalize(x.Person.DisplayName).Length)
-            .ToList();
-    }
-
-    private static double TokenSimilarity(string left, string right)
-    {
-        if (left == right) return 1;
-        if (left.StartsWith(right, StringComparison.Ordinal) || right.StartsWith(left, StringComparison.Ordinal))
-            return (double)Math.Min(left.Length, right.Length) / Math.Max(left.Length, right.Length);
-        if (Math.Min(left.Length, right.Length) < 3) return 0;
-        var distance = DamerauLevenshtein(left, right);
-        return 1.0 - (double)distance / Math.Max(left.Length, right.Length);
-    }
-
-    // Damerau-Levenshtein also treats one adjacent-character transposition as
-    // a single typo (e.g. "پرینا" versus "پرنیا").
-    private static int DamerauLevenshtein(string a, string b)
-    {
-        var d = new int[a.Length + 1, b.Length + 1];
-        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
-        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
-
-        for (var i = 1; i <= a.Length; i++)
-        {
-            for (var j = 1; j <= b.Length; j++)
-            {
-                var cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                d[i, j] = Math.Min(
-                    Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
-                    d[i - 1, j - 1] + cost);
-
-                if (i > 1 && j > 1 &&
-                    a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
-                {
-                    d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + cost);
-                }
-            }
-        }
-
-        return d[a.Length, b.Length];
-    }
-
-    private static int Levenshtein(string a, string b)
-    {
-        var row = Enumerable.Range(0, b.Length + 1).ToArray();
-        for (var i = 1; i <= a.Length; i++)
-        {
-            var previous = row[0];
-            row[0] = i;
-            for (var j = 1; j <= b.Length; j++)
-            {
-                var old = row[j];
-                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1),
-                    previous + (a[i - 1] == b[j - 1] ? 0 : 1));
-                previous = old;
-            }
-        }
-        return row[b.Length];
+        return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
     }
 
     private static bool IsNoise(string token) =>
