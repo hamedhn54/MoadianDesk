@@ -19,22 +19,18 @@ public sealed record AccountingAssistantIntentResult(
     Guid? MatchedPersonId = null,
     IReadOnlyList<string>? CandidateNames = null);
 
-/// <summary>
-/// Deterministic intent and entity recognizer. This is deliberately model-free:
-/// it classifies conversational turns and resolves exact person/company mentions
-/// against the current company's own records.
-/// </summary>
+/// <summary>Deterministic Persian intent and fuzzy entity recognizer.</summary>
 public static class AccountingAssistantIntentAnalyzer
 {
     public static string Normalize(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
-
         var chars = value.Trim()
             .Replace('ي', 'ی').Replace('ك', 'ک')
             .Replace('ۀ', 'ه').Replace('ة', 'ه')
             .Replace('أ', 'ا').Replace('إ', 'ا').Replace('ٱ', 'ا')
-            .Replace('\u200c', ' ')
+            .Replace('ؤ', 'و').Replace('ئ', 'ی')
+            .Replace('‌', ' ').Replace('\u200c', ' ')
             .Replace('\u200f', ' ').Replace('\u200e', ' ')
             .ToCharArray();
 
@@ -61,22 +57,14 @@ public static class AccountingAssistantIntentAnalyzer
         if (IsGreeting(normalized))
             return new(AccountingAssistantIntentKind.Greeting, normalized);
 
-        var matches = (people ?? [])
-            .Where(p => Normalize(p.DisplayName).Length >= 2 &&
-                        (normalized == Normalize(p.DisplayName) ||
-                         normalized == "شرکت " + Normalize(p.DisplayName) ||
-                         normalized == "اقای " + Normalize(p.DisplayName) ||
-                         normalized == "خانم " + Normalize(p.DisplayName)))
-            .OrderByDescending(p => Normalize(p.DisplayName).Length)
-            .ToList();
-
+        var matches = FindPersonMatches(normalized, people ?? []);
         if (matches.Count == 1)
             return new(AccountingAssistantIntentKind.PersonOrCompanyOverview, normalized,
-                matches[0].DisplayName, matches[0].Id, [matches[0].DisplayName]);
+                matches[0].Person.DisplayName, matches[0].Person.Id, [matches[0].Person.DisplayName]);
 
-        if (matches.Count > 1)
+        if (matches.Count > 1 && matches[0].Score - matches[1].Score < 0.18)
             return new(AccountingAssistantIntentKind.PersonOrCompanyOverview, normalized,
-                CandidateNames: matches.Select(x => x.DisplayName).Distinct().ToArray());
+                CandidateNames: matches.Take(6).Select(x => x.Person.DisplayName).Distinct().ToArray());
 
         if (ContainsAny(normalized, "قانون", "بخشنامه", "مقررات", "مهلت", "تبصره",
                 "تایید جدول پرداخت", "تایید یا رد", "رد جدول پرداخت", "سامانه مودیان"))
@@ -92,6 +80,86 @@ public static class AccountingAssistantIntentAnalyzer
         return new(AccountingAssistantIntentKind.Unknown, normalized);
     }
 
+    public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(
+        string? text, IReadOnlyList<AccountingAssistantPerson> people) =>
+        FindPersonMatches(Normalize(text), people)
+            .Take(6).Select(x => x.Person).ToList();
+
+    private static List<(AccountingAssistantPerson Person, double Score)> FindPersonMatches(
+        string normalizedText, IReadOnlyList<AccountingAssistantPerson> people)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedText)) return [];
+        var queryTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(t => !IsNoise(t)).ToArray();
+        if (queryTokens.Length == 0) return [];
+
+        var scored = new List<(AccountingAssistantPerson Person, double Score)>();
+        foreach (var person in people)
+        {
+            var name = Normalize(person.DisplayName);
+            if (name.Length < 2) continue;
+            if (normalizedText.Contains(name, StringComparison.Ordinal) ||
+                name.Contains(normalizedText, StringComparison.Ordinal))
+            {
+                scored.Add((person, 1.0));
+                continue;
+            }
+
+            var nameTokens = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var matched = 0;
+            foreach (var nameToken in nameTokens)
+            {
+                var best = queryTokens.Max(q => TokenSimilarity(nameToken, q));
+                if (best >= 0.72) matched++;
+            }
+
+            var coverage = (double)matched / nameTokens.Length;
+            if (matched > 0 && (coverage >= 0.34 || nameTokens.Length == 1 && coverage == 1))
+            {
+                var queryCoverage = (double)matched / Math.Max(1, Math.Min(nameTokens.Length, queryTokens.Length));
+                scored.Add((person, Math.Min(1, coverage * 0.75 + queryCoverage * 0.25)));
+            }
+        }
+
+        return scored.OrderByDescending(x => x.Score)
+            .ThenByDescending(x => Normalize(x.Person.DisplayName).Length)
+            .ToList();
+    }
+
+    private static double TokenSimilarity(string left, string right)
+    {
+        if (left == right) return 1;
+        if (left.StartsWith(right, StringComparison.Ordinal) || right.StartsWith(left, StringComparison.Ordinal))
+            return (double)Math.Min(left.Length, right.Length) / Math.Max(left.Length, right.Length);
+        if (Math.Min(left.Length, right.Length) < 3) return 0;
+        var distance = Levenshtein(left, right);
+        return 1.0 - (double)distance / Math.Max(left.Length, right.Length);
+    }
+
+    private static int Levenshtein(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var previous = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var old = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1),
+                    previous + (a[i - 1] == b[j - 1] ? 0 : 1));
+                previous = old;
+            }
+        }
+        return row[b.Length];
+    }
+
+    private static bool IsNoise(string token) =>
+        ContainsAny(token, "شرکت", "مجموع", "جمع", "صورتحساب", "صورت", "حساب",
+            "فاکتور", "مشتری", "تامین", "تامینکننده", "فروشنده", "فروش", "خرید",
+            "مبلغ", "مانده", "تسویه", "سامانه", "بگو", "بده", "حسابکن", "چقدر",
+            "است", "را", "از", "برای", "این", "همین", "اون", "آن", "چه", "چند");
+
     private static bool IsGreeting(string text) =>
         text is "سلام" or "سلام خوبی" or "سلام خوبید" or "درود" or "صبح بخیر" or
             "عصر بخیر" or "شب بخیر" or "خسته نباشی" or "خسته نباشید" or
@@ -100,7 +168,8 @@ public static class AccountingAssistantIntentAnalyzer
     private static bool IsFollowUp(string text) =>
         ContainsAny(text, "جمعش", "مجموعش", "همین شرکت", "این شرکت", "این شخص",
             "همون", "همان", "فقط فروش", "فقط خرید", "جزئیاتش", "بیشتر توضیح بده",
-            "حالا", "پس", "اگر تایید شود", "اگه تایید بشه", "مانده اش");
+            "حالا", "پس", "اگر تایید شود", "اگه تایید بشه", "مانده اش", "چندتا",
+            "چند مورد", "چقدر بدهی", "بدهی این", "وضعیتش", "اطلاعات بیشتر");
 
     private static bool ContainsAny(string value, params string[] terms) =>
         terms.Any(term => value.Contains(Normalize(term), StringComparison.Ordinal));
