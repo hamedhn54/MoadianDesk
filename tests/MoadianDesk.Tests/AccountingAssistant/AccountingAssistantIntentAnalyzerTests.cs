@@ -9,7 +9,9 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     private static readonly IReadOnlyList<AccountingAssistantPerson> People =
     [
         new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "شرکت پارس", [PersonRoleType.Customer]),
-        new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "شرکت آریا", [PersonRoleType.Supplier])
+        new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "شرکت آریا", [PersonRoleType.Supplier]),
+        new(Guid.Parse("33333333-3333-3333-3333-333333333333"), "پایون پلیمر پرنیا", [PersonRoleType.Supplier]),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444444"), "پایون تجارت پارس", [PersonRoleType.Customer])
     ];
 
     [Theory]
@@ -29,9 +31,28 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     public void Analyze_RecognizesStandaloneCompanyName()
     {
         var result = AccountingAssistantIntentAnalyzer.Analyze("شرکت پارس", People);
-
         Assert.Equal(AccountingAssistantIntentKind.PersonOrCompanyOverview, result.Kind);
         Assert.Equal(People[0].Id, result.MatchedPersonId);
+    }
+
+    [Theory]
+    [InlineData("پایون", "پایون پلیمر پرنیا")]
+    [InlineData("پایون پلیمر", "پایون پلیمر پرنیا")]
+    [InlineData("پایون پلیمر پرینا", "پایون پلیمر پرنیا")]
+    public void Analyze_RecognizesPartialAndMisspelledCompanyNames(string query, string expectedName)
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze(query, People);
+        Assert.Equal(AccountingAssistantIntentKind.PersonOrCompanyOverview, result.Kind);
+        Assert.Equal(expectedName, result.MatchedPersonName);
+    }
+
+    [Fact]
+    public void Analyze_ReturnsChoicesWhenPartialNameMatchesMultipleCompanies()
+    {
+        var result = AccountingAssistantIntentAnalyzer.Analyze("پایون", People);
+        Assert.NotNull(result.CandidateNames);
+        Assert.Contains("پایون پلیمر پرنیا", result.CandidateNames!);
+        Assert.Contains("پایون تجارت پارس", result.CandidateNames!);
     }
 
     [Fact]
@@ -39,7 +60,6 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     {
         Assert.Equal(AccountingAssistantIntentKind.Unknown,
             AccountingAssistantIntentAnalyzer.Analyze("جمعش چقدر شد؟", People).Kind);
-
         Assert.Equal(AccountingAssistantIntentKind.FollowUp,
             AccountingAssistantIntentAnalyzer.Analyze("جمعش چقدر شد؟", People, hasPreviousTopic: true).Kind);
     }
