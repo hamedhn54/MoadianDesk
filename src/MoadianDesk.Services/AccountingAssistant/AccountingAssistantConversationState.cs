@@ -8,6 +8,14 @@ public enum AccountingAssistantConversationScope
     Person
 }
 
+public sealed record AccountingAssistantConversationFilters(
+    DateOnly? FromDate = null,
+    DateOnly? ToDate = null,
+    InvoiceDirection? InvoiceDirection = null,
+    AccountingAssistantMetric? Metric = null,
+    AccountingAssistantStatusScope? InvoiceStatus = null,
+    string? PaymentStatus = null);
+
 public enum AccountingAssistantConversationTopic
 {
     None,
@@ -33,6 +41,8 @@ public sealed class AccountingAssistantConversationState
     public string? LastUserQuestion { get; private set; }
     public AccountingAssistantConversationTopic Topic { get; private set; }
     public AccountingAssistantConversationScope Scope { get; private set; }
+    public AccountingAssistantConversationFilters Filters { get; private set; } = new();
+    public DateTimeOffset? LastActivityAt { get; private set; }
 
     public bool HasPendingQuestion => !string.IsNullOrWhiteSpace(PendingQuestion);
     public bool HasActiveContext => ActivePersonId.HasValue || Topic != AccountingAssistantConversationTopic.None;
@@ -40,6 +50,7 @@ public sealed class AccountingAssistantConversationState
     public void BeginTurn(string question)
     {
         LastUserQuestion = question?.Trim();
+        LastActivityAt = DateTimeOffset.UtcNow;
     }
 
     public void SetActivePerson(Guid? personId)
@@ -58,6 +69,18 @@ public sealed class AccountingAssistantConversationState
     public void SetTopic(AccountingAssistantConversationTopic topic)
     {
         Topic = topic;
+        LastActivityAt = DateTimeOffset.UtcNow;
+    }
+
+    public void SetFilters(AccountingAssistantConversationFilters filters)
+    {
+        Filters = filters ?? new AccountingAssistantConversationFilters();
+        LastActivityAt = DateTimeOffset.UtcNow;
+    }
+
+    public void ClearFilters()
+    {
+        Filters = new AccountingAssistantConversationFilters();
     }
 
     public void SetScope(AccountingAssistantConversationScope scope)
@@ -102,6 +125,8 @@ public sealed class AccountingAssistantConversationState
         PendingQuestion = null;
         PendingPersonId = null;
         LastUserQuestion = null;
+        LastActivityAt = null;
+        Filters = new AccountingAssistantConversationFilters();
         Topic = AccountingAssistantConversationTopic.None;
         Scope = AccountingAssistantConversationScope.Unspecified;
     }
