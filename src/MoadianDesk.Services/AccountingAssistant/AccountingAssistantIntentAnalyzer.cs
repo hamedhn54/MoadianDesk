@@ -58,9 +58,16 @@ public static class AccountingAssistantIntentAnalyzer
             return new(AccountingAssistantIntentKind.Greeting, normalized);
 
         var matches = FindPersonMatches(normalized, people ?? []);
+        var containsAccountingTask = ContainsAny(normalized, "صورتحساب", "صورت حساب", "فاکتور",
+            "مجموع", "جمع", "مبلغ", "مانده", "پرداخت", "دریافت", "تسویه", "خرید", "فروش");
+
         if (matches.Count == 1)
-            return new(AccountingAssistantIntentKind.PersonOrCompanyOverview, normalized,
-                matches[0].Person.DisplayName, matches[0].Person.Id, [matches[0].Person.DisplayName]);
+        {
+            var matched = matches[0].Person;
+            return new(containsAccountingTask ? AccountingAssistantIntentKind.AccountingQuestion :
+                    AccountingAssistantIntentKind.PersonOrCompanyOverview,
+                normalized, matched.DisplayName, matched.Id, [matched.DisplayName]);
+        }
 
         if (matches.Count > 1 && matches[0].Score - matches[1].Score < 0.18)
             return new(AccountingAssistantIntentKind.PersonOrCompanyOverview, normalized,
