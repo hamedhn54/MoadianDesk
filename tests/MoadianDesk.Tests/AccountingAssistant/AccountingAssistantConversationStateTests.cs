@@ -44,7 +44,7 @@ public sealed class AccountingAssistantConversationStateTests
     [Theory]
     [InlineData("شرکت شمیم مدار رو فراموش کن. وضعیت کل چک‌ها رو می‌خوام", "وضعیت کل چک‌ها رو می‌خوام")]
     [InlineData("بی‌خیال شرکت قبلی؛ گزارش فروش", "شرکت قبلی؛ گزارش فروش")]
-    [InlineData("شرکت قبلی رو در نظر نگیر، مانده کل", "، مانده کل")]
+    [InlineData("شرکت قبلی رو در نظر نگیر، مانده کل", "مانده کل")]
     public void ResetCommand_ExtractsOnlyFollowingRequest(string question, string expected)
     {
         Assert.True(AccountingAssistantConversationState.TryExtractAfterResetCommand(question, out var remaining));
