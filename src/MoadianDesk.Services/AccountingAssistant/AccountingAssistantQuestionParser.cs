@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.Services.AccountingAssistant;
@@ -106,7 +107,13 @@ public static class AccountingAssistantQuestionParser
                 distinctMatched, null, null, null, null);
 
         var person = distinctMatched[0];
+        var mentionsPurchase = ContainsAny(normalized, "خرید", "تامین کننده", "تأمین کننده", "فروشنده");
+        var mentionsSales = ContainsAny(normalized, "فروش", "مشتری", "خریدار");
         var direction = ParseDirection(normalized);
+        if (mentionsPurchase && mentionsSales)
+            return Result(true, AccountingAssistantClarification.Direction,
+                "در سؤال هم به خرید و هم فروش اشاره شده است. فقط یکی را انتخاب کن تا جمع اشتباه نشود.",
+                [person], person, null, ParseMetric(normalized), ParseStatus(normalized));
         if (direction is null)
         {
             var hasCustomer = person.Roles.Contains(PersonRoleType.Customer);
@@ -135,7 +142,8 @@ public static class AccountingAssistantQuestionParser
                 "مشخص کن منظور صورتحساب‌های خرید است یا فروش.",
                 [person], person, null, metric, status);
 
-        if (ContainsAny(normalized, "امسال", "سال جاری", "سال گذشته", "ماه جاری", "ماه قبل", "فصل"))
+        if (ContainsAny(normalized, "امسال", "سال جاری", "سال گذشته", "ماه جاری", "ماه قبل", "فصل", "بازه زمانی") ||
+            Regex.IsMatch(normalized, @"(?<!\\d)1[34-5]\\d{2}(?!\\d)"))
             return Result(true, AccountingAssistantClarification.None,
                 "فیلتر بازه زمانی در این نسخه آزمایشی هنوز فعال نیست؛ برای جلوگیری از نتیجه ناقص، فعلاً درخواست را بدون قید زمانی دوباره بفرست.",
                 [person], person, direction, metric, status, "فیلتر زمانی هنوز پشتیبانی نمی‌شود.");
