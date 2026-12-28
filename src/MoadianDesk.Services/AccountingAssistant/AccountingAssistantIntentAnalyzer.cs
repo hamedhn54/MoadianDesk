@@ -90,6 +90,14 @@ public static class AccountingAssistantIntentAnalyzer
         return new(AccountingAssistantIntentKind.Unknown, normalized);
     }
 
+    public static bool IsGlobalChecksRequest(string? text)
+    {
+        var normalized = Normalize(text);
+        if (!normalized.Contains("چک", StringComparison.Ordinal)) return false;
+        if (ContainsAny(normalized, "همین شرکت", "این شرکت", "شرکت ", "این شخص", "همین شخص")) return false;
+        return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
+    }
+
     public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(
         string? text, IReadOnlyList<AccountingAssistantPerson> people) =>
         FindPersonMatches(Normalize(text), people)
