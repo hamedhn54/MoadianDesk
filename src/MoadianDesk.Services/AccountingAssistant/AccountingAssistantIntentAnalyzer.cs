@@ -117,17 +117,8 @@ public static class AccountingAssistantIntentAnalyzer
             }
         }
 
-        if (scored.Count > 0)
-            return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
-
         return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
     }
-
-    private static bool IsNoise(string token) =>
-        token is "شرکت" or "مجموع" or "جمع" or "صورتحساب" or "صورت" or "حساب" or
-            "فاکتور" or "مشتری" or "تامین" or "تامینکننده" or "فروشنده" or "فروش" or "خرید" or
-            "مبلغ" or "مانده" or "تسویه" or "سامانه" or "بگو" or "بده" or "حسابکن" or "چقدر" or
-            "است" or "را" or "از" or "برای" or "این" or "همین" or "اون" or "آن" or "چه" or "چند";
 
     private static bool IsGreeting(string text) =>
         text is "سلام" or "سلام خوبی" or "سلام خوبید" or "درود" or "صبح بخیر" or
