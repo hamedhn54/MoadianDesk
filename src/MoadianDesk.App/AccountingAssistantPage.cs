@@ -432,6 +432,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             normalized.Contains("واریز", StringComparison.Ordinal);
         if (asksPayment == asksReceipt)
         {
+            _pendingQuestion = question;
+            _pendingPersonId = personId;
             AddMessage("منظورت گزارش پرداخت‌های این شخص است یا دریافت‌ها؟", false);
             AddChoiceButton("پرداخت‌ها");
             AddChoiceButton("دریافت‌ها");
