@@ -201,7 +201,6 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             _pendingPersonId = null;
             _lastPersonId = parsed.Person.Id;
-            _lastPersonName = parsed.Person.DisplayName;
 
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
