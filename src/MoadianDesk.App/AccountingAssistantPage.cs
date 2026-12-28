@@ -1,0 +1,241 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.EntityFrameworkCore;
+using MoadianDesk.Core.Entities;
+using MoadianDesk.Core.Formatting;
+using MoadianDesk.Data;
+using MoadianDesk.Services.AccountingAssistant;
+
+namespace MoadianDesk.App;
+
+/// <summary>Read-only, rule-based accounting assistant pilot. No write operation is exposed.</summary>
+public sealed class AccountingAssistantPage : WorkspacePage
+{
+    private readonly StackPanel _conversation = new() { Margin = new Thickness(18) };
+    private readonly TextBox _questionBox = new() { MinHeight = 42, MaxHeight = 110, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10) };
+    private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
+    private string? _pendingQuestion;
+    private bool _busy;
+
+    public AccountingAssistantPage()
+    {
+        FlowDirection = FlowDirection.RightToLeft;
+        Background = Brushes.Transparent;
+
+        var root = new DockPanel { Margin = new Thickness(18) };
+        var intro = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(235, 242, 248)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(210, 222, 234)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = "دستیار اطلاعات حسابداری", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(29, 48, 73)) },
+                    new TextBlock { Text = "نسخه آزمایشی · فقط خواندنی · بدون اتصال به سرویس خارجی", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(86, 105, 126)), Margin = new Thickness(0, 5, 0, 0) },
+                    new TextBlock { Text = "نمونه: «مجموع مبلغ کل صورتحساب‌های فروش شرکت نمونه، تأییدشده و قطعی را حساب کن»", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(54, 72, 94)) }
+                }
+            }
+        };
+        DockPanel.SetDock(intro, Dock.Top);
+        root.Children.Add(intro);
+
+        var composer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        composer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        composer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_sendButton, 1);
+        composer.Children.Add(_questionBox);
+        composer.Children.Add(_sendButton);
+        DockPanel.SetDock(composer, Dock.Bottom);
+        root.Children.Add(composer);
+
+        var conversationScroll = new ScrollViewer
+        {
+            Content = _conversation,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        root.Children.Add(conversationScroll);
+        Content = root;
+
+        _sendButton.Click += async (_, _) => await SubmitAsync();
+        _questionBox.KeyDown += async (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter && !System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                await SubmitAsync();
+            }
+        };
+
+        AddMessage("سلام. سؤال حسابداری خود را درباره صورتحساب‌های اشخاص بنویس. اگر نوع مبلغ یا وضعیت صورتحساب مشخص نباشد، پیش از محاسبه از تو سؤال می‌کنم.", false);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_busy) return;
+        var text = _questionBox.Text.Trim();
+        if (text.Length == 0) return;
+        _questionBox.Clear();
+        AddMessage(text, true);
+        var combined = string.IsNullOrWhiteSpace(_pendingQuestion) ? text : _pendingQuestion + " " + text;
+        _pendingQuestion = null;
+        await ProcessQuestionAsync(combined);
+    }
+
+    private async Task ProcessQuestionAsync(string question)
+    {
+        _busy = true;
+        _sendButton.IsEnabled = false;
+        try
+        {
+            AccessControlContext.Demand(CompanyPermission.ViewPeople);
+            AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+
+            await using var db = MoadianDatabase.CreateContext();
+            var people = await db.Persons.AsNoTracking().Include(x => x.Roles)
+                .Select(x => new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList()))
+                .ToListAsync();
+
+            var parsed = AccountingAssistantQuestionParser.Parse(question, people);
+            if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
+            {
+                _pendingQuestion = null;
+                AddMessage(parsed.Prompt, false);
+                return;
+            }
+
+            if (parsed.Clarification != AccountingAssistantClarification.None)
+            {
+                _pendingQuestion = question;
+                AddMessage(parsed.Prompt, false);
+                AddClarificationChoices(parsed);
+                return;
+            }
+
+            if (parsed.Person is null || parsed.Direction is null || parsed.Metric is null || parsed.StatusScope is null)
+            {
+                AddMessage("درخواست کامل و بدون ابهام تشخیص داده نشد؛ لطفاً سؤال را با نام شخص، نوع مبلغ، وضعیت و جهت خرید/فروش دقیق‌تر بنویس.", false);
+                return;
+            }
+
+            var invoices = await db.Invoices.AsNoTracking()
+                .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
+                .ToListAsync();
+            var selected = invoices.Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value)).ToList();
+
+            decimal amount = parsed.Metric.Value switch
+            {
+                AccountingAssistantMetric.TotalAmount => selected.Sum(x => (decimal)x.TotalAmountRial),
+                AccountingAssistantMetric.SystemSettlementBalance => selected.Sum(x =>
+                    (decimal)TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial)),
+                AccountingAssistantMetric.InternalBalance => selected.Sum(x => (decimal)x.InternalBalanceRial),
+                _ => 0m
+            };
+
+            var metricTitle = parsed.Metric.Value switch
+            {
+                AccountingAssistantMetric.TotalAmount => "مبلغ کل صورتحساب‌ها",
+                AccountingAssistantMetric.SystemSettlementBalance => "مانده تسویه سامانه با سهم مالیات",
+                AccountingAssistantMetric.InternalBalance => "مانده داخلی ثبت‌شده در برنامه",
+                _ => "مبلغ"
+            };
+            var statusTitle = parsed.StatusScope.Value switch
+            {
+                AccountingAssistantStatusScope.Definitive => "تأییدشده و واجد شرایط مانده قطعی",
+                AccountingAssistantStatusScope.AwaitingResponse => "در انتظار واکنش",
+                AccountingAssistantStatusScope.Rejected => "ردشده",
+                AccountingAssistantStatusScope.Voided => "باطل‌شده",
+                AccountingAssistantStatusScope.Other => "سایر وضعیت‌های غیرقطعی",
+                AccountingAssistantStatusScope.All => "همه وضعیت‌ها",
+                _ => "نامشخص"
+            };
+            var directionTitle = parsed.Direction == InvoiceDirection.Sales ? "فروش" : "خرید";
+            var result = amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nجمع: {result} ریال", false);
+            if (parsed.Metric == AccountingAssistantMetric.InternalBalance)
+                AddMessage("توضیح: این عدد جمع مستقیم فیلد «مانده داخلی» ذخیره‌شده در برنامه است؛ آن را با مانده تسویه سامانه یکسان در نظر نگرفته‌ام.", false);
+            if (parsed.StatusScope == AccountingAssistantStatusScope.All)
+                AddMessage("این جمع شامل تمام وضعیت‌های ذخیره‌شده است؛ بنابراین وضعیت‌های باطل، ردشده و در انتظار واکنش نیز در آن حضور دارند.", false);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            AddMessage("دسترسی لازم برای مشاهده اشخاص و صورتحساب‌ها وجود ندارد: " + ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. جزئیات: " + ex.Message, false);
+        }
+        finally
+        {
+            _busy = false;
+            _sendButton.IsEnabled = true;
+        }
+    }
+
+    private void AddClarificationChoices(AccountingAssistantParseResult parsed)
+    {
+        IEnumerable<string> choices = parsed.Clarification switch
+        {
+            AccountingAssistantClarification.Metric => ["مبلغ کل صورتحساب", "مانده تسویه سامانه", "مانده داخلی ثبت‌شده"],
+            AccountingAssistantClarification.Status => ["تأییدشده و قطعی", "در انتظار واکنش", "ردشده", "باطل‌شده", "سایر تأییدنشده", "همه وضعیت‌ها"],
+            AccountingAssistantClarification.Direction => ["فروش", "خرید"],
+            _ => []
+        };
+
+        if (parsed.Clarification == AccountingAssistantClarification.Person && parsed.PersonCandidates.Count > 1)
+        {
+            foreach (var person in parsed.PersonCandidates)
+                AddChoiceButton(person.DisplayName, () => ProcessQuestionAsync(_pendingQuestion + " " + person.DisplayName));
+            return;
+        }
+
+        foreach (var choice in choices)
+            AddChoiceButton(choice, () => ProcessQuestionAsync(_pendingQuestion + " " + choice));
+    }
+
+    private void AddChoiceButton(string label, Func<Task> action)
+    {
+        var button = new Button
+        {
+            Content = label,
+            Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(0, 5, 6, 0),
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        button.Click += async (_, _) =>
+        {
+            if (_busy || string.IsNullOrWhiteSpace(_pendingQuestion)) return;
+            AddMessage(label, true);
+            var next = _pendingQuestion + " " + label;
+            _pendingQuestion = null;
+            await ProcessQuestionAsync(next);
+        };
+        _conversation.Children.Add(button);
+    }
+
+    private void AddMessage(string message, bool isUser)
+    {
+        var bubble = new Border
+        {
+            Background = isUser
+                ? new SolidColorBrush(Color.FromRgb(225, 238, 250))
+                : Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(218, 226, 235)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(13, 9, 13, 9),
+            Margin = new Thickness(0, 4, 0, 4),
+            HorizontalAlignment = isUser ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+            MaxWidth = 850,
+            Child = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)), FontSize = 12.5 }
+        };
+        _conversation.Children.Add(bubble);
+    }
+}
