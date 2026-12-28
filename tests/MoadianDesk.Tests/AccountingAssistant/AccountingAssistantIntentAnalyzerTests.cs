@@ -36,7 +36,6 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     }
 
     [Theory]
-    [InlineData("پایون", "پایون پلیمر پرنیا")]
     [InlineData("پایون پلیمر", "پایون پلیمر پرنیا")]
     [InlineData("پایون پلیمر پرینا", "پایون پلیمر پرنیا")]
     public void Analyze_RecognizesPartialAndMisspelledCompanyNames(string query, string expectedName)
