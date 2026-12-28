@@ -255,6 +255,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (intent.MatchedPersonId.HasValue)
                 _lastPersonId = intent.MatchedPersonId.Value;
 
+            if (contextualPersonId.HasValue &&
+                await TryHandleFinancialOperationsQuestionAsync(
+                    db, contextualPersonId.Value, interpretedQuestion,
+                    personRows.FirstOrDefault(p => p.Id == contextualPersonId.Value)?.DisplayName ?? "شخص انتخاب‌شده"))
+                return;
+
             var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
@@ -340,6 +346,136 @@ public sealed class AccountingAssistantPage : WorkspacePage
             _busy = false;
             _sendButton.IsEnabled = true;
         }
+    }
+
+
+    private async Task<bool> TryHandleFinancialOperationsQuestionAsync(
+        MoadianDbContext db, Guid personId, string question, string personName)
+    {
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var asksChecks = normalized.Contains("چک", StringComparison.Ordinal);
+        var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
+            normalized.Contains("اختصاص", StringComparison.Ordinal);
+        var asksPaymentOrReceipt =
+            normalized.Contains("پرداخت", StringComparison.Ordinal) ||
+            normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal) ||
+            normalized.Contains("عملیات مالی", StringComparison.Ordinal);
+
+        if (!asksChecks && !asksAllocations && !asksPaymentOrReceipt)
+            return false;
+
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+        if (asksChecks)
+        {
+            var checks = await db.CheckInstruments.AsNoTracking()
+                .Where(x => x.PersonId == personId)
+                .ToListAsync();
+            if (checks.Count == 0)
+            {
+                AddMessage($"برای «{personName}» هیچ چکی در برنامه ثبت نشده است.", false);
+                return true;
+            }
+
+            var issued = checks.Where(x => x.Direction == CheckDirection.Issued).ToList();
+            var received = checks.Where(x => x.Direction == CheckDirection.Received).ToList();
+            static string CheckSummary(List<CheckInstrument> rows)
+            {
+                var pending = rows.Where(x => x.Status == CheckStatus.Pending).ToList();
+                var cleared = rows.Where(x => x.Status == CheckStatus.Cleared).ToList();
+                var bounced = rows.Where(x => x.Status == CheckStatus.Bounced).ToList();
+                var cancelled = rows.Where(x => x.Status == CheckStatus.Cancelled).ToList();
+                return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
+            }
+
+            AddMessage($"وضعیت چک‌های «{personName}»\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+            AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
+            return true;
+        }
+
+        if (asksAllocations)
+        {
+            var allocations = await db.PaymentAllocations.AsNoTracking()
+                .Include(x => x.FinancialTransaction)
+                .Include(x => x.Invoice)
+                .Where(x => x.Invoice.PersonId == personId)
+                .ToListAsync();
+            if (allocations.Count == 0)
+            {
+                AddMessage($"برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
+                return true;
+            }
+
+            var active = allocations.Where(x => !x.IsFinanciallyReversed).ToList();
+            var confirmed = active.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).ToList();
+            var pending = active.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).ToList();
+            var noResponse = active.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).ToList();
+            var rejected = active.Where(x => x.SystemStatus == AllocationSystemStatus.Rejected).ToList();
+            var reversed = allocations.Where(x => x.IsFinanciallyReversed).ToList();
+            AddMessage(
+                $"گزارش تخصیص عملیات به صورتحساب‌های «{personName}»\n" +
+                $"تعداد کل تخصیص‌ها: {allocations.Count:N0}\n" +
+                $"تأییدشده: {confirmed.Count:N0} مورد، {F(confirmed.Sum(x => x.AmountRial))} ریال\n" +
+                $"در انتظار واکنش: {pending.Count:N0} مورد، {F(pending.Sum(x => x.AmountRial))} ریال\n" +
+                $"بدون پاسخ: {noResponse.Count:N0} مورد، {F(noResponse.Sum(x => x.AmountRial))} ریال\n" +
+                $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => x.AmountRial))} ریال\n" +
+                $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => x.AmountRial))} ریال",
+                false);
+            AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
+            return true;
+        }
+
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal);
+        if (asksPayment == asksReceipt)
+        {
+            AddMessage("منظورت گزارش پرداخت‌های این شخص است یا دریافت‌ها؟", false);
+            AddChoiceButton("پرداخت‌ها");
+            AddChoiceButton("دریافت‌ها");
+            return true;
+        }
+
+        var direction = asksPayment
+            ? FinancialTransactionDirection.Payment
+            : FinancialTransactionDirection.Receipt;
+        var transactions = await db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Allocations)
+            .Where(x => x.PersonId == personId && x.Direction == direction)
+            .OrderBy(x => x.TransactionDate)
+            .ToListAsync();
+        if (transactions.Count == 0)
+        {
+            AddMessage($"برای «{personName}» هیچ عملیات {(asksPayment ? "پرداخت" : "دریافت")} ثبت نشده است.", false);
+            return true;
+        }
+
+        var total = transactions.Sum(x => (decimal)x.AmountRial);
+        var allocated = transactions.Sum(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => (decimal)a.AmountRial));
+        var methods = transactions.GroupBy(x => x.Method)
+            .OrderBy(x => x.Key)
+            .Select(g => $"{g.Key switch {
+                FinancialTransactionMethod.BankTransfer => "انتقال بانکی",
+                FinancialTransactionMethod.Check => "چک",
+                FinancialTransactionMethod.Setoff => "تهاتر",
+                FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+                _ => "سایر"
+            }}: {F((long)g.Sum(x => (decimal)x.AmountRial))} ریال")
+            .ToList();
+        AddMessage(
+            $"گزارش {(asksPayment ? "پرداخت‌های" : "دریافت‌های")} «{personName}»\n" +
+            $"تعداد عملیات: {transactions.Count:N0}\n" +
+            $"جمع مبلغ: {F((long)total)} ریال\n" +
+            $"مبلغ تخصیص‌یافته/رزروشده: {F((long)allocated)} ریال\n" +
+            $"مبلغ تخصیص‌نیافته: {F(Math.Max(0L, (long)(total - allocated)))} ریال\n" +
+            string.Join("\n", methods),
+            false);
+        AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        return true;
     }
 
     private void AddClarificationChoices(AccountingAssistantParseResult parsed)
