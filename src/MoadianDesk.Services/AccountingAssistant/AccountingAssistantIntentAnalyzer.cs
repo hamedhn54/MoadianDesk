@@ -57,6 +57,10 @@ public static class AccountingAssistantIntentAnalyzer
         if (IsGreeting(normalized))
             return new(AccountingAssistantIntentKind.Greeting, normalized);
 
+        if (ContainsAny(normalized, "قانون", "بخشنامه", "مقررات", "مهلت", "تبصره",
+                "تایید جدول پرداخت", "تایید یا رد", "رد جدول پرداخت", "سامانه مودیان"))
+            return new(AccountingAssistantIntentKind.LegalQuestion, normalized);
+
         var matches = FindPersonMatches(normalized, people ?? []);
         var containsAccountingTask = ContainsAny(normalized, "صورتحساب", "صورت حساب", "فاکتور",
             "مجموع", "جمع", "مبلغ", "مانده", "پرداخت", "دریافت", "تسویه", "خرید", "فروش");
@@ -72,10 +76,6 @@ public static class AccountingAssistantIntentAnalyzer
         if (matches.Count > 1 && matches[0].Score - matches[1].Score < 0.18)
             return new(AccountingAssistantIntentKind.PersonOrCompanyOverview, normalized,
                 CandidateNames: matches.Take(6).Select(x => x.Person.DisplayName).Distinct().ToArray());
-
-        if (ContainsAny(normalized, "قانون", "بخشنامه", "مقررات", "مهلت", "تبصره",
-                "تایید جدول پرداخت", "تایید یا رد", "رد جدول پرداخت", "سامانه مودیان"))
-            return new(AccountingAssistantIntentKind.LegalQuestion, normalized);
 
         if (hasPreviousTopic && IsFollowUp(normalized))
             return new(AccountingAssistantIntentKind.FollowUp, normalized);
@@ -96,6 +96,7 @@ public static class AccountingAssistantIntentAnalyzer
         string normalizedText, IReadOnlyList<AccountingAssistantPerson> people)
     {
         if (string.IsNullOrWhiteSpace(normalizedText)) return [];
+
         var queryTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(t => !IsNoise(t)).ToArray();
         if (queryTokens.Length == 0) return [];
@@ -105,14 +106,20 @@ public static class AccountingAssistantIntentAnalyzer
         {
             var name = Normalize(person.DisplayName);
             if (name.Length < 2) continue;
-            if (normalizedText.Contains(name, StringComparison.Ordinal) ||
+
+            // Exact full-name or exact partial phrase always takes priority.
+            if (normalizedText.Equals(name, StringComparison.Ordinal) ||
+                normalizedText.Contains(name, StringComparison.Ordinal) ||
                 name.Contains(normalizedText, StringComparison.Ordinal))
             {
                 scored.Add((person, 1.0));
                 continue;
             }
 
-            var nameTokens = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var nameTokens = name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(t => !IsNoise(t)).ToArray();
+            if (nameTokens.Length == 0) continue;
+
             var matched = 0;
             foreach (var nameToken in nameTokens)
             {
@@ -121,9 +128,10 @@ public static class AccountingAssistantIntentAnalyzer
             }
 
             var coverage = (double)matched / nameTokens.Length;
-            if (matched > 0 && (coverage >= 0.30 || nameTokens.Length == 1 && coverage == 1))
+            if (matched > 0 && coverage >= 0.30)
             {
-                var queryCoverage = (double)matched / Math.Max(1, Math.Min(nameTokens.Length, queryTokens.Length));
+                var queryCoverage = (double)Math.Min(matched, queryTokens.Length) /
+                    Math.Max(1, Math.Min(nameTokens.Length, queryTokens.Length));
                 scored.Add((person, Math.Min(1, coverage * 0.75 + queryCoverage * 0.25)));
             }
         }
@@ -162,10 +170,10 @@ public static class AccountingAssistantIntentAnalyzer
     }
 
     private static bool IsNoise(string token) =>
-        ContainsAny(token, "شرکت", "مجموع", "جمع", "صورتحساب", "صورت", "حساب",
-            "فاکتور", "مشتری", "تامین", "تامینکننده", "فروشنده", "فروش", "خرید",
-            "مبلغ", "مانده", "تسویه", "سامانه", "بگو", "بده", "حسابکن", "چقدر",
-            "است", "را", "از", "برای", "این", "همین", "اون", "آن", "چه", "چند");
+        token is "شرکت" or "مجموع" or "جمع" or "صورتحساب" or "صورت" or "حساب" or
+            "فاکتور" or "مشتری" or "تامین" or "تامینکننده" or "فروشنده" or "فروش" or "خرید" or
+            "مبلغ" or "مانده" or "تسویه" or "سامانه" or "بگو" or "بده" or "حسابکن" or "چقدر" or
+            "است" or "را" or "از" or "برای" or "این" or "همین" or "اون" or "آن" or "چه" or "چند";
 
     private static bool IsGreeting(string text) =>
         text is "سلام" or "سلام خوبی" or "سلام خوبید" or "درود" or "صبح بخیر" or
