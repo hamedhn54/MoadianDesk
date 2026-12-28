@@ -110,11 +110,11 @@ public static class AccountingAssistantIntentAnalyzer
             foreach (var nameToken in nameTokens)
             {
                 var best = queryTokens.Max(q => TokenSimilarity(nameToken, q));
-                if (best >= 0.72) matched++;
+                if (best >= 0.58) matched++;
             }
 
             var coverage = (double)matched / nameTokens.Length;
-            if (matched > 0 && (coverage >= 0.34 || nameTokens.Length == 1 && coverage == 1))
+            if (matched > 0 && (coverage >= 0.30 || nameTokens.Length == 1 && coverage == 1))
             {
                 var queryCoverage = (double)matched / Math.Max(1, Math.Min(nameTokens.Length, queryTokens.Length));
                 scored.Add((person, Math.Min(1, coverage * 0.75 + queryCoverage * 0.25)));
