@@ -36,6 +36,10 @@ public sealed class AccountSettingsWindow : Window
         var password = new Button { Content = "تغییر رمز عبور", Padding = new Thickness(14, 9, 14, 9), HorizontalAlignment = HorizontalAlignment.Left };
         password.Click += (_, _) => new ChangeOwnPasswordWindow(_central, _user) { Owner = this }.ShowDialog();
         root.Children.Add(password);
+
+        var assistant = new Button { Content = "تنظیمات اتصال دستیار هوشمند", Padding = new Thickness(14, 9, 14, 9), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 9, 0, 0) };
+        assistant.Click += (_, _) => new KiloGatewaySettingsWindow { Owner = this }.ShowDialog();
+        root.Children.Add(assistant);
         root.Children.Add(_status);
         Content = root;
     }
