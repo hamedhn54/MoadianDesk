@@ -48,7 +48,7 @@ public sealed class KiloGatewayChatClientTests
 
         var answer = await client.CompleteAsync("test-token", [("user", "سلام")]);
 
-        Assert.Equal("پاسخ \nمدل", answer);
+        Assert.Equal($"پاسخ {Environment.NewLine}مدل", answer);
     }
 
     [Fact]
