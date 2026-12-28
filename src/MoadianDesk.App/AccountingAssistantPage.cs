@@ -110,6 +110,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
                 question, people, hasPreviousTopic: _lastPersonId.HasValue);
 
+            // Keep the selected entity as conversation context across consecutive turns.
+            // If a short follow-up is not classified by a keyword, still route it through
+            // the accounting parser instead of dropping into a generic fallback.
+            if (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue)
+                intent = intent with { Kind = AccountingAssistantIntentKind.AccountingQuestion };
+
             if (intent.Kind == AccountingAssistantIntentKind.Greeting)
             {
                 AddMessage("سلام! خوشحالم که در خدمتم. می‌توانی نام یک شخص یا شرکت را بنویسی تا خلاصه پرونده‌اش را ببینی، یا درباره صورتحساب‌هایش سؤال کنی.", false);
@@ -126,7 +132,29 @@ public sealed class AccountingAssistantPage : WorkspacePage
             {
                 if (intent.MatchedPersonId is not Guid matchedPersonId)
                 {
-                    AddMessage("چند پرونده با این نام تطبیق دارند. لطفاً نام کامل‌تر و دقیق‌تری وارد کن تا اطلاعات شخص اشتباهی نمایش داده نشود.", false);
+                    var candidateIds = (intent.CandidateNames ?? [])
+                        .Select(name => personRows.FirstOrDefault(p =>
+                            string.Equals(p.DisplayName, name, StringComparison.Ordinal))?.Id)
+                        .Where(id => id.HasValue)
+                        .Select(id => id!.Value)
+                        .Distinct()
+                        .ToList();
+
+                    if (candidateIds.Count > 0)
+                    {
+                        _pendingQuestion = question;
+                        _pendingPersonId = null;
+                        AddMessage("چند پرونده به عبارت واردشده نزدیک هستند. شرکت یا شخص موردنظر را انتخاب کن:", false);
+                        foreach (var candidateId in candidateIds)
+                        {
+                            var candidate = personRows.First(p => p.Id == candidateId);
+                            AddChoiceButton(candidate.DisplayName, candidateId);
+                        }
+                    }
+                    else
+                    {
+                        AddMessage("نام واردشده به‌طور مطمئن با پرونده‌ای تطبیق داده نشد. بخشی از نام یا نام کامل شرکت/شخص را بنویس تا گزینه‌های نزدیک را بررسی کنم.", false);
+                    }
                     return;
                 }
 
@@ -180,7 +208,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
             {
                 _pendingQuestion = null;
                 _pendingPersonId = null;
-                AddMessage(parsed.Prompt, false);
+                var contextName = _lastPersonId.HasValue
+                    ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                    : null;
+                var prompt = contextName is not null
+                    ? $"سؤال را درباره پرونده «{contextName}» دریافت کردم، اما نوع اطلاعات درخواستی هنوز مشخص نیست. منظورت تعداد صورتحساب‌ها، جمع مبلغ کل، مانده تسویه سامانه یا مانده داخلی است؟"
+                    : "منظورت را هنوز دقیق تشخیص ندادم. لطفاً بگو درباره کدام شخص/شرکت و چه اطلاعاتی می‌خواهی؛ مثلاً تعداد صورتحساب‌ها، جمع مبلغ کل یا مانده تسویه.";
+                AddMessage(prompt, false);
                 return;
             }
 
