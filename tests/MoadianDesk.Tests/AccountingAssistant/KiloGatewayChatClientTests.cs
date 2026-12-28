@@ -36,6 +36,40 @@ public sealed class KiloGatewayChatClientTests
     }
 
     [Fact]
+    public async Task CompleteAsync_ReadsArrayContentFromMultimodalCompatibleResponse()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"choices":[{"message":{"content":[{"type":"text","text":"پاسخ "},{"type":"text","text":"مدل"}]}}]}""",
+                Encoding.UTF8, "application/json")
+        }));
+        var client = new KiloGatewayChatClient(new HttpClient(handler));
+
+        var answer = await client.CompleteAsync("test-token", [("user", "سلام")]);
+
+        Assert.Equal("پاسخ \nمدل", answer);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_ReportsUsefulDiagnosticWhenContentIsMissing()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"choices":[{"finish_reason":"length","message":{"content":null,"reasoning_content":"internal reasoning"}}]}""",
+                Encoding.UTF8, "application/json")
+        }));
+        var client = new KiloGatewayChatClient(new HttpClient(handler));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.CompleteAsync("test-token", [("user", "سلام")]));
+
+        Assert.Contains("finish_reason: length", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("internal reasoning", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CompleteAsync_DoesNotIncludeTokenInErrorMessage()
     {
         var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
