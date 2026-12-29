@@ -100,6 +100,15 @@ public sealed class PersianDateRangeParserTests
         Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, Calendar.GetDaysInMonth(1404, 12), 0, 0, 0, 0)), result.ToDate);
     }
 
+    [Theory]
+    [InlineData("سال ۱۴۰۱")]
+    [InlineData("سال ۱۴۱۱")]
+    public void Rejects_years_outside_supported_fiscal_range(string question)
+    {
+        Assert.True(PersianDateRangeParser.ContainsDateFilter(question));
+        Assert.Null(PersianDateRangeParser.Parse(question));
+    }
+
     [Fact]
     public void Invalid_or_reversed_explicit_range_is_not_silently_accepted()
     {
