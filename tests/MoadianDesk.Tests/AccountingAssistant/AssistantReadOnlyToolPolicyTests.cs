@@ -1,3 +1,4 @@
+using Xunit;
 using MoadianDesk.Services.AccountingAssistant;
 
 namespace MoadianDesk.Tests.AccountingAssistant;
