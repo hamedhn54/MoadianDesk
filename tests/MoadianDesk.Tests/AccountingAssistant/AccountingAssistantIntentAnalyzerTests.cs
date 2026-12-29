@@ -48,6 +48,18 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(text));
     }
 
+    [Theory]
+    [InlineData("وضعیت کل پرداخت‌ها", true)]
+    [InlineData("گزارش همه دریافت‌ها در کل اطلاعات", true)]
+    [InlineData("گزارش کل تخصیص‌ها", true)]
+    [InlineData("گزارش پرداخت‌های شرکت پارس", false)]
+    [InlineData("وضعیت دریافت‌های همین شرکت", false)]
+    [InlineData("گزارش کل عملیات مالی شرکت پارس", false)]
+    public void IsGlobalFinancialOperationsRequest_RespectsExplicitEntityScope(string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(text));
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
