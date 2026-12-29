@@ -34,6 +34,7 @@ public sealed class LegalKnowledgeBaseServiceTests
             Assert.NotEmpty(matches);
             Assert.Contains(matches, x => x.Text.Contains("مهلت ارسال صورتحساب", StringComparison.Ordinal));
             Assert.Equal("شماره ۱۲۳", matches[0].Document.ReferenceNumber);
+            Assert.Empty(await service.SearchAsync("قانون کار و بیمه"));
 
             var duplicate = await service.ImportAsync(source);
             Assert.True(duplicate.AlreadyImported);
