@@ -182,8 +182,32 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
                 interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
 
-            var globalFinancialRequest = AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(question) &&
+            var normalizedGlobalCandidate = AccountingAssistantIntentAnalyzer.Normalize(question);
+            var clearsGlobalDateFilter = normalizedGlobalCandidate.Contains("کل سوابق", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("همه تاریخ ها", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("بدون محدودیت زمانی", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("بدون فیلتر زمانی", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("از ابتدا", StringComparison.Ordinal);
+            var clearsGlobalMethodFilter = normalizedGlobalCandidate.Contains("همه روش ها", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("بدون محدودیت روش", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("بدون فیلتر روش", StringComparison.Ordinal);
+            var mentionsGlobalCheckDateBasis = normalizedGlobalCandidate.Contains("سررسید", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("موعد", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("تاریخ چک", StringComparison.Ordinal);
+            var hasGlobalDateFilter = PersianDateRangeParser.ContainsDateFilter(question);
+            var hasGlobalMethodFilter = ParseFinancialTransactionMethod(normalizedGlobalCandidate).HasValue;
+            var isGlobalFollowUp =
+                _conversationState.Scope == AccountingAssistantConversationScope.Global &&
+                (_conversationState.Topic == AccountingAssistantConversationTopic.Check &&
+                    (hasGlobalDateFilter || clearsGlobalDateFilter || mentionsGlobalCheckDateBasis) ||
+                 _conversationState.Topic == AccountingAssistantConversationTopic.Allocation &&
+                    (hasGlobalDateFilter || clearsGlobalDateFilter) ||
+                 _conversationState.Topic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt &&
+                    (hasGlobalDateFilter || clearsGlobalDateFilter || hasGlobalMethodFilter || clearsGlobalMethodFilter));
+            var isNewGlobalRequest = AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(question) &&
                 !intent.MatchedPersonId.HasValue;
+            var globalFinancialRequest = isNewGlobalRequest || isGlobalFollowUp;
 
             // The cloud model only clarifies Persian phrasing. It receives the current
             // question and, when needed, the active person's name; it never receives
@@ -225,25 +249,31 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (globalFinancialRequest)
             {
                 _lastPersonId = null;
-                _conversationState.SetScope(AccountingAssistantConversationScope.Global);
-                _conversationState.SetFilters(new AccountingAssistantConversationFilters());
+                if (isNewGlobalRequest)
+                {
+                    _conversationState.SetScope(AccountingAssistantConversationScope.Global);
+                    _conversationState.SetFilters(new AccountingAssistantConversationFilters());
+                }
+
                 var normalizedGlobal = AccountingAssistantIntentAnalyzer.Normalize(question);
-                if (AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalizedGlobal))
+                if (!isGlobalFollowUp)
                 {
-                    _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+                    if (AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalizedGlobal))
+                        _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+                    else if (normalizedGlobal.Contains("تخصیص", StringComparison.Ordinal) ||
+                             normalizedGlobal.Contains("اختصاص", StringComparison.Ordinal))
+                        _conversationState.SetTopic(AccountingAssistantConversationTopic.Allocation);
+                    else if (normalizedGlobal.Contains("دریافت", StringComparison.Ordinal) ||
+                             normalizedGlobal.Contains("واریز", StringComparison.Ordinal))
+                        _conversationState.SetTopic(AccountingAssistantConversationTopic.Receipt);
+                    else
+                        _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
+                }
+
+                if (_conversationState.Topic == AccountingAssistantConversationTopic.Check)
                     await TryHandleGlobalChecksQuestionAsync(db, question);
-                }
                 else
-                {
-                    _conversationState.SetTopic(normalizedGlobal.Contains("تخصیص", StringComparison.Ordinal) ||
-                        normalizedGlobal.Contains("اختصاص", StringComparison.Ordinal)
-                            ? AccountingAssistantConversationTopic.Allocation
-                            : normalizedGlobal.Contains("دریافت", StringComparison.Ordinal) ||
-                              normalizedGlobal.Contains("واریز", StringComparison.Ordinal)
-                                ? AccountingAssistantConversationTopic.Receipt
-                                : AccountingAssistantConversationTopic.Payment);
                     await TryHandleGlobalFinancialOperationsQuestionAsync(db, question);
-                }
                 return;
             }
 
