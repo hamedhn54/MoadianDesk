@@ -179,7 +179,7 @@ public static class AccountingAssistantQuestionParser
         AccountingAssistantStatusScope.Definitive =>
             invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse,
         AccountingAssistantStatusScope.AwaitingResponse => invoice.IsAwaitingResponse && !invoice.IsRejected && !invoice.IsVoided,
-        AccountingAssistantStatusScope.Rejected => invoice.IsRejected,
+        AccountingAssistantStatusScope.Rejected => invoice.IsRejected && !invoice.IsVoided,
         AccountingAssistantStatusScope.Voided => invoice.IsVoided,
         AccountingAssistantStatusScope.Other =>
             !invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse,
