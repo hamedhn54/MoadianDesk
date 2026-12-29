@@ -5,6 +5,11 @@ namespace MoadianDesk.Services.AccountingAssistant;
 
 public sealed record AccountingAssistantDateRange(DateOnly FromDate, DateOnly ToDate);
 
+public sealed record AccountingAssistantDateComparison(
+    AccountingAssistantDateRange CurrentPeriod,
+    AccountingAssistantDateRange ComparisonPeriod,
+    string PeriodLabel);
+
 /// <summary>
 /// Deterministic Jalali date-range extraction for accounting questions.
 /// Returned dates are Gregorian DateOnly values because invoice IssueDate is stored that way.
@@ -27,6 +32,9 @@ public static class PersianDateRangeParser
              text.Contains("سال گذشته", StringComparison.Ordinal) ||
              text.Contains("سال قبل", StringComparison.Ordinal) ||
              text.Contains("ماه جاری", StringComparison.Ordinal) ||
+             text.Contains("این ماه", StringComparison.Ordinal) ||
+             text.Contains("این فصل", StringComparison.Ordinal) ||
+             text.Contains("پارسال", StringComparison.Ordinal) ||
              text.Contains("ماه قبل", StringComparison.Ordinal) ||
              text.Contains("ماه گذشته", StringComparison.Ordinal) ||
              text.Contains("ماه آینده", StringComparison.Ordinal) ||
@@ -37,6 +45,52 @@ public static class PersianDateRangeParser
              (text.Contains("ماه ", StringComparison.Ordinal) && MonthNames.Any(m => text.Contains(m, StringComparison.Ordinal))) ||
              Regex.IsMatch(text, @"(?<!\d)(?:13|14)\d{2}(?!\d)") ||
              Regex.IsMatch(text, @"(?<!\d)\d{4}/\d{1,2}/\d{1,2}(?!\d)"));
+    }
+
+    public static AccountingAssistantDateComparison? ParseComparison(
+        string? question, DateTime? referenceDate = null)
+    {
+        var text = Normalize(question);
+        if (!ContainsAny(text, "مقایسه", "در مقایسه", "نسبت به", "تغییر", "رشد"))
+            return null;
+
+        var comparesCurrentAndPreviousMonth =
+            ContainsAny(text, "ماه جاری", "این ماه") &&
+            ContainsAny(text, "ماه قبل", "ماه گذشته");
+        if (comparesCurrentAndPreviousMonth)
+        {
+            var current = Parse("ماه جاری", referenceDate);
+            var previous = Parse("ماه قبل", referenceDate);
+            return current is null || previous is null
+                ? null
+                : new(current, previous, "ماه جاری در مقایسه با ماه قبل");
+        }
+
+        var comparesCurrentAndPreviousQuarter =
+            ContainsAny(text, "فصل جاری", "این فصل") &&
+            ContainsAny(text, "فصل قبل", "فصل گذشته");
+        if (comparesCurrentAndPreviousQuarter)
+        {
+            var current = Parse("فصل جاری", referenceDate);
+            var previous = Parse("فصل قبل", referenceDate);
+            return current is null || previous is null
+                ? null
+                : new(current, previous, "فصل جاری در مقایسه با فصل قبل");
+        }
+
+        var comparesCurrentAndPreviousYear =
+            ContainsAny(text, "امسال", "سال جاری") &&
+            ContainsAny(text, "سال گذشته", "سال قبل", "پارسال");
+        if (comparesCurrentAndPreviousYear)
+        {
+            var current = Parse("سال جاری", referenceDate);
+            var previous = Parse("سال گذشته", referenceDate);
+            return current is null || previous is null
+                ? null
+                : new(current, previous, "سال جاری در مقایسه با سال گذشته");
+        }
+
+        return null;
     }
 
     public static AccountingAssistantDateRange? Parse(string? question, DateTime? referenceDate = null)
@@ -149,6 +203,9 @@ public static class PersianDateRangeParser
         return null;
     }
 
+    private static bool ContainsAny(string text, params string[] terms) =>
+        terms.Any(term => text.Contains(term, StringComparison.Ordinal));
+
     private static AccountingAssistantDateRange? JalaliYear(int year)
     {
         var from = ToDate(year, 1, 1);
@@ -189,6 +246,9 @@ public static class PersianDateRangeParser
     {
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
         var chars = value.Trim().Replace('ي', 'ی').Replace('ك', 'ک')
+            .Replace("این ماه", "ماه جاری", StringComparison.Ordinal)
+            .Replace("این فصل", "فصل جاری", StringComparison.Ordinal)
+            .Replace("پارسال", "سال گذشته", StringComparison.Ordinal)
             .Replace('‌', ' ').Replace('\u200c', ' ')
             .Replace('٠', '0').Replace('١', '1').Replace('٢', '2').Replace('٣', '3')
             .Replace('٤', '4').Replace('٥', '5').Replace('٦', '6').Replace('٧', '7')
