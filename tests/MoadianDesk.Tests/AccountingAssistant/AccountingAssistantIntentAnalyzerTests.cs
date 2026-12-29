@@ -74,6 +74,17 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(person.Id, result.MatchedPersonId);
     }
 
+    [Theory]
+    [InlineData("وضعیت چک‌های دریافتی شرکت پارس", true)]
+    [InlineData("سررسید چک‌های شرکت پارس", true)]
+    [InlineData("پرداخت با چک شرکت پارس", false)]
+    [InlineData("گزارش دریافت از طریق چک شرکت پارس", false)]
+    public void IsCheckRegisterQuestion_DistinguishesCheckRegisterFromCheckMethod(
+        string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(text));
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
