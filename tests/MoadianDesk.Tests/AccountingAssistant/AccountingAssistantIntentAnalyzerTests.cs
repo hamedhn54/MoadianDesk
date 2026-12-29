@@ -65,6 +65,7 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     [Theory]
     [InlineData("1234567890")]
     [InlineData("12345678901")]
+    [InlineData("123-456-7890")]
     public void Analyze_Matches_exact_person_identifiers(string identifier)
     {
         var person = new AccountingAssistantPerson(
