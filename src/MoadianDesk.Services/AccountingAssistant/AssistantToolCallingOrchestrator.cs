@@ -133,7 +133,7 @@ public sealed class AssistantToolCallingChatClient
 public sealed class AssistantToolCallingOrchestrator(AssistantReadOnlyToolRegistry registry)
 {
     private static readonly JsonElement EmptySchema = JsonDocument.Parse(
-        """{"type":"object","properties":{"query":{"type":"string","description":"عبارت جست‌وجو"},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["query"],"additionalProperties":false}""").RootElement.Clone();
+        """{"type":"object","properties":{"query":{"type":"string","description":"عبارت جست‌وجو"},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}""").RootElement.Clone();
 
     public IReadOnlyList<AssistantModelToolDefinition> GetToolDefinitions() =>
         registry.Descriptors.Select(descriptor =>
