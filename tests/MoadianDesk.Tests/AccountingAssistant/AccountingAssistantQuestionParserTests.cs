@@ -51,6 +51,18 @@ public sealed class AccountingAssistantQuestionParserTests
         Assert.Equal(AccountingAssistantStatusScope.Definitive, result.StatusScope);
     }
 
+    [Theory]
+    [InlineData("جمع مبلغ پایه کالا و خدمات صورتحساب‌های فروش شرکت نمونه تأییدشده", AccountingAssistantMetric.BaseAmount)]
+    [InlineData("جمع مالیات بر ارزش افزوده صورتحساب‌های فروش شرکت نمونه تأییدشده", AccountingAssistantMetric.VatAmount)]
+    public void Parses_invoice_base_and_VAT_metrics(string question, AccountingAssistantMetric expected)
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(question, [person]);
+
+        Assert.Equal(AccountingAssistantClarification.None, result.Clarification);
+        Assert.Equal(expected, result.Metric);
+    }
+
     [Fact]
     public void Person_with_both_roles_requires_direction_clarification()
     {
