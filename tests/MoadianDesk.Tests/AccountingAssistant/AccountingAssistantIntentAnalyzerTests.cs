@@ -20,6 +20,8 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     [InlineData("سلام، خوبی؟", AccountingAssistantIntentKind.Greeting)]
     [InlineData("صبح بخیر", AccountingAssistantIntentKind.Greeting)]
     [InlineData("قانون مهلت تایید جدول پرداخت چیست؟", AccountingAssistantIntentKind.LegalQuestion)]
+    [InlineData("امروز آخرین فرصت برای ارسال صورتحساب چه تاریخی است؟", AccountingAssistantIntentKind.LegalQuestion)]
+    [InlineData("مهلت ارسال صورتحساب تا چند روز بعد از صدور است؟", AccountingAssistantIntentKind.LegalQuestion)]
     [InlineData("مجموع صورتحساب‌های فروش را حساب کن", AccountingAssistantIntentKind.AccountingQuestion)]
     public void Analyze_ClassifiesCommonTurns(string text, AccountingAssistantIntentKind expected)
     {
