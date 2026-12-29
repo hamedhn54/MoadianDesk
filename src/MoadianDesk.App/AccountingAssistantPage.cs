@@ -150,8 +150,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // The cloud model only clarifies Persian phrasing. It receives the current
             // question and, when needed, the active person's name; it never receives
             // database rows and never calculates or executes an accounting operation.
-            if (!globalChecksRequest && !contextWasReset &&
-                intent.Kind is not AccountingAssistantIntentKind.Greeting and not AccountingAssistantIntentKind.LegalQuestion)
+            var shouldUseLanguageModel =
+                intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
+                (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue);
+
+            if (!globalChecksRequest && !contextWasReset && shouldUseLanguageModel)
             {
                 var apiKey = KiloApiKeyStore.Read();
                 if (!string.IsNullOrWhiteSpace(apiKey))
@@ -430,6 +433,39 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AddMessage("توضیح: این عدد جمع مستقیم فیلد «مانده داخلی» ذخیره‌شده در برنامه است؛ آن را با مانده تسویه سامانه یکسان در نظر نگرفته‌ام.", false);
             if (parsed.StatusScope == AccountingAssistantStatusScope.All)
                 AddMessage("این جمع شامل تمام وضعیت‌های ذخیره‌شده است؛ بنابراین وضعیت‌های باطل، ردشده و در انتظار واکنش نیز در آن حضور دارند.", false);
+
+            var asksForInvoiceDetails = normalizedQuestion.Contains("جزئیات", StringComparison.Ordinal) ||
+                normalizedQuestion.Contains("ریز", StringComparison.Ordinal) ||
+                normalizedQuestion.Contains("فهرست", StringComparison.Ordinal) ||
+                normalizedQuestion.Contains("لیست", StringComparison.Ordinal);
+            if (asksForInvoiceDetails)
+            {
+                var detailRows = selected
+                    .OrderByDescending(x => x.IssueDate)
+                    .ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal)
+                    .Take(10)
+                    .Select((invoice, index) =>
+                    {
+                        var issueDate = invoice.IssueDate is DateOnly issue
+                            ? FormatJalaliDate(issue)
+                            : "بدون تاریخ";
+                        var status = invoice.IsVoided ? "باطل‌شده" :
+                            invoice.IsRejected ? "ردشده" :
+                            invoice.IsAwaitingResponse ? "در انتظار واکنش" :
+                            invoice.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر وضعیت‌ها";
+                        return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {invoice.TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
+                    })
+                    .ToList();
+                AddMessage(
+                    detailRows.Count == 0
+                        ? "برای فیلترهای انتخاب‌شده رکوردی جهت نمایش جزئیات وجود ندارد."
+                        : "جزئیات صورتحساب‌های منطبق (حداکثر ۱۰ مورد، جدیدترین ابتدا):\n" +
+                          string.Join("\n", detailRows) +
+                          (selected.Count > detailRows.Count
+                              ? $"\nبرای مشاهده همه موارد، فیلتر تاریخ یا وضعیت را محدودتر کن. تعداد کل منطبق: {selected.Count:N0}"
+                              : string.Empty),
+                    false);
+            }
         }
         catch (UnauthorizedAccessException ex)
         {
