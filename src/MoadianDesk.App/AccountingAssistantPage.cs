@@ -1876,11 +1876,18 @@ public sealed class AccountingAssistantPage : WorkspacePage
             Margin = new Thickness(0, 4, 0, 4),
             HorizontalAlignment = isUser ? HorizontalAlignment.Left : HorizontalAlignment.Right,
             MaxWidth = 850,
-            Child = new TextBlock
+            Child = new TextBox
             {
                 Text = message,
+                IsReadOnly = true,
+                IsReadOnlyCaretVisible = true,
+                AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
                 Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)),
                 FontSize = 12.5
             }
