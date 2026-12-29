@@ -177,8 +177,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // question and, when needed, the active person's name; it never receives
             // database rows and never calculates or executes an accounting operation.
             var shouldUseLanguageModel =
-                intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
-                (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue);
+                (intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
+                 (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue)) &&
+                !AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(question);
 
             if (!globalFinancialRequest && !contextWasReset && shouldUseLanguageModel)
             {
