@@ -41,6 +41,7 @@ public static class AssistantAccountingReadTools
     private abstract class ReadTool(AssistantReadOnlyToolDescriptor descriptor) : IAssistantReadOnlyTool
     {
         public AssistantReadOnlyToolDescriptor Descriptor { get; } = descriptor;
+        public abstract Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken);
         protected static string Json<T>(T value) => JsonSerializer.Serialize(value);
     }
 
