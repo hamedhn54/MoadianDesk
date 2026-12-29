@@ -40,7 +40,8 @@ public sealed record AccountingAssistantParseResult(
     InvoiceDirection? Direction,
     AccountingAssistantMetric? Metric,
     AccountingAssistantStatusScope? StatusScope,
-    string? Error = null);
+    string? Error = null,
+    AccountingAssistantDateRange? DateRange = null);
 
 /// <summary>
 /// Deterministic Persian question parser for the first, read-only accounting assistant pilot.
@@ -147,11 +148,16 @@ public static class AccountingAssistantQuestionParser
                 "مشخص کن منظور صورتحساب‌های خرید است یا فروش.",
                 [person], person, null, metric, status);
 
-        if (ContainsAny(normalized, "امسال", "سال جاری", "سال گذشته", "ماه جاری", "ماه قبل", "فصل", "بازه زمانی") ||
-            Regex.IsMatch(normalized, @"(?<!\d)1[34-5]\d{2}(?!\d)"))
-            return Result(true, AccountingAssistantClarification.None,
-                "فیلتر بازه زمانی در این نسخه آزمایشی هنوز فعال نیست؛ برای جلوگیری از نتیجه ناقص، فعلاً درخواست را بدون قید زمانی دوباره بفرست.",
-                [person], person, direction, metric, status, "فیلتر زمانی هنوز پشتیبانی نمی‌شود.");
+        if (PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            var dateRange = PersianDateRangeParser.Parse(question);
+            if (dateRange is null)
+                return Result(true, AccountingAssistantClarification.None,
+                    "بازه زمانی را به‌طور معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا با عبارتی مثل «ماه قبل» و «فصل دوم ۱۴۰۵» مشخص کن.",
+                    [person], person, direction, metric, status, "بازه زمانی نامعتبر یا پشتیبانی‌نشده است.");
+            return Result(true, AccountingAssistantClarification.None, string.Empty,
+                [person], person, direction, metric, status, dateRange: dateRange);
+        }
 
         return Result(true, AccountingAssistantClarification.None, string.Empty,
             [person], person, direction, metric, status);
@@ -206,6 +212,7 @@ public static class AccountingAssistantQuestionParser
         bool intent, AccountingAssistantClarification clarification, string prompt,
         IReadOnlyList<AccountingAssistantPerson> candidates, AccountingAssistantPerson? person,
         InvoiceDirection? direction, AccountingAssistantMetric? metric,
-        AccountingAssistantStatusScope? status, string? error = null) =>
-        new(intent, clarification, prompt, candidates, person, direction, metric, status, error);
+        AccountingAssistantStatusScope? status, string? error = null,
+        AccountingAssistantDateRange? dateRange = null) =>
+        new(intent, clarification, prompt, candidates, person, direction, metric, status, error, dateRange);
 }
