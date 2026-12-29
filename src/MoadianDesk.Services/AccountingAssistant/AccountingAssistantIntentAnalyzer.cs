@@ -140,10 +140,10 @@ public static class AccountingAssistantIntentAnalyzer
                 .Where(value => value.Length is 10 or 11)
                 .Any(value => Regex.IsMatch(normalizedText, $@"(?<!\d){Regex.Escape(value)}(?!\d)"));
             if (identifierMatch)
-                scored.Add((person, 1.1));
+                scored.Add((person, 1.25));
         }
 
-        return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
+        return scored.OrderByDescending(x => x.Score).ThenBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
     }
 
     private static bool IsGreeting(string text) =>
