@@ -1633,8 +1633,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             : normalized.Contains("مورد سوم", StringComparison.Ordinal) || normalized.Contains("سومی", StringComparison.Ordinal) ? 3
             : normalized.Contains("مورد چهارم", StringComparison.Ordinal) ? 4
             : normalized.Contains("مورد پنجم", StringComparison.Ordinal) ? 5 : 0;
-        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : ids.Take(25).ToArray();
         var sortByAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal) || normalized.Contains("کمترین", StringComparison.Ordinal) || normalized.Contains("پایین ترین", StringComparison.Ordinal);
+        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : sortByAmount ? ids : ids.Take(25).ToArray();
         var descendingAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal);
         var lines = new List<string>();
         var captured = _conversationState.LastResultCapturedAt;
@@ -1646,14 +1646,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AccessControlContext.Demand(CompanyPermission.ViewInvoices);
                 var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
                     .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
-                foreach (var x in (sortByAmount ? (descendingAmount ? invoices.OrderByDescending(x => x.TotalAmountRial) : invoices.OrderBy(x => x.TotalAmountRial)) : invoices.OrderBy(x => Array.IndexOf(selectedIds, x.Id))))
+                foreach (var x in (sortByAmount ? (descendingAmount ? invoices.OrderByDescending(x => x.TotalAmountRial) : invoices.OrderBy(x => x.TotalAmountRial)) : invoices.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
                     lines.Add($"{lines.Count + 1}. صورتحساب {x.TaxInvoiceNumber} | {x.Person.DisplayName} | {(x.Direction == InvoiceDirection.Sales ? "فروش" : "خرید")} | تاریخ: {(x.IssueDate is DateOnly issue ? FormatJalaliDate(issue) : "ثبت نشده")} | مبلغ کل: {x.TotalAmountRial:N0} ریال | مانده داخلی: {x.InternalBalanceRial:N0} ریال | وضعیت: {(x.IsVoided ? "باطل‌شده" : x.IsRejected ? "ردشده" : x.IsAwaitingResponse ? "در انتظار واکنش" : x.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر")}");
                 break;
             case AccountingAssistantResultKind.Check:
                 AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
                 var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
                     .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
-                var checkRows = (sortByAmount ? (descendingAmount ? checks.OrderByDescending(x => x.AmountRial) : checks.OrderBy(x => x.AmountRial)) : checks.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).ToList();
+                var checkRows = (sortByAmount ? (descendingAmount ? checks.OrderByDescending(x => x.AmountRial) : checks.OrderBy(x => x.AmountRial)) : checks.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25).ToList();
                 foreach (var x in checkRows)
                     lines.Add($"{lines.Count + 1}. چک {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | صدور: {FormatJalaliDate(x.InstrumentDate)} | سررسید: {FormatJalaliDate(x.DueDate)} | بانک: {x.BankName ?? "ثبت نشده"} | وضعیت: {x.Status}");
                 break;
@@ -1664,14 +1664,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 var allocations = await db.PaymentAllocations.AsNoTracking().Include(x => x.Invoice)
                     .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
                     .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
-                foreach (var x in (sortByAmount ? (descendingAmount ? allocations.OrderByDescending(x => x.AmountRial) : allocations.OrderBy(x => x.AmountRial)) : allocations.OrderBy(x => Array.IndexOf(selectedIds, x.Id))))
+                foreach (var x in (sortByAmount ? (descendingAmount ? allocations.OrderByDescending(x => x.AmountRial) : allocations.OrderBy(x => x.AmountRial)) : allocations.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
                     lines.Add($"{lines.Count + 1}. صورتحساب {x.Invoice.TaxInvoiceNumber} | {x.FinancialTransaction.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ عملیات: {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | وضعیت تخصیص: {x.SystemStatus}{(x.IsFinanciallyReversed ? " (معکوس‌شده)" : "")}");
                 break;
             case AccountingAssistantResultKind.Transaction:
                 AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
                 var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person)
                     .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
-                foreach (var x in (sortByAmount ? (descendingAmount ? transactions.OrderByDescending(x => x.AmountRial) : transactions.OrderBy(x => x.AmountRial)) : transactions.OrderBy(x => Array.IndexOf(selectedIds, x.Id))))
+                foreach (var x in (sortByAmount ? (descendingAmount ? transactions.OrderByDescending(x => x.AmountRial) : transactions.OrderBy(x => x.AmountRial)) : transactions.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
                     lines.Add($"{lines.Count + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ: {FormatJalaliDate(x.TransactionDate)} | روش: {x.Method} | شرح: {x.Description ?? "ثبت نشده"}");
                 break;
         }
