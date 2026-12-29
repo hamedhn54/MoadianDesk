@@ -993,17 +993,26 @@ public partial class MainWindow : Window
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         page.PersonOpenRequested += OpenPersonWorkspace;
         page.CheckOpenRequested += OpenCheckManagement;
+        page.TransactionOpenRequested += OpenFinancialTransaction;
         OpenTab("دستیار اطلاعات حسابداری", "accounting-assistant", page);
     }
 
 
+
     private void OpenCheckManagement(Guid? focusCheckId = null)
     {
+        Demand(CompanyPermission.ManageChecks);
+        var key = focusCheckId.HasValue ? $"check-{focusCheckId.Value:N}" : "checks";
+        OpenTab("سوابق عملیات و چک‌ها", key,
+            new FinancialTransactionsWindow(FinancialTransactionDirection.Payment, focusCheckId, focusCheck: true));
+    }
+
+    private void OpenFinancialTransaction(Guid transactionId, FinancialTransactionDirection direction)
+    {
         Demand(CompanyPermission.ViewFinancialOperations);
-        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageChecks))
-            throw new UnauthorizedAccessException("دسترسی مشاهده فهرست چک‌ها برای این کاربر فعال نیست.");
-        var key = focusCheckId.HasValue ? $"check-management-{focusCheckId.Value:N}" : "check-management";
-        OpenTab("مدیریت چک‌ها", key, new CheckManagementPage(focusCheckId));
+        var key = $"financial-record-{transactionId:N}";
+        OpenTab(direction == FinancialTransactionDirection.Payment ? "جزئیات پرداخت" : "جزئیات دریافت",
+            key, new FinancialTransactionsWindow(direction, transactionId, focusCheck: false));
     }
 
     private void UpdateWorkspaceTabTitle(string key, string title)
