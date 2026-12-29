@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using ClosedXML.Excel;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace MoadianDesk.Services.AccountingAssistant;
 
@@ -313,8 +314,9 @@ public sealed class LegalKnowledgeBaseService
         for (var pageNumber = 1; pageNumber <= document.NumberOfPages; pageNumber++)
         {
             var page = document.GetPage(pageNumber);
-            if (!string.IsNullOrWhiteSpace(page.Text))
-                sections.Add(new ExtractedSection($"صفحه {pageNumber}", page.Text));
+            var pageText = ContentOrderTextExtractor.GetText(page);
+            if (!string.IsNullOrWhiteSpace(pageText))
+                sections.Add(new ExtractedSection($"صفحه {pageNumber}", pageText));
         }
         return sections;
     }
