@@ -45,6 +45,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
     public event Action<Guid, string>? InvoiceOpenRequested;
     public event Action<Guid, PersonRoleType>? PersonOpenRequested;
     public event Action<Guid>? CheckOpenRequested;
+    public event Action<Guid, FinancialTransactionDirection>? TransactionOpenRequested;
 
     public AccountingAssistantPage()
     {
@@ -1064,7 +1065,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? FinancialTransactionDirection.Payment
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
-        AddResultExpander("ریز عملیات مالی گزارش‌شده", transactions.Select((x, i) => $"{i + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.Person.DisplayName}").ToList());
+        AddTransactionResultExpander(transactions, "ریز عملیات مالی گزارش‌شده");
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
         SaveGlobalFilters(asksAllOperations);
     }
@@ -1418,7 +1419,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
-        AddResultExpander("ریز عملیات مالی این شخص", transactions.Select((x, i) => $"{i + 1}. {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.Description ?? "ثبت نشده"}").ToList());
+        AddTransactionResultExpander(transactions, "ریز عملیات مالی این شخص");
         SaveFinancialFilters();
         return true;
     }
@@ -1426,6 +1427,44 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
 
 
+
+
+    private void AddTransactionResultExpander(IReadOnlyList<FinancialTransaction> transactions, string title)
+    {
+        if (transactions.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var transaction in transactions.OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var open = new Button
+            {
+                Content = $"{transaction.AmountRial:N0} ریال",
+                Padding = new Thickness(4, 2, 4, 2),
+                Margin = new Thickness(2),
+                ToolTip = "بازکردن عملیات در سوابق مالی"
+            };
+            open.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                TransactionOpenRequested?.Invoke(transaction.Id, transaction.Direction);
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{FormatJalaliDate(transaction.TransactionDate)} | {transaction.Person.DisplayName} | {transaction.Method} | ",
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 11
+            });
+            row.Children.Add(open);
+            panel.Children.Add(row);
+        }
+        _conversation.Children.Add(new Expander
+        {
+            Header = $"{title} · {transactions.Count:N0} مورد · نمایش بیشتر",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            IsExpanded = false,
+            Margin = new Thickness(0, 3, 0, 8)
+        });
+    }
 
     private void AddCheckResultExpander(IReadOnlyList<CheckInstrument> checks, string title)
     {
