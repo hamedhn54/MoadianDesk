@@ -16,7 +16,9 @@ public sealed record AccountingAssistantConversationFilters(
     InvoiceDirection? InvoiceDirection = null,
     AccountingAssistantMetric? Metric = null,
     AccountingAssistantStatusScope? InvoiceStatus = null,
-    string? PaymentStatus = null);
+    string? PaymentStatus = null,
+    string? FinancialMethod = null,
+    string? CheckDateBasis = null);
 
 public enum AccountingAssistantConversationTopic
 {
