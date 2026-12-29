@@ -82,7 +82,8 @@ public static class AccountingAssistantQuestionParser
             (selectedPersonId.HasValue && ContainsAny(normalized,
                 "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "دریافت", "تسویه",
                 "تایید شده", "تأیید شده", "تاییدشده", "تأییدشده", "تایید نشده", "در انتظار واکنش",
-                "رد شده", "باطل", "همه وضعیت", "ماه", "سال", "فصل", "تاریخ", "فقط", "همین گزارش"));
+                "رد شده", "باطل", "همه وضعیت", "ماه", "سال", "فصل", "تاریخ", "فقط", "همین گزارش",
+                "جزئیات", "ریز", "فهرست", "لیست", "بیشتر", "وضعیتش"));
         // When the conversation already has a selected person, allow follow-up questions
         // to omit the words invoice/factor and inherit that entity from the active context.
         var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید") ||
