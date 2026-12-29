@@ -69,6 +69,18 @@ public sealed class AccountingAssistantPage : WorkspacePage
         DockPanel.SetDock(intro, Dock.Top);
         root.Children.Add(intro);
 
+        var legalKnowledgeButton = new Button
+        {
+            Content = "مدیریت اسناد قوانین و مقررات",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        legalKnowledgeButton.Click += (_, _) =>
+            new LegalKnowledgeBaseWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+        DockPanel.SetDock(legalKnowledgeButton, Dock.Top);
+        root.Children.Add(legalKnowledgeButton);
+
         var composer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         composer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         composer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
