@@ -462,8 +462,8 @@ public sealed class LegalKnowledgeBaseService
     }
 
     private sealed record ExtractedSection(string Location, string Text);
-    private sealed record LegalKnowledgeChunk(string Location, string Text);
-    private sealed record StoredDocumentRecord(LegalKnowledgeDocument Document, IReadOnlyList<LegalKnowledgeChunk> Chunks);
+    public sealed record LegalKnowledgeChunk(string Location, string Text);
+    public sealed record StoredDocumentRecord(LegalKnowledgeDocument Document, IReadOnlyList<LegalKnowledgeChunk> Chunks);
 }
 
 
@@ -506,5 +506,5 @@ public static class LegalKnowledgeBasePrivacySettings
         }
     }
 
-    private sealed record PrivacySettings(bool AllowOnlineSynthesis);
+    public sealed record PrivacySettings(bool AllowOnlineSynthesis);
 }
