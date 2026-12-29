@@ -24,6 +24,7 @@ public sealed record AccountingAssistantConversationFilters(
 public enum AccountingAssistantResultKind
 {
     None,
+    Invoice,
     Check,
     Allocation,
     Transaction
