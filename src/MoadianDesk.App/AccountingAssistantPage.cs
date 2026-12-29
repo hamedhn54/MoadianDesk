@@ -605,8 +605,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }).ToList();
 
             var apiKey = KiloApiKeyStore.Read();
+            var onlineSynthesisAllowed = LegalKnowledgeBasePrivacySettings.AllowOnlineSynthesis;
             var answeredByModel = false;
-            if (!string.IsNullOrWhiteSpace(apiKey))
+            if (onlineSynthesisAllowed && !string.IsNullOrWhiteSpace(apiKey))
             {
                 try
                 {
@@ -641,6 +642,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (!answeredByModel)
             {
+                if (!onlineSynthesisAllowed)
+                    AddMessage("برای حفظ حریم اسناد، ارسال گزیده‌ها به مدل آنلاین خاموش است. در مدیریت منابع قانونی می‌توانی این گزینه را به‌صورت اختیاری فعال کنی.", false);
+                else if (string.IsNullOrWhiteSpace(apiKey))
+                    AddMessage("کلید اتصال مدل آنلاین تنظیم نشده است؛ گزیده‌های مستند را بدون خلاصه‌سازی نمایش می‌دهم.", false);
+
                 var excerpts = matches.Select((match, index) =>
                     $"[منبع {index + 1}] {match.Document.Title} | {match.Location}\\n{match.Text}");
                 AddMessage("قطعات مستند مرتبط:\\n" + string.Join("\\n\\n", excerpts), false);
