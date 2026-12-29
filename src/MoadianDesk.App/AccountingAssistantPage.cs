@@ -523,6 +523,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             decimal amount = parsed.Metric.Value switch
             {
                 AccountingAssistantMetric.TotalAmount => selected.Sum(x => (decimal)x.TotalAmountRial),
+                AccountingAssistantMetric.BaseAmount => selected.Sum(x => (decimal)x.BaseAmountRial),
+                AccountingAssistantMetric.VatAmount => selected.Sum(x => (decimal)x.VatAmountRial),
                 AccountingAssistantMetric.SystemSettlementBalance => selected.Sum(x =>
                     (decimal)TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial)),
                 AccountingAssistantMetric.InternalBalance => selected.Sum(x => (decimal)x.InternalBalanceRial),
@@ -532,6 +534,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var metricTitle = parsed.Metric.Value switch
             {
                 AccountingAssistantMetric.TotalAmount => "مبلغ کل صورتحساب‌ها",
+                AccountingAssistantMetric.BaseAmount => "مبلغ پایه کالا و خدمات",
+                AccountingAssistantMetric.VatAmount => "مبلغ مالیات بر ارزش افزوده",
                 AccountingAssistantMetric.SystemSettlementBalance => "مانده تسویه سامانه با سهم مالیات",
                 AccountingAssistantMetric.InternalBalance => "مانده داخلی ثبت‌شده در برنامه",
                 _ => "مبلغ"
@@ -1136,7 +1140,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
     {
         IEnumerable<string> choices = parsed.Clarification switch
         {
-            AccountingAssistantClarification.Metric => ["مبلغ کل صورتحساب", "مانده تسویه سامانه", "مانده داخلی ثبت‌شده"],
+            AccountingAssistantClarification.Metric => ["مبلغ کل صورتحساب", "مبلغ پایه کالا و خدمات", "مبلغ مالیات بر ارزش افزوده", "مانده تسویه سامانه", "مانده داخلی ثبت‌شده"],
             AccountingAssistantClarification.Status => ["تأییدشده و قطعی", "در انتظار واکنش", "ردشده", "باطل‌شده", "سایر تأییدنشده", "همه وضعیت‌ها"],
             AccountingAssistantClarification.Direction => ["فروش", "خرید"],
             _ => []
