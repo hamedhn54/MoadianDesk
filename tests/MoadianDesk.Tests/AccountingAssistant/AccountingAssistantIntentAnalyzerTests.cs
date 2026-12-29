@@ -98,6 +98,15 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(expected, AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(text));
     }
 
+    [Theory]
+    [InlineData("کد ملی ۱۲۳۴۵۶۷۸۹۰", true)]
+    [InlineData("شماره صورتحساب 123456789012345", true)]
+    [InlineData("تاریخ ۱۴۰۵/۰۱/۰۱", false)]
+    public void ContainsLongNumericToken_PreventsSendingLongNumbersToOnlineModel(string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.ContainsLongNumericToken(text));
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
