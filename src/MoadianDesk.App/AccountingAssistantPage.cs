@@ -449,11 +449,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (normalizedQuestion.Contains("صورتحساب", StringComparison.Ordinal) ||
                 normalizedQuestion.Contains("فاکتور", StringComparison.Ordinal))
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
-            else if (normalizedQuestion.Contains("چک", StringComparison.Ordinal))
-                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
             else if (normalizedQuestion.Contains("تخصیص", StringComparison.Ordinal) ||
                      normalizedQuestion.Contains("اختصاص", StringComparison.Ordinal))
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.Allocation);
+            else if (AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalizedQuestion))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
             else if (normalizedQuestion.Contains("پرداخت", StringComparison.Ordinal))
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
             else if (normalizedQuestion.Contains("دریافت", StringComparison.Ordinal))
@@ -1003,8 +1003,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             (hasExplicitDateFilter || clearsDateFilter);
         var isAllocationFollowUp = previousTopic == AccountingAssistantConversationTopic.Allocation &&
             (hasExplicitDateFilter || clearsDateFilter);
-        var isTransactionFollowUp = previousTopic is AccountingAssistantConversationTopic.Payment or
-            AccountingAssistantConversationTopic.Receipt &&
+        var isTransactionFollowUp =
+            (previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
             (hasExplicitDateFilter || clearsDateFilter || methodFilter.HasValue);
 
         var asksChecks = AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalized) || isCheckDateFollowUp;
