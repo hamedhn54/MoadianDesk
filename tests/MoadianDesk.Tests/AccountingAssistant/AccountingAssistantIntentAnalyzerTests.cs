@@ -87,6 +87,17 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(text));
     }
 
+    [Theory]
+    [InlineData("کد ملی ۱۲۳۴۵۶۷۸۹۰", true)]
+    [InlineData("شناسه 123-456-7890", true)]
+    [InlineData("صورتحساب‌های سال ۱۴۰۵", false)]
+    [InlineData("شماره صورتحساب 123456789012345", false)]
+    public void ContainsSensitiveIdentifier_DetectsTenAndElevenDigitCodesWithoutFlaggingDates(
+        string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(text));
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
