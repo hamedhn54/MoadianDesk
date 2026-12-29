@@ -62,7 +62,9 @@ public static class PersianDateRangeParser
         if (text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal))
             year = yearMatch.Success ? year - 1 : currentYear - 1;
 
-        var hasExplicitMonthWord = text.Contains("ماه ", StringComparison.Ordinal) || yearMatch.Success;
+        var hasExplicitMonthWord = text.Contains("ماه ", StringComparison.Ordinal) || yearMatch.Success ||
+            text.Contains("امسال", StringComparison.Ordinal) || text.Contains("سال جاری", StringComparison.Ordinal) ||
+            text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal);
         var monthIndex = hasExplicitMonthWord
             ? Array.FindIndex(MonthNames, m => text.Contains(m, StringComparison.Ordinal))
             : -1;
