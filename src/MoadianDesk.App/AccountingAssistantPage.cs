@@ -1656,7 +1656,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
         var sortByAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal) || normalized.Contains("کمترین", StringComparison.Ordinal) || normalized.Contains("پایین ترین", StringComparison.Ordinal);
         if (sortByAmount) _conversationState.ResetLastResultPage();
         var descendingAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal);
-        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : sortByAmount ? ids : ids.Skip(_conversationState.LastResultPage * 25).Take(25).ToArray();
+        var ordinalIndex = (_conversationState.LastResultPage * 25) + ordinal - 1;
+        var selectedIds = ordinal > 0 && ordinalIndex < ids.Length ? new[] { ids[ordinalIndex] } : sortByAmount ? ids : ids.Skip(_conversationState.LastResultPage * 25).Take(25).ToArray();
         var lines = new List<string>();
         var captured = _conversationState.LastResultCapturedAt;
         var refreshedAt = DateTimeOffset.UtcNow;
