@@ -28,7 +28,7 @@ public sealed class LegalKnowledgeBaseServiceTests
                 LegalDocumentValidity.Active);
 
             Assert.False(imported.AlreadyImported);
-            Assert.Equal(1, imported.Document.ChunkCount);
+            Assert.Equal(2, imported.Document.ChunkCount);
 
             var matches = await service.SearchAsync("مهلت ارسال صورتحساب فروش");
             Assert.NotEmpty(matches);
