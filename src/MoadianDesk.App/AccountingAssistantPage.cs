@@ -958,7 +958,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
         var checks = await checkQuery.ToListAsync();
         if (checks.Count == 0)
         {
-            AddMessage("در کل اطلاعات شرکت، هیچ چکی ثبت نشده است.", false);
+            var emptyRangeDescription = dateRange is { } emptyRange
+                ? $"در بازه {FormatJalaliDate(emptyRange.FromDate)} تا {FormatJalaliDate(emptyRange.ToDate)} بر اساس {(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")}"
+                : "در کل اطلاعات شرکت فعال";
+            AddMessage($"{emptyRangeDescription} هیچ چکی ثبت نشده است.", false);
             return;
         }
 
@@ -1037,7 +1040,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var checks = await checkQuery.ToListAsync();
             if (checks.Count == 0)
             {
-                AddMessage($"برای «{personName}» هیچ چکی در برنامه ثبت نشده است.", false);
+                var rangeDescription = dateRange is { } emptyCheckRange
+                    ? $"در بازه {FormatJalaliDate(emptyCheckRange.FromDate)} تا {FormatJalaliDate(emptyCheckRange.ToDate)} بر اساس {(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")}"
+                    : "در کل سوابق";
+                AddMessage($"{rangeDescription} برای «{personName}» چکی ثبت نشده است.", false);
                 return true;
             }
 
@@ -1073,7 +1079,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var allocations = await allocationQuery.ToListAsync();
             if (allocations.Count == 0)
             {
-                AddMessage($"برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
+                var rangeDescription = dateRange is { } emptyAllocationRange
+                    ? $"در بازه {FormatJalaliDate(emptyAllocationRange.FromDate)} تا {FormatJalaliDate(emptyAllocationRange.ToDate)} بر اساس تاریخ عملیات"
+                    : "در کل سوابق";
+                AddMessage($"{rangeDescription} برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
                 return true;
             }
 
@@ -1129,7 +1138,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             .ToListAsync();
         if (transactions.Count == 0)
         {
-            AddMessage($"برای «{personName}» هیچ عملیات {(asksPayment ? "پرداخت" : "دریافت")} ثبت نشده است.", false);
+            var rangeDescription = dateRange is { } emptyTransactionRange
+                ? $"در بازه {FormatJalaliDate(emptyTransactionRange.FromDate)} تا {FormatJalaliDate(emptyTransactionRange.ToDate)}"
+                : "در کل سوابق";
+            AddMessage($"{rangeDescription} برای «{personName}» عملیات {(asksPayment ? "پرداخت" : "دریافت")} ثبت نشده است.", false);
             return true;
         }
 
