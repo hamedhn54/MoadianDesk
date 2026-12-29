@@ -298,27 +298,39 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (!globalFinancialRequest && !contextWasReset && shouldUseLanguageModel)
             {
-                var apiKey = KiloApiKeyStore.Read();
-                if (!string.IsNullOrWhiteSpace(apiKey))
+                try
                 {
-                    try
+                    var modelSettings = AssistantModelSettingsStore.Read();
+                    var apiKey = modelSettings.Mode == AssistantModelMode.Online ? KiloApiKeyStore.Read() : null;
+                    var provider = new AssistantModelProviderFactory().CreateSelected(apiKey);
+                    var activePersonName = _lastPersonId.HasValue
+                        ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                        : null;
+                    var modelContext = string.IsNullOrWhiteSpace(activePersonName)
+                        ? "زمینه شخص یا شرکت قبلی وجود ندارد."
+                        : $"زمینه مکالمه: شخص/شرکت «{activePersonName}». فقط برای ارجاع‌های روشن مثل «این شرکت» از آن استفاده کن.";
+                    var normalizedByModel = await provider.CompleteAsync(
+                    [
+                        ("system", """
+                            تو مفسر زبان فارسی برای دستیار حسابداری هستی.
+                            فقط درخواست کاربر را به یک عبارت کوتاه و روشن برای تحلیلگر داخلی برنامه بازنویسی کن.
+                            هیچ نام، عدد، تاریخ، مبلغ، وضعیت، فیلتر یا شرطی را تغییر نده و چیزی اضافه نکن.
+                            اگر پیام سلام، گفت‌وگوی عمومی، متن آزاد یا درخواست غیرحسابداری است، آن را به همان شکل برگردان؛ آن را به پرسش صورتحساب تبدیل نکن.
+                            اگر درخواست مبهم است، ابهام را حفظ کن و حدس نزن.
+                            فقط متن بازنویسی‌شده را برگردان؛ بدون مقدمه و توضیح.
+                            """),
+                        ("user", $"{modelContext}\nمتن کاربر: {question}")
+                    ]);
+                    if (!string.IsNullOrWhiteSpace(normalizedByModel) && normalizedByModel.Length <= 1200)
                     {
-                        var activePersonName = _lastPersonId.HasValue
-                            ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
-                            : null;
-                        var normalizedByModel = await new KiloGatewayChatClient()
-                            .NormalizeQuestionAsync(apiKey, question, activePersonName);
-                        if (!string.IsNullOrWhiteSpace(normalizedByModel))
-                        {
-                            interpretedQuestion = normalizedByModel;
-                            intent = AccountingAssistantIntentAnalyzer.Analyze(
-                                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
-                        }
+                        interpretedQuestion = normalizedByModel.Trim().Trim('"', '«', '»');
+                        intent = AccountingAssistantIntentAnalyzer.Analyze(
+                            interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
                     }
-                    catch
-                    {
-                        AddMessage("ارتباط با مدل هوش مصنوعی برقرار نشد؛ پرسش را با قواعد داخلی برنامه بررسی می‌کنم.", false);
-                    }
+                }
+                catch
+                {
+                    AddMessage("مدل زبانی انتخاب‌شده در دسترس نبود؛ درخواست را با قواعد داخلی بررسی می‌کنم.", false);
                 }
             }
 
