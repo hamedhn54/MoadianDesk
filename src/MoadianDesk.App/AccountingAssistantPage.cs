@@ -968,6 +968,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => (decimal)x.AmountRial))} ریال\n" +
                 $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => (decimal)x.AmountRial))} ریال",
                 false);
+            AddResultExpander("ریز تخصیص‌های گزارش‌شده", allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Select((x, i) => $"{i + 1}. {x.Invoice.TaxInvoiceNumber} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | {x.SystemStatus}").ToList());
             SaveGlobalFilters();
             return;
         }
@@ -1056,6 +1057,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? FinancialTransactionDirection.Payment
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
+        AddResultExpander("ریز عملیات مالی گزارش‌شده", transactions.Select((x, i) => $"{i + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.PersonId}").ToList());
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
         SaveGlobalFilters(asksAllOperations);
     }
@@ -1149,6 +1151,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? $"\nبازه شمسی: {FormatJalaliDate(globalRange.FromDate)} تا {FormatJalaliDate(globalRange.ToDate)} ({(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")})"
             : "\nبازه زمانی: کل سوابق";
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        AddResultExpander("ریز چک‌های گزارش‌شده", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | {x.PersonId} | سررسید {FormatJalaliDate(x.DueDate)} | {x.Status}").ToList());
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
         SaveGlobalCheckFilters();
     }
@@ -1285,6 +1288,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"\nبازه شمسی: {FormatJalaliDate(checkSelectedRange.FromDate)} تا {FormatJalaliDate(checkSelectedRange.ToDate)} ({(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")})"
                 : "\nبازه زمانی: کل سوابق";
             AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+            AddResultExpander("ریز چک‌های این شخص", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | صدور {FormatJalaliDate(x.InstrumentDate)} | سررسید {FormatJalaliDate(x.DueDate)} | {x.BankName ?? "ثبت نشده"} | {x.Status}").ToList());
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
             SaveFinancialFilters();
             return true;
@@ -1331,6 +1335,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     : "\nبازه زمانی: کل سوابق"),
                 false);
             AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
+            AddResultExpander("ریز تخصیص‌های این شخص", allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Select((x, i) => $"{i + 1}. {x.Invoice.TaxInvoiceNumber} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | {x.SystemStatus}").ToList());
             SaveFinancialFilters();
             return true;
         }
@@ -1406,10 +1411,38 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        AddResultExpander("ریز عملیات مالی این شخص", transactions.Select((x, i) => $"{i + 1}. {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.Description ?? "ثبت نشده"}").ToList());
         SaveFinancialFilters();
         return true;
     }
 
+
+
+    private void AddResultExpander(string title, IReadOnlyList<string> rows)
+    {
+        if (rows.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var row in rows.Take(25))
+            panel.Children.Add(new TextBlock
+            {
+                Text = row,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(4, 5, 4, 5),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(48, 62, 78))
+            });
+        if (rows.Count > 25)
+            panel.Children.Add(new TextBlock { Text = $"۲۵ ردیف از {rows.Count:N0} مورد نمایش داده شده؛ برای سایر موارد از پرسش‌های پیگیری دستیار استفاده کن.", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 8, 4, 4) });
+        var expander = new Expander
+        {
+            Header = $"{title} · {rows.Count:N0} مورد · نمایش بیشتر",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            IsExpanded = false,
+            Margin = new Thickness(0, 3, 0, 8),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        _conversation.Children.Add(expander);
+    }
 
     private async Task<bool> TryHandleResultFollowUpAsync(MoadianDbContext db, string question)
     {
