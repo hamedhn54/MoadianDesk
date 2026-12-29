@@ -30,6 +30,8 @@ public static class PersianDateRangeParser
              text.Contains("ماه قبل", StringComparison.Ordinal) ||
              text.Contains("ماه گذشته", StringComparison.Ordinal) ||
              text.Contains("فصل", StringComparison.Ordinal) ||
+             text.Contains("نیمه اول", StringComparison.Ordinal) ||
+             text.Contains("نیمه دوم", StringComparison.Ordinal) ||
              (text.Contains("ماه ", StringComparison.Ordinal) && MonthNames.Any(m => text.Contains(m, StringComparison.Ordinal))) ||
              Regex.IsMatch(text, @"(?<!\d)(?:13|14)\d{2}(?!\d)") ||
              Regex.IsMatch(text, @"(?<!\d)\d{4}/\d{1,2}/\d{1,2}(?!\d)"));
@@ -87,22 +89,41 @@ public static class PersianDateRangeParser
             return JalaliMonth(monthYear, month);
         }
 
-        var seasonMatch = Regex.Match(text, @"فصل\s*(?<season>اول|دوم|سوم|چهارم|1|2|3|4|یک|دو|سه|چهار)");
+        var halfMatch = Regex.Match(text, @"نیمه\s*(?<half>اول|دوم|1|2)");
+        if (halfMatch.Success)
+        {
+            var firstMonth = halfMatch.Groups["half"].Value is "اول" or "1" ? 1 : 7;
+            var endMonth = firstMonth + 5;
+            var from = ToDate(year, firstMonth, 1);
+            var to = ToDate(year, endMonth, Calendar.GetDaysInMonth(year, endMonth));
+            return from is null || to is null ? null : new(from.Value, to.Value);
+        }
+
+        var seasonMatch = Regex.Match(text, @"فصل\s*(?<season>اول|دوم|سوم|چهارم|1|2|3|4|یک|دو|سه|چهار|جاری|قبل|گذشته)");
         if (seasonMatch.Success)
         {
-            var season = seasonMatch.Groups["season"].Value switch
+            var seasonName = seasonMatch.Groups["season"].Value;
+            var seasonYear = yearMatch.Success ? year : currentYear;
+            var season = seasonName switch
             {
                 "اول" or "1" or "یک" => 1,
                 "دوم" or "2" or "دو" => 2,
                 "سوم" or "3" or "سه" => 3,
                 "چهارم" or "4" or "چهار" => 4,
+                "جاری" => (Calendar.GetMonth(now) - 1) / 3 + 1,
+                "قبل" or "گذشته" => (Calendar.GetMonth(now) - 1) / 3,
                 _ => 0
             };
+            if (season == 0 && seasonName is "قبل" or "گذشته")
+            {
+                season = 4;
+                seasonYear--;
+            }
             if (season == 0) return null;
             var firstMonth = (season - 1) * 3 + 1;
-            var from = ToDate(year, firstMonth, 1);
+            var from = ToDate(seasonYear, firstMonth, 1);
             var endMonth = firstMonth + 2;
-            var to = ToDate(year, endMonth, Calendar.GetDaysInMonth(year, endMonth));
+            var to = ToDate(seasonYear, endMonth, Calendar.GetDaysInMonth(seasonYear, endMonth));
             return from is null || to is null ? null : new(from.Value, to.Value);
         }
 
