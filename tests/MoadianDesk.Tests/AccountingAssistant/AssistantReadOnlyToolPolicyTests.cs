@@ -25,6 +25,8 @@ public sealed class AssistantReadOnlyToolPolicyTests
     [InlineData("void_transaction")]
     [InlineData("allocate_invoice")]
     [InlineData("execute_sql")]
+    [InlineData("read_sql")]
+    [InlineData("read_command")]
     [InlineData("run_command")]
     public void Rejects_mutating_or_unbounded_tool_names(string name) =>
         Assert.False(_policy.IsAllowed(name));
