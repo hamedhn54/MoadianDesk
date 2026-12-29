@@ -234,6 +234,20 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return;
             }
 
+            // An unmatched national/economic identifier must never fall back to the
+            // previously active person. Keep the request pending for an explicit name.
+            if (!intent.MatchedPersonId.HasValue &&
+                AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(interpretedQuestion))
+            {
+                _conversationState.ClearEntityContext();
+                _conversationState.ClearFilters();
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.None);
+                _pendingQuestion = question;
+                _pendingPersonId = null;
+                AddMessage("این کد ملی/شناسه ملی با هیچ پرونده‌ای در شرکت فعال تطبیق داده نشد. کد را بررسی کن یا نام شخص/شرکت را بفرست تا همین درخواست را با پرونده درست ادامه بدهم.", false);
+                return;
+            }
+
             // If the user names a company but the partial/full name did not match,
             // do not silently reuse the previous company. Keep the original request
             // pending so the next message containing only the company name completes it.
