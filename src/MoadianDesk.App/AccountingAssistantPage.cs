@@ -136,9 +136,23 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
             await using var db = MoadianDatabase.CreateContext();
-            var personRows = await db.Persons.AsNoTracking().Include(x => x.Roles).ToListAsync();
+            var personRows = await db.Persons.AsNoTracking()
+                .Include(x => x.Roles)
+                .Include(x => x.Identifiers)
+                .ToListAsync();
             var people = personRows.Select(x =>
-                new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
+                new AccountingAssistantPerson(
+                    x.Id,
+                    x.DisplayName,
+                    x.Roles.Select(r => r.Role).ToList(),
+                    x.Identifiers.Select(identifier =>
+                        string.IsNullOrWhiteSpace(identifier.NormalizedValue)
+                            ? identifier.Value
+                            : identifier.NormalizedValue)
+                        .Where(value => !string.IsNullOrWhiteSpace(value))
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList()))
+                .ToList();
 
             var interpretedQuestion = question;
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
