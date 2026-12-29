@@ -87,12 +87,16 @@ public sealed class AssistantModelProviderFactory
 public sealed class KiloGatewayModelProvider : IAssistantModelProvider, IAssistantToolCallingModelProvider
 {
     private readonly KiloGatewayChatClient _client;
+    private readonly AssistantToolCallingChatClient _toolClient;
     private readonly string? _apiKey;
 
     public KiloGatewayModelProvider(string? apiKey, HttpClient? httpClient = null)
     {
         _apiKey = apiKey;
         _client = new KiloGatewayChatClient(httpClient);
+        _toolClient = new AssistantToolCallingChatClient(
+            new Uri("https://ai-gateway.kilo.ai/api/v1/chat/completions"),
+            KiloGatewayChatClient.ModelId, apiKey, httpClient);
     }
 
     public string DisplayName => "Nemotron · Kilo Gateway";
@@ -114,10 +118,7 @@ public sealed class KiloGatewayModelProvider : IAssistantModelProvider, IAssista
     {
         if (string.IsNullOrWhiteSpace(_apiKey))
             throw new InvalidOperationException("کلید اتصال مدل آنلاین تنظیم نشده است.");
-        var client = new AssistantToolCallingChatClient(
-            new Uri("https://ai-gateway.kilo.ai/api/v1/chat/completions"),
-            KiloGatewayChatClient.ModelId, _apiKey, null);
-        return client.CompleteAsync(messages, tools, cancellationToken);
+        return _toolClient.CompleteAsync(messages, tools, cancellationToken);
     }
 }
 
