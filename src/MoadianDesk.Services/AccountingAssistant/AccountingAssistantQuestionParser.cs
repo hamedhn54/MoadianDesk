@@ -29,7 +29,7 @@ public enum AccountingAssistantClarification
     Direction
 }
 
-public sealed record AccountingAssistantPerson(Guid Id, string DisplayName, IReadOnlyList<PersonRoleType> Roles);
+public sealed record AccountingAssistantPerson(Guid Id, string DisplayName, IReadOnlyList<PersonRoleType> Roles, IReadOnlyList<string>? Identifiers = null);
 
 public sealed record AccountingAssistantParseResult(
     bool IsInvoiceTotalIntent,
