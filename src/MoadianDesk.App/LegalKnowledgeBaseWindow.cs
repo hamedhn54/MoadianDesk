@@ -24,6 +24,13 @@ public sealed class LegalKnowledgeBaseWindow : Window
         GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
         MinHeight = 210
     };
+    private readonly CheckBox _allowOnlineSynthesis = new()
+    {
+        Content = "اجازه ارسال حداکثر ۵ گزیده مرتبط از اسناد به مدل آنلاین Kilo برای خلاصه‌سازی",
+        IsChecked = LegalKnowledgeBasePrivacySettings.AllowOnlineSynthesis,
+        Margin = new Thickness(0, 10, 0, 0),
+        ToolTip = "فایل کامل اسناد و اطلاعات حسابداری ارسال نمی‌شود. حالت پیش‌فرض خاموش است."
+    };
     private readonly TextBlock _status = new()
     {
         TextWrapping = TextWrapping.Wrap,
@@ -107,6 +114,9 @@ public sealed class LegalKnowledgeBaseWindow : Window
         actions.Children.Add(update);
         actions.Children.Add(delete);
         bottom.Children.Add(actions);
+        _allowOnlineSynthesis.Checked += (_, _) => SavePrivacySetting(true);
+        _allowOnlineSynthesis.Unchecked += (_, _) => SavePrivacySetting(false);
+        bottom.Children.Add(_allowOnlineSynthesis);
         bottom.Children.Add(_status);
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
@@ -286,6 +296,21 @@ public sealed class LegalKnowledgeBaseWindow : Window
         _referenceNumber.Clear();
         _issueDate.Clear();
         _validity.SelectedIndex = 0;
+    }
+
+    private void SavePrivacySetting(bool enabled)
+    {
+        try
+        {
+            LegalKnowledgeBasePrivacySettings.AllowOnlineSynthesis = enabled;
+            _status.Text = enabled
+                ? "خلاصه‌سازی آنلاین فعال شد؛ فقط گزیده‌های مرتبط ارسال می‌شوند."
+                : "ارسال گزیده‌های اسناد به مدل آنلاین غیرفعال شد.";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "ذخیره تنظیم حریم خصوصی انجام نشد: " + ex.Message;
+        }
     }
 
     private void SetBusy(bool busy, string? message = null)
