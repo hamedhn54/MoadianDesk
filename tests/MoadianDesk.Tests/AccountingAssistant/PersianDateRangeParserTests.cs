@@ -50,6 +50,31 @@ public sealed class PersianDateRangeParserTests
     }
 
     [Fact]
+    public void Parses_current_and_previous_quarters_using_reference_date()
+    {
+        var reference = Calendar.ToDateTime(1405, 7, 10, 12, 0, 0, 0);
+        var current = PersianDateRangeParser.Parse("فصل جاری", reference);
+        var previous = PersianDateRangeParser.Parse("فصل قبل", reference);
+
+        Assert.NotNull(current);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 7, 1, 0, 0, 0, 0)), current!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 9, 30, 0, 0, 0, 0)), current.ToDate);
+        Assert.NotNull(previous);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 4, 1, 0, 0, 0, 0)), previous!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 6, 31, 0, 0, 0, 0)), previous.ToDate);
+    }
+
+    [Fact]
+    public void Parses_second_half_of_explicit_Jalali_year()
+    {
+        var result = PersianDateRangeParser.Parse("نیمه دوم سال ۱۴۰۵");
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 7, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 12, Calendar.GetDaysInMonth(1405, 12), 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
     public void Parses_previous_month_using_supplied_reference_date()
     {
         var reference = Calendar.ToDateTime(1405, 1, 10, 12, 0, 0, 0);
