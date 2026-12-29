@@ -188,7 +188,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 _conversationState.SetScope(AccountingAssistantConversationScope.Global);
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
                 _conversationState.SetFilters(new AccountingAssistantConversationFilters());
-                await TryHandleGlobalChecksQuestionAsync(db);
+                await TryHandleGlobalChecksQuestionAsync(db, question);
                 return;
             }
 
@@ -490,12 +490,47 @@ public sealed class AccountingAssistantPage : WorkspacePage
         return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
     }
 
-    private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db)
+    private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db, string question)
     {
         AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
         static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
-        var checks = await db.CheckInstruments.AsNoTracking().ToListAsync();
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        AccountingAssistantDateRange? dateRange = null;
+        if (PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            dateRange = PersianDateRangeParser.Parse(question);
+            if (dateRange is null)
+            {
+                AddMessage("بازه زمانی را معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا «ماه قبل» مشخص کن.", false);
+                return;
+            }
+
+            var useDueDate = normalized.Contains("سررسید", StringComparison.Ordinal) ||
+                normalized.Contains("موعد", StringComparison.Ordinal);
+            var useInstrumentDate = normalized.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+                normalized.Contains("تاریخ چک", StringComparison.Ordinal);
+            if (!useDueDate && !useInstrumentDate)
+            {
+                _pendingQuestion = question;
+                _pendingPersonId = null;
+                AddMessage("بازه زمانی چک‌ها را بر اساس کدام تاریخ بررسی کنم؟", false);
+                AddChoiceButton("تاریخ سررسید");
+                AddChoiceButton("تاریخ صدور");
+                return;
+            }
+        }
+
+        var checkQuery = db.CheckInstruments.AsNoTracking();
+        if (dateRange is { } selectedRange)
+        {
+            var useDueDate = normalized.Contains("سررسید", StringComparison.Ordinal) ||
+                normalized.Contains("موعد", StringComparison.Ordinal);
+            checkQuery = useDueDate
+                ? checkQuery.Where(x => x.DueDate >= selectedRange.FromDate && x.DueDate <= selectedRange.ToDate)
+                : checkQuery.Where(x => x.InstrumentDate >= selectedRange.FromDate && x.InstrumentDate <= selectedRange.ToDate);
+        }
+        var checks = await checkQuery.ToListAsync();
         if (checks.Count == 0)
         {
             AddMessage("در کل اطلاعات شرکت، هیچ چکی ثبت نشده است.", false);
@@ -513,7 +548,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
         }
 
-        AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        var dateDescription = dateRange is { } globalRange
+            ? $"\nبازه شمسی: {FormatJalaliDate(globalRange.FromDate)} تا {FormatJalaliDate(globalRange.ToDate)} ({(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")})"
+            : "\nبازه زمانی: کل سوابق";
+        AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
     }
 
