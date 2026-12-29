@@ -58,7 +58,8 @@ public static class AccountingAssistantIntentAnalyzer
         if (IsGreeting(normalized))
             return new(AccountingAssistantIntentKind.Greeting, normalized);
 
-        if (ContainsAny(normalized, "قانون", "بخشنامه", "مقررات", "مهلت", "تبصره",
+        if (ContainsAny(normalized, "قانون", "قانونی", "بخشنامه", "مقررات", "مهلت", "تبصره",
+                "آخرین فرصت", "فرصت ارسال", "آخرین روز ارسال", "تا چند روز", "چند روز فرصت",
                 "تایید جدول پرداخت", "تایید یا رد", "رد جدول پرداخت", "سامانه مودیان"))
             return new(AccountingAssistantIntentKind.LegalQuestion, normalized);
 
