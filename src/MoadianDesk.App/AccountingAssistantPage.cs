@@ -512,6 +512,22 @@ public sealed class AccountingAssistantPage : WorkspacePage
     }
 
 
+    private static FinancialTransactionMethod? ParseFinancialTransactionMethod(string normalized) 
+    {
+        if (normalized.Contains("با چک", StringComparison.Ordinal) ||
+            normalized.Contains("از طریق چک", StringComparison.Ordinal) ||
+            normalized.Contains("چکی", StringComparison.Ordinal))
+            return FinancialTransactionMethod.Check;
+        if (normalized.Contains("انتقال بانکی", StringComparison.Ordinal) ||
+            normalized.Contains("حواله بانکی", StringComparison.Ordinal))
+            return FinancialTransactionMethod.BankTransfer;
+        if (normalized.Contains("تهاتر", StringComparison.Ordinal))
+            return FinancialTransactionMethod.Setoff;
+        if (normalized.Contains("اعتبار اسنادی", StringComparison.Ordinal))
+            return FinancialTransactionMethod.LetterOfCredit;
+        return null;
+    }
+
     private static string FormatJalaliDate(DateOnly date)
     {
         var calendar = new PersianCalendar();
@@ -606,6 +622,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
+        var methodFilter = ParseFinancialTransactionMethod(normalized);
+        if (methodFilter.HasValue)
+            transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
 
         var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ToListAsync();
         if (transactions.Count == 0)
@@ -860,6 +879,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
+        var methodFilter = ParseFinancialTransactionMethod(normalized);
+        if (methodFilter.HasValue)
+            transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
         var transactions = await transactionQuery
             .OrderBy(x => x.TransactionDate)
             .ToListAsync();
