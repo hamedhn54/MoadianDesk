@@ -116,6 +116,55 @@ public sealed class AccountingAssistantQuestionParserTests
         Assert.Equal(1405, calendar.GetYear(result.DateRange.ToDate.ToDateTime(TimeOnly.MinValue)));
     }
     [Fact]
+    public void Follow_up_status_change_inherits_person_direction_metric_and_date_range()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var calendar = new PersianCalendar();
+        var from = DateOnly.FromDateTime(calendar.ToDateTime(1405, 1, 1, 0, 0, 0, 0));
+        var to = DateOnly.FromDateTime(calendar.ToDateTime(1405, 1, 31, 0, 0, 0, 0));
+        var previous = new AccountingAssistantConversationFilters(
+            FromDate: from,
+            ToDate: to,
+            InvoiceDirection: InvoiceDirection.Sales,
+            Metric: AccountingAssistantMetric.TotalAmount,
+            InvoiceStatus: AccountingAssistantStatusScope.Definitive);
+
+        var result = AccountingAssistantQuestionParser.Parse(
+            "فقط در انتظار واکنش", [person], person.Id, previous);
+
+        Assert.Null(result.Error);
+        Assert.Equal(person.Id, result.Person?.Id);
+        Assert.Equal(InvoiceDirection.Sales, result.Direction);
+        Assert.Equal(AccountingAssistantMetric.TotalAmount, result.Metric);
+        Assert.Equal(AccountingAssistantStatusScope.AwaitingResponse, result.StatusScope);
+        Assert.Equal(new AccountingAssistantDateRange(from, to), result.DateRange);
+    }
+
+    [Fact]
+    public void Follow_up_can_explicitly_clear_the_previous_date_filter()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var calendar = new PersianCalendar();
+        var from = DateOnly.FromDateTime(calendar.ToDateTime(1405, 1, 1, 0, 0, 0, 0));
+        var to = DateOnly.FromDateTime(calendar.ToDateTime(1405, 1, 31, 0, 0, 0, 0));
+        var previous = new AccountingAssistantConversationFilters(
+            FromDate: from,
+            ToDate: to,
+            InvoiceDirection: InvoiceDirection.Sales,
+            Metric: AccountingAssistantMetric.TotalAmount,
+            InvoiceStatus: AccountingAssistantStatusScope.Definitive);
+
+        var result = AccountingAssistantQuestionParser.Parse(
+            "کل سوابق", [person], person.Id, previous);
+
+        Assert.Null(result.Error);
+        Assert.Null(result.DateRange);
+        Assert.Equal(InvoiceDirection.Sales, result.Direction);
+        Assert.Equal(AccountingAssistantMetric.TotalAmount, result.Metric);
+        Assert.Equal(AccountingAssistantStatusScope.Definitive, result.StatusScope);
+    }
+
+    [Fact]
     public void Definitive_status_excludes_awaiting_rejected_and_voided_invoices()
     {
         var definitive = new Invoice { IsEligibleForDefinitiveBalance = true };
