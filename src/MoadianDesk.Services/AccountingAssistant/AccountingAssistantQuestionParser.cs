@@ -165,7 +165,7 @@ public static class AccountingAssistantQuestionParser
             PersianDateRangeParser.ContainsDateFilter(question))
         {
             return Result(true, AccountingAssistantClarification.None,
-                "این نوع مقایسه را به‌صورت خودکار تشخیص ندادم. فعلاً مقایسه «ماه جاری با ماه قبل»، «فصل جاری با فصل قبل» و «سال جاری با سال گذشته» پشتیبانی می‌شود. برای دو بازه دیگر، تاریخ شروع و پایان هر دو دوره را مشخص کن.",
+                "این نوع مقایسه را به‌صورت خودکار تشخیص ندادم. فعلاً مقایسه «ماه جاری با ماه قبل»، «فصل جاری با فصل قبل» و «سال جاری با سال گذشته» پشتیبانی می‌شود. مقایسه سفارشی دو بازه دیگر هنوز پشتیبانی نمی‌شود؛ فعلاً هر دوره را جداگانه گزارش بگیر.",
                 [person], person, direction, metric, status, "بازه مقایسه پشتیبانی نمی‌شود.");
         }
         AccountingAssistantDateRange? dateRange = comparisonRange?.CurrentPeriod;
