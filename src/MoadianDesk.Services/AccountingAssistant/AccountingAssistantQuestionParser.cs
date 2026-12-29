@@ -5,6 +5,7 @@ namespace MoadianDesk.Services.AccountingAssistant;
 
 public enum AccountingAssistantMetric
 {
+    InvoiceCount,
     TotalAmount,
     AmountBreakdown,
     BaseAmount,
@@ -81,7 +82,7 @@ public static class AccountingAssistantQuestionParser
         AccountingAssistantConversationFilters? previousFilters = null)
     {
         var normalized = Normalize(question);
-        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن") ||
+        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "تعداد", "چند", "حساب کن", "محاسبه کن") ||
             (selectedPersonId.HasValue && ContainsAny(normalized,
                 "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "دریافت", "تسویه",
                 "تایید شده", "تأیید شده", "تاییدشده", "تأییدشده", "تایید نشده", "در انتظار واکنش",
@@ -193,6 +194,8 @@ public static class AccountingAssistantQuestionParser
 
     private static AccountingAssistantMetric? ParseMetric(string text)
     {
+        if (ContainsAny(text, "تعداد صورتحساب", "تعداد فاکتور", "چند صورتحساب", "چند فاکتور"))
+            return AccountingAssistantMetric.InvoiceCount;
         if (ContainsAny(text, "تفکیک مبلغ", "تفکیک مبالغ", "تفکیک پایه و مالیات",
                 "مبلغ پایه و ارزش افزوده", "مبلغ پایه و مالیات", "پایه و مالیات بر ارزش افزوده"))
             return AccountingAssistantMetric.AmountBreakdown;
