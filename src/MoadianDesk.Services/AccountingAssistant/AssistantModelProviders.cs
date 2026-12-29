@@ -1,0 +1,183 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace MoadianDesk.Services.AccountingAssistant;
+
+public enum AssistantModelMode
+{
+    Online,
+    Offline
+}
+
+public sealed record AssistantModelSettings(
+    AssistantModelMode Mode = AssistantModelMode.Online,
+    string LocalEndpoint = "http://127.0.0.1:1234/v1/chat/completions",
+    string LocalModel = "local-model");
+
+public interface IAssistantModelProvider
+{
+    string DisplayName { get; }
+    Task<string> CompleteAsync(
+        IReadOnlyList<(string Role, string Content)> messages,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Per-Windows-user model selection. No API secrets are stored here.</summary>
+public static class AssistantModelSettingsStore
+{
+    private static readonly object Sync = new();
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MoadianDesk", "assistant-model.json");
+
+    public static AssistantModelSettings Read()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                if (!File.Exists(SettingsPath)) return new AssistantModelSettings();
+                var json = File.ReadAllText(SettingsPath);
+                return JsonSerializer.Deserialize<AssistantModelSettings>(json)
+                    ?? new AssistantModelSettings();
+            }
+            catch
+            {
+                return new AssistantModelSettings();
+            }
+        }
+    }
+
+    public static void Save(AssistantModelSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Uri.TryCreate(settings.LocalEndpoint, UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme is not ("http" or "https") ||
+            string.IsNullOrWhiteSpace(settings.LocalModel))
+            throw new ArgumentException("نشانی سرویس محلی یا شناسه مدل معتبر نیست.", nameof(settings));
+
+        lock (Sync)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            var temporaryPath = SettingsPath + ".tmp";
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings));
+            File.Move(temporaryPath, SettingsPath, overwrite: true);
+        }
+    }
+}
+
+public sealed class AssistantModelProviderFactory
+{
+    private readonly HttpClient? _httpClient;
+
+    public AssistantModelProviderFactory(HttpClient? httpClient = null) => _httpClient = httpClient;
+
+    public IAssistantModelProvider CreateSelected()
+    {
+        var settings = AssistantModelSettingsStore.Read();
+        return settings.Mode switch
+        {
+            AssistantModelMode.Offline => new LocalOpenAiCompatibleProvider(settings, _httpClient),
+            _ => new KiloGatewayModelProvider(_httpClient)
+        };
+    }
+}
+
+public sealed class KiloGatewayModelProvider : IAssistantModelProvider
+{
+    private readonly KiloGatewayChatClient _client;
+
+    public KiloGatewayModelProvider(HttpClient? httpClient = null) =>
+        _client = new KiloGatewayChatClient(httpClient);
+
+    public string DisplayName => "Nemotron · Kilo Gateway";
+
+    public Task<string> CompleteAsync(
+        IReadOnlyList<(string Role, string Content)> messages,
+        CancellationToken cancellationToken = default)
+    {
+        var key = KiloApiKeyStore.Read();
+        if (string.IsNullOrWhiteSpace(key))
+            throw new InvalidOperationException("کلید اتصال مدل آنلاین تنظیم نشده است.");
+        return _client.CompleteAsync(key, messages, 2200, cancellationToken);
+    }
+}
+
+/// <summary>
+/// OpenAI-compatible local endpoint (for example LM Studio or Ollama's OpenAI API).
+/// The endpoint is loopback-only by default; no request is sent to a cloud service.
+/// </summary>
+public sealed class LocalOpenAiCompatibleProvider : IAssistantModelProvider
+{
+    private readonly AssistantModelSettings _settings;
+    private readonly HttpClient _httpClient;
+
+    public LocalOpenAiCompatibleProvider(AssistantModelSettings settings, HttpClient? httpClient = null)
+    {
+        _settings = settings;
+        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+    }
+
+    public string DisplayName => $"مدل محلی · {_settings.LocalModel}";
+
+    public async Task<string> CompleteAsync(
+        IReadOnlyList<(string Role, string Content)> messages,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Uri.TryCreate(_settings.LocalEndpoint, UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme is not ("http" or "https"))
+            throw new InvalidOperationException("نشانی مدل محلی معتبر نیست.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Content = new StringContent(JsonSerializer.Serialize(new
+        {
+            model = _settings.LocalModel,
+            messages = messages.Select(x => new { role = x.Role, content = x.Content }),
+            temperature = 0.7,
+            max_tokens = 2200,
+            stream = false
+        }), Encoding.UTF8, "application/json");
+
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"مدل محلی پاسخ موفق نداد (HTTP {(int)response.StatusCode}).");
+
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        if (root.TryGetProperty("choices", out var choices) &&
+            choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 &&
+            choices[0].TryGetProperty("message", out var message) &&
+            message.TryGetProperty("content", out var content))
+        {
+            var answer = content.ValueKind == JsonValueKind.String ? content.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(answer)) return answer.Trim();
+        }
+
+        if (root.TryGetProperty("response", out var responseText) &&
+            responseText.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(responseText.GetString()))
+            return responseText.GetString()!.Trim();
+
+        throw new InvalidOperationException("پاسخ مدل محلی شامل متن قابل‌نمایش نبود.");
+    }
+}
+
+public sealed class AssistantReadOnlyToolPolicy
+{
+    private static readonly HashSet<string> AllowedPrefixes =
+        ["read_", "search_", "list_", "get_", "report_", "compare_"];
+
+    public bool IsAllowed(string toolName) =>
+        !string.IsNullOrWhiteSpace(toolName) &&
+        AllowedPrefixes.Any(prefix => toolName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) &&
+        !toolName.Contains("delete", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("update", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("create", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("write", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("save", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("void", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("allocate", StringComparison.OrdinalIgnoreCase);
+}
