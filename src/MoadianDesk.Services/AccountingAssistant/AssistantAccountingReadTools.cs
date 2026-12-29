@@ -48,15 +48,15 @@ public static class AssistantAccountingReadTools
     }
 
     private sealed class SearchPeopleTool() : ReadTool(new(
-        "search_people", "جست‌وجوی اشخاص و شرکت‌ها با نام یا بخشی از نام. ورودی: query و limit.", AssistantReadOnlyArea.People))
+        "search_people", "جست‌وجوی اشخاص و شرکت‌ها با نام یا بخشی از نام. ورودی: query (اختیاری؛ خالی یعنی آخرین موارد) و limit.", AssistantReadOnlyArea.People))
     {
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             var query = ReadQuery(arguments);
-            if (query.Length < 2) return Json(new { error = "برای جست‌وجوی شخص حداقل دو نویسه وارد کن." });
+            if (query.Length == 1) return Json(new { error = "برای جست‌وجوی شخص حداقل دو نویسه وارد کن؛ برای فهرست آخرین اشخاص query را خالی بفرست." });
             await using var db = MoadianDatabase.CreateContext();
             var rows = await db.Persons.AsNoTracking()
-                .Where(x => EF.Functions.Like(x.DisplayName, "%" + query + "%"))
+                .Where(x => query.Length == 0 || EF.Functions.Like(x.DisplayName, "%" + query + "%"))
                 .OrderBy(x => x.DisplayName)
                 .Take(ReadLimit(arguments))
                 .Select(x => new { x.Id, x.DisplayName, x.Kind })
@@ -71,10 +71,10 @@ public static class AssistantAccountingReadTools
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             var query = ReadQuery(arguments);
-            if (query.Length < 2) return Json(new { error = "عبارت جست‌وجوی صورتحساب کافی نیست." });
+            if (query.Length == 1) return Json(new { error = "برای جست‌وجوی صورتحساب حداقل دو نویسه وارد کن؛ برای فهرست آخرین صورتحساب‌ها query را خالی بفرست." });
             await using var db = MoadianDatabase.CreateContext();
             var rows = await db.Invoices.AsNoTracking()
-                .Where(x => x.TaxInvoiceNumber.Contains(query) || x.Person.DisplayName.Contains(query))
+                .Where(x => query.Length == 0 || x.TaxInvoiceNumber.Contains(query) || x.Person.DisplayName.Contains(query))
                 .OrderByDescending(x => x.IssueDate)
                 .Take(ReadLimit(arguments))
                 .Select(x => new
@@ -95,10 +95,10 @@ public static class AssistantAccountingReadTools
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             var query = ReadQuery(arguments);
-            if (query.Length < 2) return Json(new { error = "شماره چک یا نام شخص را مشخص کن." });
+            if (query.Length == 1) return Json(new { error = "برای جست‌وجوی چک حداقل دو نویسه وارد کن؛ برای فهرست آخرین چک‌ها query را خالی بفرست." });
             await using var db = MoadianDatabase.CreateContext();
             var rows = await db.CheckInstruments.AsNoTracking()
-                .Where(x => x.CheckNumber.Contains(query) ||
+                .Where(x => query.Length == 0 || x.CheckNumber.Contains(query) ||
                             (x.Person != null && x.Person.DisplayName.Contains(query)))
                 .OrderByDescending(x => x.DueDate)
                 .Take(ReadLimit(arguments))
@@ -118,10 +118,10 @@ public static class AssistantAccountingReadTools
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             var query = ReadQuery(arguments);
-            if (query.Length < 2) return Json(new { error = "نام شخص یا بخشی از شرح عملیات را وارد کن." });
+            if (query.Length == 1) return Json(new { error = "برای جست‌وجوی عملیات مالی حداقل دو نویسه وارد کن؛ برای فهرست آخرین عملیات query را خالی بفرست." });
             await using var db = MoadianDatabase.CreateContext();
             var rows = await db.FinancialTransactions.AsNoTracking()
-                .Where(x => (x.Description != null && x.Description.Contains(query)) ||
+                .Where(x => query.Length == 0 || (x.Description != null && x.Description.Contains(query)) ||
                             x.Person.DisplayName.Contains(query))
                 .OrderByDescending(x => x.TransactionDate)
                 .Take(ReadLimit(arguments))
@@ -215,10 +215,10 @@ public static class AssistantAccountingReadTools
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             var query = ReadQuery(arguments);
-            if (query.Length < 2) return Json(new { error = "شماره صورتحساب یا نام شخص را وارد کن." });
+            if (query.Length == 1) return Json(new { error = "برای جست‌وجوی تخصیص حداقل دو نویسه وارد کن؛ برای فهرست آخرین تخصیص‌ها query را خالی بفرست." });
             await using var db = MoadianDatabase.CreateContext();
             var rows = await db.PaymentAllocations.AsNoTracking()
-                .Where(x => x.Invoice.TaxInvoiceNumber.Contains(query) ||
+                .Where(x => query.Length == 0 || x.Invoice.TaxInvoiceNumber.Contains(query) ||
                             x.Invoice.Person.DisplayName.Contains(query))
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .Take(ReadLimit(arguments))
