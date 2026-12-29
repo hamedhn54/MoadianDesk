@@ -179,6 +179,15 @@ public sealed class AccountingAssistantQuestionParserTests
         Assert.True(AccountingAssistantQuestionParser.MatchesStatus(voided, AccountingAssistantStatusScope.All));
     }
 
+    [Fact]
+    public void Voided_status_takes_precedence_over_rejected_when_flags_overlap()
+    {
+        var invoice = new Invoice { IsRejected = true, IsVoided = true };
+
+        Assert.False(AccountingAssistantQuestionParser.MatchesStatus(invoice, AccountingAssistantStatusScope.Rejected));
+        Assert.True(AccountingAssistantQuestionParser.MatchesStatus(invoice, AccountingAssistantStatusScope.Voided));
+    }
+
     private static AccountingAssistantPerson NewPerson(string name, params PersonRoleType[] roles) =>
         new(Guid.NewGuid(), name, roles);
 }
