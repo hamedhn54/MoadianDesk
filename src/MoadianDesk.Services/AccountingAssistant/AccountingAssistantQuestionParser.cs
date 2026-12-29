@@ -193,7 +193,8 @@ public static class AccountingAssistantQuestionParser
 
     private static AccountingAssistantMetric? ParseMetric(string text)
     {
-        if (ContainsAny(text, "تفکیک مبلغ", "مبلغ پایه و ارزش افزوده", "مبلغ پایه و مالیات", "پایه و مالیات بر ارزش افزوده"))
+        if (ContainsAny(text, "تفکیک مبلغ", "تفکیک مبالغ", "تفکیک پایه و مالیات",
+                "مبلغ پایه و ارزش افزوده", "مبلغ پایه و مالیات", "پایه و مالیات بر ارزش افزوده"))
             return AccountingAssistantMetric.AmountBreakdown;
         if (ContainsAny(text, "مانده تسویه", "مانده سامانه", "مانده سیستمی")) return AccountingAssistantMetric.SystemSettlementBalance;
         if (ContainsAny(text, "مانده داخلی", "مانده ثبت شده", "مانده ثبت‌شده", "مانده برنامه")) return AccountingAssistantMetric.InternalBalance;
