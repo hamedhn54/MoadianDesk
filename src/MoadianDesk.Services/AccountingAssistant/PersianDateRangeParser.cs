@@ -174,6 +174,7 @@ public static class PersianDateRangeParser
 
     private static DateOnly? ToDate(int year, int month, int day)
     {
+        if (year is < 1402 or > 1410) return null;
         try
         {
             return DateOnly.FromDateTime(Calendar.ToDateTime(year, month, day, 0, 0, 0, 0));
