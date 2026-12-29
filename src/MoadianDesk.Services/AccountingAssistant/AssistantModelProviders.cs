@@ -84,7 +84,7 @@ public sealed class AssistantModelProviderFactory
     }
 }
 
-public sealed class KiloGatewayModelProvider : IAssistantModelProvider
+public sealed class KiloGatewayModelProvider : IAssistantModelProvider, IAssistantToolCallingModelProvider
 {
     private readonly KiloGatewayChatClient _client;
     private readonly string? _apiKey;
@@ -106,13 +106,26 @@ public sealed class KiloGatewayModelProvider : IAssistantModelProvider
             throw new InvalidOperationException("کلید اتصال مدل آنلاین تنظیم نشده است.");
         return _client.CompleteAsync(key, messages, 2200, cancellationToken);
     }
+
+    public Task<AssistantModelTurn> CompleteWithToolsAsync(
+        IReadOnlyList<AssistantChatMessage> messages,
+        IReadOnlyList<AssistantModelToolDefinition> tools,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(_apiKey))
+            throw new InvalidOperationException("کلید اتصال مدل آنلاین تنظیم نشده است.");
+        var client = new AssistantToolCallingChatClient(
+            new Uri("https://ai-gateway.kilo.ai/api/v1/chat/completions"),
+            KiloGatewayChatClient.ModelId, _apiKey, null);
+        return client.CompleteAsync(messages, tools, cancellationToken);
+    }
 }
 
 /// <summary>
 /// OpenAI-compatible local endpoint (for example LM Studio or Ollama's OpenAI API).
 /// The endpoint is loopback-only by default; no request is sent to a cloud service.
 /// </summary>
-public sealed class LocalOpenAiCompatibleProvider : IAssistantModelProvider
+public sealed class LocalOpenAiCompatibleProvider : IAssistantModelProvider, IAssistantToolCallingModelProvider
 {
     private readonly AssistantModelSettings _settings;
     private readonly HttpClient _httpClient;
@@ -124,6 +137,18 @@ public sealed class LocalOpenAiCompatibleProvider : IAssistantModelProvider
     }
 
     public string DisplayName => $"مدل محلی · {_settings.LocalModel}";
+
+    public Task<AssistantModelTurn> CompleteWithToolsAsync(
+        IReadOnlyList<AssistantChatMessage> messages,
+        IReadOnlyList<AssistantModelToolDefinition> tools,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Uri.TryCreate(_settings.LocalEndpoint, UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme is not ("http" or "https") || !endpoint.IsLoopback)
+            throw new InvalidOperationException("نشانی مدل محلی باید یک آدرس loopback روی همین رایانه باشد.");
+        var client = new AssistantToolCallingChatClient(endpoint, _settings.LocalModel, null, _httpClient);
+        return client.CompleteAsync(messages, tools, cancellationToken);
+    }
 
     public async Task<string> CompleteAsync(
         IReadOnlyList<(string Role, string Content)> messages,
