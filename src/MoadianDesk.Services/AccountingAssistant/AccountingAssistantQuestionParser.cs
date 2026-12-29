@@ -6,6 +6,7 @@ namespace MoadianDesk.Services.AccountingAssistant;
 public enum AccountingAssistantMetric
 {
     TotalAmount,
+    AmountBreakdown,
     BaseAmount,
     VatAmount,
     SystemSettlementBalance,
@@ -192,6 +193,8 @@ public static class AccountingAssistantQuestionParser
 
     private static AccountingAssistantMetric? ParseMetric(string text)
     {
+        if (ContainsAny(text, "تفکیک مبلغ", "مبلغ پایه و ارزش افزوده", "مبلغ پایه و مالیات", "پایه و مالیات بر ارزش افزوده"))
+            return AccountingAssistantMetric.AmountBreakdown;
         if (ContainsAny(text, "مانده تسویه", "مانده سامانه", "مانده سیستمی")) return AccountingAssistantMetric.SystemSettlementBalance;
         if (ContainsAny(text, "مانده داخلی", "مانده ثبت شده", "مانده ثبت‌شده", "مانده برنامه")) return AccountingAssistantMetric.InternalBalance;
         if (ContainsAny(text, "مبلغ پایه", "مبلغ بدون مالیات", "اصل مبلغ", "مبلغ کالا و خدمات")) return AccountingAssistantMetric.BaseAmount;
