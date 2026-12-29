@@ -215,7 +215,11 @@ public sealed class LegalKnowledgeBaseService
             var record = await ReadRecordAsync(path, cancellationToken);
             File.Delete(path);
             if (record is not null)
-                TryDelete(Path.Combine(_filesPath, record.Document.StoredFileName));
+            {
+                var storedFileName = record.Document.StoredFileName;
+                if (string.Equals(storedFileName, Path.GetFileName(storedFileName), StringComparison.Ordinal))
+                    TryDelete(Path.Combine(_filesPath, storedFileName));
+            }
             return true;
         }
         finally
