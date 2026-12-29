@@ -1629,18 +1629,34 @@ public sealed class AccountingAssistantPage : WorkspacePage
             normalized.Contains("بیشترین", StringComparison.Ordinal) ||
             normalized.Contains("بالاترین", StringComparison.Ordinal) ||
             normalized.Contains("کمترین", StringComparison.Ordinal) ||
-            normalized.Contains("پایین ترین", StringComparison.Ordinal);
+            normalized.Contains("پایین ترین", StringComparison.Ordinal) ||
+            normalized.Contains("صفحه بعد", StringComparison.Ordinal) ||
+            normalized.Contains("صفحه قبل", StringComparison.Ordinal) ||
+            normalized.Contains("موارد بعدی", StringComparison.Ordinal);
         if (!refersToPreviousResult || explicitlyStartsAnotherEntityRequest) return false;
 
         var ids = _conversationState.LastResultIds.ToArray();
+        var asksNextPage = normalized.Contains("صفحه بعد", StringComparison.Ordinal) || normalized.Contains("موارد بعدی", StringComparison.Ordinal);
+        var asksPreviousPage = normalized.Contains("صفحه قبل", StringComparison.Ordinal);
+        if (asksNextPage && !_conversationState.AdvanceLastResultPage())
+        {
+            AddMessage("به آخرین صفحه گزارش رسیده‌ای؛ مورد دیگری برای نمایش وجود ندارد.", false);
+            return true;
+        }
+        if (asksPreviousPage && !_conversationState.GoToPreviousLastResultPage())
+        {
+            AddMessage("این گزارش صفحه قبلی ندارد؛ در صفحه اول هستی.", false);
+            return true;
+        }
         var ordinal = normalized.Contains("مورد اول", StringComparison.Ordinal) || normalized.Contains("اولی", StringComparison.Ordinal) ? 1
             : normalized.Contains("مورد دوم", StringComparison.Ordinal) || normalized.Contains("دومی", StringComparison.Ordinal) ? 2
             : normalized.Contains("مورد سوم", StringComparison.Ordinal) || normalized.Contains("سومی", StringComparison.Ordinal) ? 3
             : normalized.Contains("مورد چهارم", StringComparison.Ordinal) ? 4
             : normalized.Contains("مورد پنجم", StringComparison.Ordinal) ? 5 : 0;
         var sortByAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal) || normalized.Contains("کمترین", StringComparison.Ordinal) || normalized.Contains("پایین ترین", StringComparison.Ordinal);
-        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : sortByAmount ? ids : ids.Take(25).ToArray();
+        if (sortByAmount) _conversationState.ResetLastResultPage();
         var descendingAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal);
+        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : sortByAmount ? ids : ids.Skip(_conversationState.LastResultPage * 25).Take(25).ToArray();
         var lines = new List<string>();
         var captured = _conversationState.LastResultCapturedAt;
         var refreshedAt = DateTimeOffset.UtcNow;
@@ -1688,11 +1704,16 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return true;
         }
 
-        AddMessage($"{(sortByAmount ? (descendingAmount ? "مرتب‌سازی از بیشترین مبلغ" : "مرتب‌سازی از کمترین مبلغ") + " · " : "")}جزئیات نتیجه گزارش قبلی ({lines.Count:N0} از {ids.Length:N0} رکورد)\n" +
+        AddMessage($"{(sortByAmount ? (descendingAmount ? "مرتب‌سازی از بیشترین مبلغ" : "مرتب‌سازی از کمترین مبلغ") + " · " : $"صفحه {_conversationState.LastResultPage + 1:N0} · ")}جزئیات نتیجه گزارش قبلی ({lines.Count:N0} از {ids.Length:N0} رکورد)\n" +
             string.Join("\n", lines) +
             $"\nزمان گزارش اولیه: {captured?.ToLocalTime():yyyy/MM/dd HH:mm} | بازبینی فعلی: {refreshedAt.ToLocalTime():yyyy/MM/dd HH:mm}", false);
-        if (ids.Length > lines.Count)
-            AddMessage($"در این مرحله ۲۵ ردیف اول از {ids.Length:N0} رکورد بازیابی شد. برای انتخاب ردیف مشخص، مثلاً «مورد دوم» را بپرس؛ برای گزارش طولانی‌تر فیلتر تاریخ یا وضعیت را محدود کن.", false);
+        if (ids.Length > 25)
+        {
+            if (_conversationState.LastResultPage > 0) AddQuickQuestionButton("صفحه قبل", "صفحه قبل");
+            if ((_conversationState.LastResultPage + 1) * 25 < ids.Length) AddQuickQuestionButton("صفحه بعد", "صفحه بعد");
+        }
+        if (ordinal == 0 && ids.Length > 1)
+            AddMessage("برای مشاهده مورد مشخص می‌توانی بپرسی «مورد دوم» یا برای مرتب‌سازی بگویی «بیشترین مبلغ کدام است؟».", false);
         return true;
     }
 
