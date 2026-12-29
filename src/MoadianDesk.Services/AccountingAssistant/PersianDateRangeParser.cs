@@ -29,6 +29,8 @@ public static class PersianDateRangeParser
              text.Contains("ماه جاری", StringComparison.Ordinal) ||
              text.Contains("ماه قبل", StringComparison.Ordinal) ||
              text.Contains("ماه گذشته", StringComparison.Ordinal) ||
+             text.Contains("ماه آینده", StringComparison.Ordinal) ||
+             text.Contains("ماه بعد", StringComparison.Ordinal) ||
              text.Contains("فصل", StringComparison.Ordinal) ||
              text.Contains("نیمه اول", StringComparison.Ordinal) ||
              text.Contains("نیمه دوم", StringComparison.Ordinal) ||
@@ -77,7 +79,8 @@ public static class PersianDateRangeParser
         }
 
         if (text.Contains("ماه جاری", StringComparison.Ordinal) || text.Contains("ماه قبل", StringComparison.Ordinal) ||
-            text.Contains("ماه گذشته", StringComparison.Ordinal))
+            text.Contains("ماه گذشته", StringComparison.Ordinal) || text.Contains("ماه آینده", StringComparison.Ordinal) ||
+            text.Contains("ماه بعد", StringComparison.Ordinal))
         {
             var month = Calendar.GetMonth(now);
             var monthYear = yearMatch.Success ? year : Calendar.GetYear(now);
@@ -85,6 +88,11 @@ public static class PersianDateRangeParser
             {
                 month--;
                 if (month == 0) { month = 12; monthYear--; }
+            }
+            else if (text.Contains("ماه آینده", StringComparison.Ordinal) || text.Contains("ماه بعد", StringComparison.Ordinal))
+            {
+                month++;
+                if (month == 13) { month = 1; monthYear++; }
             }
             return JalaliMonth(monthYear, month);
         }
@@ -99,7 +107,7 @@ public static class PersianDateRangeParser
             return from is null || to is null ? null : new(from.Value, to.Value);
         }
 
-        var seasonMatch = Regex.Match(text, @"فصل\s*(?<season>اول|دوم|سوم|چهارم|1|2|3|4|یک|دو|سه|چهار|جاری|قبل|گذشته)");
+        var seasonMatch = Regex.Match(text, @"فصل\s*(?<season>اول|دوم|سوم|چهارم|1|2|3|4|یک|دو|سه|چهار|جاری|قبل|گذشته|بعد|آینده)");
         if (seasonMatch.Success)
         {
             var seasonName = seasonMatch.Groups["season"].Value;
@@ -112,12 +120,18 @@ public static class PersianDateRangeParser
                 "چهارم" or "4" or "چهار" => 4,
                 "جاری" => (Calendar.GetMonth(now) - 1) / 3 + 1,
                 "قبل" or "گذشته" => (Calendar.GetMonth(now) - 1) / 3,
+                "بعد" or "آینده" => (Calendar.GetMonth(now) - 1) / 3 + 2,
                 _ => 0
             };
             if (season == 0 && seasonName is "قبل" or "گذشته")
             {
                 season = 4;
                 seasonYear--;
+            }
+            if (season > 4 && seasonName is "بعد" or "آینده")
+            {
+                season = 1;
+                seasonYear++;
             }
             if (season == 0) return null;
             var firstMonth = (season - 1) * 3 + 1;
