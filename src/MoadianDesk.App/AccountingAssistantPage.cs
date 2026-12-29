@@ -597,6 +597,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             var amount = CalculateInvoiceMetric(selected, parsed.Metric.Value);
+            var outstandingInvoices = selected.Where(x => x.IsEligibleForDefinitiveBalance && x.InternalBalanceRial > 0).ToList();
+            if (outstandingInvoices.Count > 0)
+                AddMessage($"هشدار پیگیری: {outstandingInvoices.Count:N0} صورتحساب قطعی و واجد شرایط، مانده داخلی مثبت دارند؛ جمع مانده داخلی آن‌ها {outstandingInvoices.Sum(x => (decimal)x.InternalBalanceRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال است.", false);
 
             var metricTitle = parsed.Metric.Value switch
             {
@@ -1006,6 +1009,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             .Include(x => x.Person)
             .Include(x => x.Allocations)
             .AsQueryable();
+        var cancelledCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.Status == CheckStatus.Cancelled && x.FinancialTransactionId.HasValue)
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        if (cancelledCheckTransactionIds.Count > 0)
+            transactionQuery = transactionQuery.Where(x => !cancelledCheckTransactionIds.Contains(x.Id));
         if (!asksAllOperations)
         {
             var direction = asksPayment
@@ -1067,6 +1075,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
         AddTransactionResultExpander(transactions, "ریز عملیات مالی گزارش‌شده");
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        var overAllocatedTransactions = transactions.Where(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => a.AmountRial) > x.AmountRial).ToList();
+        if (overAllocatedTransactions.Count > 0)
+            AddMessage($"هشدار مغایرت: در {overAllocatedTransactions.Count:N0} عملیات، جمع تخصیص‌های معتبر از مبلغ خود عملیات بیشتر است؛ این موارد نیازمند بررسی هستند.", false);
         SaveGlobalFilters(asksAllOperations);
     }
 
@@ -1161,6 +1174,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
         AddCheckResultExpander(checks, "ریز چک‌های گزارش‌شده");
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
+        var overdueChecks = checks.Where(x => x.Status == CheckStatus.Pending && x.DueDate < DateOnly.FromDateTime(DateTime.Today)).ToList();
+        if (overdueChecks.Count > 0)
+            AddMessage($"هشدار چک‌های سررسیدگذشته: {overdueChecks.Count:N0} چک هنوز در وضعیت در جریان است؛ جمع مبلغ {overdueChecks.Sum(x => (decimal)x.AmountRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال.", false);
         SaveGlobalCheckFilters();
     }
 
@@ -1298,6 +1314,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
             AddCheckResultExpander(checks, "ریز چک‌های این شخص");
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
+            var overduePersonChecks = checks.Where(x => x.Status == CheckStatus.Pending && x.DueDate < DateOnly.FromDateTime(DateTime.Today)).ToList();
+            if (overduePersonChecks.Count > 0)
+                AddMessage($"هشدار پیگیری: {overduePersonChecks.Count:N0} چک این شخص از تاریخ سررسید گذشته و هنوز در وضعیت در جریان است؛ جمع مبلغ {overduePersonChecks.Sum(x => (decimal)x.AmountRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال.", false);
             SaveFinancialFilters();
             return true;
         }
@@ -1373,6 +1392,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             .Include(x => x.Person)
             .Include(x => x.Allocations)
             .Where(x => x.PersonId == personId && x.Direction == direction);
+        var cancelledPersonCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.PersonId == personId && x.Status == CheckStatus.Cancelled && x.FinancialTransactionId.HasValue)
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        if (cancelledPersonCheckTransactionIds.Count > 0)
+            transactionQuery = transactionQuery.Where(x => !cancelledPersonCheckTransactionIds.Contains(x.Id));
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
@@ -1420,6 +1444,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        var overAllocatedPersonTransactions = transactions.Where(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => a.AmountRial) > x.AmountRial).ToList();
+        if (overAllocatedPersonTransactions.Count > 0)
+            AddMessage($"هشدار مغایرت: در {overAllocatedPersonTransactions.Count:N0} عملیات این شخص، جمع تخصیص‌های معتبر از مبلغ عملیات بیشتر است.", false);
         AddTransactionResultExpander(transactions, "ریز عملیات مالی این شخص");
         SaveFinancialFilters();
         return true;
