@@ -1479,7 +1479,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
                 TransactionOpenRequested?.Invoke(allocation.FinancialTransactionId, allocation.FinancialTransaction.Direction);
             };
-            row.Children.Add(new TextBlock { Text = $"{allocation.FinancialTransaction.Person.DisplayName} | {FormatJalaliDate(allocation.FinancialTransaction.TransactionDate)} | {allocation.SystemStatus} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(new TextBlock { Text = $"{FormatJalaliDate(allocation.FinancialTransaction.TransactionDate)} | {allocation.SystemStatus} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(CreatePersonWorkspaceButton(allocation.FinancialTransaction.PersonId, allocation.FinancialTransaction.Person.DisplayName,
+                allocation.Invoice.Direction == InvoiceDirection.Sales ? PersonRoleType.Customer : PersonRoleType.Supplier));
             row.Children.Add(invoice);
             row.Children.Add(transaction);
             panel.Children.Add(row);
@@ -1508,10 +1510,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
             };
             row.Children.Add(new TextBlock
             {
-                Text = $"{FormatJalaliDate(transaction.TransactionDate)} | {transaction.Person.DisplayName} | {transaction.Method} | ",
+                Text = $"{FormatJalaliDate(transaction.TransactionDate)} | {transaction.Method} | ",
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = 11
             });
+            row.Children.Add(CreatePersonWorkspaceButton(transaction.PersonId, transaction.Person.DisplayName,
+                transaction.Direction == FinancialTransactionDirection.Receipt ? PersonRoleType.Customer : PersonRoleType.Supplier));
             row.Children.Add(open);
             panel.Children.Add(row);
         }
@@ -1536,7 +1540,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 }
                 CheckOpenRequested?.Invoke(check.Id);
             };
-            row.Children.Add(new TextBlock { Text = $"{(check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {check.Person.DisplayName} | {check.AmountRial:N0} ریال | سررسید {FormatJalaliDate(check.DueDate)} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(new TextBlock { Text = $"{(check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {check.AmountRial:N0} ریال | سررسید {FormatJalaliDate(check.DueDate)} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(CreatePersonWorkspaceButton(check.PersonId, check.Person.DisplayName,
+                check.Direction == CheckDirection.Received ? PersonRoleType.Customer : PersonRoleType.Supplier));
             row.Children.Add(open);
             panel.Children.Add(row);
         }
@@ -1557,18 +1563,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AccessControlContext.Demand(CompanyPermission.ViewInvoices);
                 InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
             };
-            var personLink = new Button { Content = person.DisplayName, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده شخص/شرکت" };
-            personLink.Click += (_, _) =>
-            {
-                AccessControlContext.Demand(CompanyPermission.ViewPeople);
-                PersonOpenRequested?.Invoke(person.Id, role);
-            };
+            var personLink = CreatePersonWorkspaceButton(person.Id, person.DisplayName, role);
             row.Children.Add(new TextBlock { Text = $"{(invoice.IssueDate is DateOnly d ? FormatJalaliDate(d) : "بدون تاریخ")} | {invoice.TotalAmountRial:N0} ریال | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
             row.Children.Add(number);
             row.Children.Add(new TextBlock { Text = " | ", VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(personLink);
             panel.Children.Add(row);
         }
+        _conversation.Children.Add(CreatePersonWorkspaceButton(person.Id, person.DisplayName, role, "بازکردن پرونده شخص/شرکت"));
         AddExpandableReportSection($"ریز صورتحساب‌ها · {invoices.Count:N0} مورد", panel);
     }
 
@@ -1773,6 +1775,42 @@ public sealed class AccountingAssistantPage : WorkspacePage
             await ProcessQuestionAsync(next, personId);
         };
         _conversation.Children.Add(button);
+    }
+
+    private Button CreatePersonWorkspaceButton(Guid personId, string personName, PersonRoleType role, string? caption = null)
+    {
+        var button = new Button
+        {
+            Content = caption ?? personName,
+            Padding = new Thickness(7, 3, 7, 3),
+            Margin = new Thickness(2),
+            MinHeight = 28,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            IsEnabled = true,
+            ToolTip = $"بازکردن پرونده {personName}"
+        };
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewPeople);
+                if (PersonOpenRequested is null)
+                {
+                    AddMessage("امکان بازکردن پرونده شخص در این پنجره فراهم نشده است. صفحه دستیار را از پنجره اصلی برنامه باز کن.", false);
+                    return;
+                }
+                PersonOpenRequested.Invoke(personId, role);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                AddMessage("دسترسی مشاهده پرونده اشخاص وجود ندارد: " + ex.Message, false);
+            }
+            catch (Exception ex)
+            {
+                AddMessage("بازکردن پرونده شخص انجام نشد: " + ex.Message, false);
+            }
+        };
+        return button;
     }
 
     private void AddExpandableReportSection(string title, UIElement content)
