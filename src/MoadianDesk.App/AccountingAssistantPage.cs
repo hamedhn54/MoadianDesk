@@ -292,7 +292,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // question and, when needed, the active person's name; it never receives
             // database rows and never calculates or executes an accounting operation.
             var shouldUseLanguageModel =
-                (intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
+                (intent.Kind == AccountingAssistantIntentKind.FollowUp ||
+                 (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue) ||
                  (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue)) &&
                 !AccountingAssistantIntentAnalyzer.ContainsLongNumericToken(question);
 
