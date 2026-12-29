@@ -42,6 +42,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
     }
     private bool _busy;
 
+    public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<Guid, PersonRoleType>? PersonOpenRequested;
+    public event Action<Guid>? CheckOpenRequested;
+    public event Action<Guid, FinancialTransactionDirection>? TransactionOpenRequested;
+
     public AccountingAssistantPage()
     {
         FlowDirection = FlowDirection.RightToLeft;
@@ -149,6 +154,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
             await using var db = MoadianDatabase.CreateContext();
+            if (await TryHandleResultFollowUpAsync(db, question)) return;
             // Load only fields required for entity matching and the overview.
             // Phone numbers, addresses and free-form personal descriptions stay out of this pipeline.
             var personRows = await db.Persons.AsNoTracking()
@@ -574,6 +580,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     x.IssueDate.Value >= dateRange.FromDate && x.IssueDate.Value <= dateRange.ToDate);
             var invoices = await invoiceQuery.ToListAsync();
             var selected = invoices.Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value)).ToList();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Invoice, selected.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Select(x => x.Id));
 
             var comparisonSelected = new List<Invoice>();
             if (parsed.ComparisonRange is { } comparisonRange)
@@ -590,6 +597,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             var amount = CalculateInvoiceMetric(selected, parsed.Metric.Value);
+            var outstandingInvoices = selected.Where(x => x.IsEligibleForDefinitiveBalance && x.InternalBalanceRial > 0).ToList();
+            if (outstandingInvoices.Count > 0)
+                AddMessage($"هشدار پیگیری: {outstandingInvoices.Count:N0} صورتحساب قطعی و واجد شرایط، مانده داخلی مثبت دارند؛ جمع مانده داخلی آن‌ها {outstandingInvoices.Sum(x => (decimal)x.InternalBalanceRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال است.", false);
 
             var metricTitle = parsed.Metric.Value switch
             {
@@ -704,6 +714,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                         return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {detailAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
                     })
                     .ToList();
+                AddInvoiceResultExpander(selected, parsed.Person);
                 AddMessage(
                     detailRows.Count == 0
                         ? "برای فیلترهای انتخاب‌شده رکوردی جهت نمایش جزئیات وجود ندارد."
@@ -936,14 +947,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (asksAllocations)
         {
             var query = db.PaymentAllocations.AsNoTracking()
-                .Include(x => x.FinancialTransaction)
-                .Include(x => x.Invoice);
+                .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                .Include(x => x.Invoice).ThenInclude(x => x.Person);
             var allocationQuery = query.AsQueryable();
             if (dateRange is { } allocationRange)
                 allocationQuery = allocationQuery.Where(x =>
                     x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
                     x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
             var allocations = await allocationQuery.ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Allocation, allocations.Select(x => x.Id));
             if (allocations.Count == 0)
             {
                 AddMessage("در محدوده اطلاعات شرکت فعال، تخصیصی با این فیلترها ثبت نشده است." + dateDescription, false);
@@ -966,6 +978,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => (decimal)x.AmountRial))} ریال\n" +
                 $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => (decimal)x.AmountRial))} ریال",
                 false);
+            AddAllocationResultExpander(allocations, "ریز تخصیص‌های گزارش‌شده");
             SaveGlobalFilters();
             return;
         }
@@ -993,8 +1006,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
 
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Person)
             .Include(x => x.Allocations)
             .AsQueryable();
+        var cancelledCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.Status == CheckStatus.Cancelled && x.FinancialTransactionId.HasValue)
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        if (cancelledCheckTransactionIds.Count > 0)
+            transactionQuery = transactionQuery.Where(x => !cancelledCheckTransactionIds.Contains(x.Id));
         if (!asksAllOperations)
         {
             var direction = asksPayment
@@ -1008,7 +1027,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
 
-        var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ToListAsync();
+        var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Transaction, transactions.Select(x => x.Id));
         if (transactions.Count == 0)
         {
             AddMessage("در محدوده اطلاعات شرکت فعال، عملیاتی با این فیلترها ثبت نشده است." + dateDescription, false);
@@ -1053,7 +1073,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? FinancialTransactionDirection.Payment
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
+        AddTransactionResultExpander(transactions, "ریز عملیات مالی گزارش‌شده");
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        var overAllocatedTransactions = transactions.Where(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => a.AmountRial) > x.AmountRial).ToList();
+        if (overAllocatedTransactions.Count > 0)
+            AddMessage($"هشدار مغایرت: در {overAllocatedTransactions.Count:N0} عملیات، جمع تخصیص‌های معتبر از مبلغ خود عملیات بیشتر است؛ این موارد نیازمند بررسی هستند.", false);
         SaveGlobalFilters(asksAllOperations);
     }
 
@@ -1112,14 +1138,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ToDate: dateRange?.ToDate,
                 CheckDateBasis: checkDateBasis));
 
-        var checkQuery = db.CheckInstruments.AsNoTracking();
+        IQueryable<CheckInstrument> checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person);
         if (dateRange is { } selectedRange)
         {
             checkQuery = useDueDate
                 ? checkQuery.Where(x => x.DueDate >= selectedRange.FromDate && x.DueDate <= selectedRange.ToDate)
                 : checkQuery.Where(x => x.InstrumentDate >= selectedRange.FromDate && x.InstrumentDate <= selectedRange.ToDate);
         }
-        var checks = await checkQuery.ToListAsync();
+        var checks = await checkQuery.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Check, checks.Select(x => x.Id));
         if (checks.Count == 0)
         {
             var emptyRangeDescription = dateRange is { } emptyRange
@@ -1145,7 +1172,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? $"\nبازه شمسی: {FormatJalaliDate(globalRange.FromDate)} تا {FormatJalaliDate(globalRange.ToDate)} ({(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")})"
             : "\nبازه زمانی: کل سوابق";
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        AddCheckResultExpander(checks, "ریز چک‌های گزارش‌شده");
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
+        var overdueChecks = checks.Where(x => x.Status == CheckStatus.Pending && x.DueDate < DateOnly.FromDateTime(DateTime.Today)).ToList();
+        if (overdueChecks.Count > 0)
+            AddMessage($"هشدار چک‌های سررسیدگذشته: {overdueChecks.Count:N0} چک هنوز در وضعیت در جریان است؛ جمع مبلغ {overdueChecks.Sum(x => (decimal)x.AmountRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال.", false);
         SaveGlobalCheckFilters();
     }
 
@@ -1247,14 +1278,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (useDueDate) checkDateBasis = "DueDate";
             else if (useInstrumentDate) checkDateBasis = "InstrumentDate";
 
-            var checkQuery = db.CheckInstruments.AsNoTracking().Where(x => x.PersonId == personId);
+            var checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person).Where(x => x.PersonId == personId);
             if (dateRange is { } checkRange)
             {
                 checkQuery = useDueDate
                     ? checkQuery.Where(x => x.DueDate >= checkRange.FromDate && x.DueDate <= checkRange.ToDate)
                     : checkQuery.Where(x => x.InstrumentDate >= checkRange.FromDate && x.InstrumentDate <= checkRange.ToDate);
             }
-            var checks = await checkQuery.ToListAsync();
+            var checks = await checkQuery.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Check, checks.Select(x => x.Id));
             if (checks.Count == 0)
             {
                 var rangeDescription = dateRange is { } emptyCheckRange
@@ -1280,7 +1312,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"\nبازه شمسی: {FormatJalaliDate(checkSelectedRange.FromDate)} تا {FormatJalaliDate(checkSelectedRange.ToDate)} ({(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")})"
                 : "\nبازه زمانی: کل سوابق";
             AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+            AddCheckResultExpander(checks, "ریز چک‌های این شخص");
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
+            var overduePersonChecks = checks.Where(x => x.Status == CheckStatus.Pending && x.DueDate < DateOnly.FromDateTime(DateTime.Today)).ToList();
+            if (overduePersonChecks.Count > 0)
+                AddMessage($"هشدار پیگیری: {overduePersonChecks.Count:N0} چک این شخص از تاریخ سررسید گذشته و هنوز در وضعیت در جریان است؛ جمع مبلغ {overduePersonChecks.Sum(x => (decimal)x.AmountRial).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال.", false);
             SaveFinancialFilters();
             return true;
         }
@@ -1288,14 +1324,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (asksAllocations)
         {
             var allocationQuery = db.PaymentAllocations.AsNoTracking()
-                .Include(x => x.FinancialTransaction)
-                .Include(x => x.Invoice)
+                .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                .Include(x => x.Invoice).ThenInclude(x => x.Person)
                 .Where(x => x.Invoice.PersonId == personId);
             if (dateRange is { } allocationRange)
                 allocationQuery = allocationQuery.Where(x =>
                     x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
                     x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
             var allocations = await allocationQuery.ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Allocation, allocations.Select(x => x.Id));
             if (allocations.Count == 0)
             {
                 var rangeDescription = dateRange is { } emptyAllocationRange
@@ -1325,6 +1362,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     : "\nبازه زمانی: کل سوابق"),
                 false);
             AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
+            AddAllocationResultExpander(allocations, "ریز تخصیص‌های این شخص");
             SaveFinancialFilters();
             return true;
         }
@@ -1351,16 +1389,23 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? FinancialTransactionDirection.Payment
             : FinancialTransactionDirection.Receipt;
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Person)
             .Include(x => x.Allocations)
             .Where(x => x.PersonId == personId && x.Direction == direction);
+        var cancelledPersonCheckTransactionIds = await db.CheckInstruments.AsNoTracking()
+            .Where(x => x.PersonId == personId && x.Status == CheckStatus.Cancelled && x.FinancialTransactionId.HasValue)
+            .Select(x => x.FinancialTransactionId!.Value).ToListAsync();
+        if (cancelledPersonCheckTransactionIds.Count > 0)
+            transactionQuery = transactionQuery.Where(x => !cancelledPersonCheckTransactionIds.Contains(x.Id));
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
         var transactions = await transactionQuery
-            .OrderBy(x => x.TransactionDate)
+            .OrderBy(x => x.TransactionDate).ThenBy(x => x.Id)
             .ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Transaction, transactions.Select(x => x.Id));
         if (transactions.Count == 0)
         {
             var rangeDescription = dateRange is { } emptyTransactionRange
@@ -1399,7 +1444,275 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        var overAllocatedPersonTransactions = transactions.Where(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => a.AmountRial) > x.AmountRial).ToList();
+        if (overAllocatedPersonTransactions.Count > 0)
+            AddMessage($"هشدار مغایرت: در {overAllocatedPersonTransactions.Count:N0} عملیات این شخص، جمع تخصیص‌های معتبر از مبلغ عملیات بیشتر است.", false);
+        AddTransactionResultExpander(transactions, "ریز عملیات مالی این شخص");
         SaveFinancialFilters();
+        return true;
+    }
+
+
+
+
+
+
+
+    private void AddAllocationResultExpander(IReadOnlyList<PaymentAllocation> allocations, string title)
+    {
+        if (allocations.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var allocation in allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var invoice = new Button { Content = allocation.Invoice.TaxInvoiceNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده صورتحساب" };
+            invoice.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                InvoiceOpenRequested?.Invoke(allocation.InvoiceId, allocation.Invoice.TaxInvoiceNumber);
+            };
+            var transaction = new Button { Content = $"{allocation.AmountRial:N0} ریال", Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن عملیات مالی مرتبط" };
+            transaction.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                TransactionOpenRequested?.Invoke(allocation.FinancialTransactionId, allocation.FinancialTransaction.Direction);
+            };
+            row.Children.Add(new TextBlock { Text = $"{FormatJalaliDate(allocation.FinancialTransaction.TransactionDate)} | {allocation.SystemStatus} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(CreatePersonWorkspaceButton(allocation.FinancialTransaction.PersonId, allocation.FinancialTransaction.Person.DisplayName,
+                allocation.Invoice.Direction == InvoiceDirection.Sales ? PersonRoleType.Customer : PersonRoleType.Supplier));
+            row.Children.Add(invoice);
+            row.Children.Add(transaction);
+            panel.Children.Add(row);
+        }
+        AddExpandableReportSection($"{title} · {allocations.Count:N0} مورد", panel);
+    }
+
+    private void AddTransactionResultExpander(IReadOnlyList<FinancialTransaction> transactions, string title)
+    {
+        if (transactions.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var transaction in transactions.OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var open = new Button
+            {
+                Content = $"{transaction.AmountRial:N0} ریال",
+                Padding = new Thickness(4, 2, 4, 2),
+                Margin = new Thickness(2),
+                ToolTip = "بازکردن عملیات در سوابق مالی"
+            };
+            open.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                TransactionOpenRequested?.Invoke(transaction.Id, transaction.Direction);
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{FormatJalaliDate(transaction.TransactionDate)} | {transaction.Method} | ",
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 11
+            });
+            row.Children.Add(CreatePersonWorkspaceButton(transaction.PersonId, transaction.Person.DisplayName,
+                transaction.Direction == FinancialTransactionDirection.Receipt ? PersonRoleType.Customer : PersonRoleType.Supplier));
+            row.Children.Add(open);
+            panel.Children.Add(row);
+        }
+        AddExpandableReportSection($"{title} · {transactions.Count:N0} مورد", panel);
+    }
+
+    private void AddCheckResultExpander(IReadOnlyList<CheckInstrument> checks, string title)
+    {
+        if (checks.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var check in checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var open = new Button { Content = check.CheckNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن چک در فهرست مدیریت چک‌ها" };
+            open.Click += (_, _) =>
+            {
+                var session = AccessControlContext.Current;
+                if (session is not null && !session.HasPermission(CompanyPermission.ManageChecks))
+                {
+                    AddMessage("برای بازکردن پرونده چک در فهرست مدیریت، دسترسی مدیریت چک‌ها لازم است؛ جزئیات همین گزارش در دسترس است.", false);
+                    return;
+                }
+                CheckOpenRequested?.Invoke(check.Id);
+            };
+            row.Children.Add(new TextBlock { Text = $"{(check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {check.AmountRial:N0} ریال | سررسید {FormatJalaliDate(check.DueDate)} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(CreatePersonWorkspaceButton(check.PersonId, check.Person.DisplayName,
+                check.Direction == CheckDirection.Received ? PersonRoleType.Customer : PersonRoleType.Supplier));
+            row.Children.Add(open);
+            panel.Children.Add(row);
+        }
+        AddExpandableReportSection($"{title} · {checks.Count:N0} مورد", panel);
+    }
+
+    private void AddInvoiceResultExpander(IReadOnlyList<Invoice> invoices, AccountingAssistantPerson person)
+    {
+        if (invoices.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        var role = invoices[0].Direction == InvoiceDirection.Sales ? PersonRoleType.Customer : PersonRoleType.Supplier;
+        foreach (var invoice in invoices.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var number = new Button { Content = invoice.TaxInvoiceNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده صورتحساب" };
+            number.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+            };
+            var personLink = CreatePersonWorkspaceButton(person.Id, person.DisplayName, role);
+            row.Children.Add(new TextBlock { Text = $"{(invoice.IssueDate is DateOnly d ? FormatJalaliDate(d) : "بدون تاریخ")} | {invoice.TotalAmountRial:N0} ریال | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(number);
+            row.Children.Add(new TextBlock { Text = " | ", VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(personLink);
+            panel.Children.Add(row);
+        }
+        _conversation.Children.Add(CreatePersonWorkspaceButton(person.Id, person.DisplayName, role, "بازکردن پرونده شخص/شرکت"));
+        AddExpandableReportSection($"ریز صورتحساب‌ها · {invoices.Count:N0} مورد", panel);
+    }
+
+    private void AddResultExpander(string title, IReadOnlyList<string> rows)
+    {
+        if (rows.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var row in rows.Take(25))
+            panel.Children.Add(new TextBlock
+            {
+                Text = row,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(4, 5, 4, 5),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(48, 62, 78))
+            });
+        if (rows.Count > 25)
+            panel.Children.Add(new TextBlock { Text = $"۲۵ ردیف از {rows.Count:N0} مورد نمایش داده شده؛ برای سایر موارد از پرسش‌های پیگیری دستیار استفاده کن.", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 8, 4, 4) });
+        AddExpandableReportSection($"{title} · {rows.Count:N0} مورد", panel);
+    }
+
+    private async Task<bool> TryHandleResultFollowUpAsync(MoadianDbContext db, string question)
+    {
+        if (_conversationState.LastResultKind == AccountingAssistantResultKind.None ||
+            _conversationState.LastResultIds.Count == 0)
+            return false;
+
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var explicitlyStartsAnotherEntityRequest =
+            normalized.Contains("شرکت", StringComparison.Ordinal) ||
+            normalized.Contains("مشتری", StringComparison.Ordinal) ||
+            normalized.Contains("تامین کننده", StringComparison.Ordinal) ||
+            normalized.Contains("کد ملی", StringComparison.Ordinal) ||
+            normalized.Contains("شناسه ملی", StringComparison.Ordinal) ||
+            normalized.Contains("کد اقتصادی", StringComparison.Ordinal) ||
+            normalized.Contains("شناسه اقتصادی", StringComparison.Ordinal);
+        var refersToPreviousResult =
+            normalized.Contains("اون", StringComparison.Ordinal) ||
+            normalized.Contains("آن", StringComparison.Ordinal) ||
+            normalized.Contains("همون", StringComparison.Ordinal) ||
+            normalized.Contains("همان", StringComparison.Ordinal) ||
+            normalized.Contains("مورد اول", StringComparison.Ordinal) ||
+            normalized.Contains("مورد دوم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد سوم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد چهارم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد پنجم", StringComparison.Ordinal) ||
+            normalized.Contains("اولی", StringComparison.Ordinal) ||
+            normalized.Contains("دومی", StringComparison.Ordinal) ||
+            normalized.Contains("سومی", StringComparison.Ordinal) ||
+            normalized.Contains("جزئیات", StringComparison.Ordinal) ||
+            normalized.Contains("ریز", StringComparison.Ordinal) ||
+            normalized.Contains("شماره", StringComparison.Ordinal) ||
+            normalized.Contains("همه موارد", StringComparison.Ordinal) ||
+            normalized.Contains("بیشترین", StringComparison.Ordinal) ||
+            normalized.Contains("بالاترین", StringComparison.Ordinal) ||
+            normalized.Contains("کمترین", StringComparison.Ordinal) ||
+            normalized.Contains("پایین ترین", StringComparison.Ordinal) ||
+            normalized.Contains("صفحه بعد", StringComparison.Ordinal) ||
+            normalized.Contains("صفحه قبل", StringComparison.Ordinal) ||
+            normalized.Contains("موارد بعدی", StringComparison.Ordinal);
+        if (!refersToPreviousResult || explicitlyStartsAnotherEntityRequest) return false;
+
+        var ids = _conversationState.LastResultIds.ToArray();
+        var asksNextPage = normalized.Contains("صفحه بعد", StringComparison.Ordinal) || normalized.Contains("موارد بعدی", StringComparison.Ordinal);
+        var asksPreviousPage = normalized.Contains("صفحه قبل", StringComparison.Ordinal);
+        if (asksNextPage && !_conversationState.AdvanceLastResultPage())
+        {
+            AddMessage("به آخرین صفحه گزارش رسیده‌ای؛ مورد دیگری برای نمایش وجود ندارد.", false);
+            return true;
+        }
+        if (asksPreviousPage && !_conversationState.GoToPreviousLastResultPage())
+        {
+            AddMessage("این گزارش صفحه قبلی ندارد؛ در صفحه اول هستی.", false);
+            return true;
+        }
+        var ordinal = normalized.Contains("مورد اول", StringComparison.Ordinal) || normalized.Contains("اولی", StringComparison.Ordinal) ? 1
+            : normalized.Contains("مورد دوم", StringComparison.Ordinal) || normalized.Contains("دومی", StringComparison.Ordinal) ? 2
+            : normalized.Contains("مورد سوم", StringComparison.Ordinal) || normalized.Contains("سومی", StringComparison.Ordinal) ? 3
+            : normalized.Contains("مورد چهارم", StringComparison.Ordinal) ? 4
+            : normalized.Contains("مورد پنجم", StringComparison.Ordinal) ? 5 : 0;
+        var sortByAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal) || normalized.Contains("کمترین", StringComparison.Ordinal) || normalized.Contains("پایین ترین", StringComparison.Ordinal);
+        if (sortByAmount) _conversationState.ResetLastResultPage();
+        var descendingAmount = normalized.Contains("بیشترین", StringComparison.Ordinal) || normalized.Contains("بالاترین", StringComparison.Ordinal);
+        var ordinalIndex = (_conversationState.LastResultPage * 25) + ordinal - 1;
+        var selectedIds = ordinal > 0 && ordinalIndex < ids.Length ? new[] { ids[ordinalIndex] } : sortByAmount ? ids : ids.Skip(_conversationState.LastResultPage * 25).Take(25).ToArray();
+        var lines = new List<string>();
+        var captured = _conversationState.LastResultCapturedAt;
+        var refreshedAt = DateTimeOffset.UtcNow;
+
+        switch (_conversationState.LastResultKind)
+        {
+            case AccountingAssistantResultKind.Invoice:
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in (sortByAmount ? (descendingAmount ? invoices.OrderByDescending(x => x.TotalAmountRial) : invoices.OrderBy(x => x.TotalAmountRial)) : invoices.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
+                    lines.Add($"{lines.Count + 1}. صورتحساب {x.TaxInvoiceNumber} | {x.Person.DisplayName} | {(x.Direction == InvoiceDirection.Sales ? "فروش" : "خرید")} | تاریخ: {(x.IssueDate is DateOnly issue ? FormatJalaliDate(issue) : "ثبت نشده")} | مبلغ کل: {x.TotalAmountRial:N0} ریال | مانده داخلی: {x.InternalBalanceRial:N0} ریال | وضعیت: {(x.IsVoided ? "باطل‌شده" : x.IsRejected ? "ردشده" : x.IsAwaitingResponse ? "در انتظار واکنش" : x.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر")}");
+                break;
+            case AccountingAssistantResultKind.Check:
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                var checkRows = (sortByAmount ? (descendingAmount ? checks.OrderByDescending(x => x.AmountRial) : checks.OrderBy(x => x.AmountRial)) : checks.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25).ToList();
+                foreach (var x in checkRows)
+                    lines.Add($"{lines.Count + 1}. چک {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | صدور: {FormatJalaliDate(x.InstrumentDate)} | سررسید: {FormatJalaliDate(x.DueDate)} | بانک: {x.BankName ?? "ثبت نشده"} | وضعیت: {x.Status}");
+                break;
+            case AccountingAssistantResultKind.Allocation:
+                var session = AccessControlContext.Current;
+                if (session is not null && !session.HasPermission(CompanyPermission.ViewAllocations) && !session.HasPermission(CompanyPermission.ManageAllocations))
+                    throw new UnauthorizedAccessException("دسترسی مشاهده تخصیص‌ها فعال نیست.");
+                var allocations = await db.PaymentAllocations.AsNoTracking().Include(x => x.Invoice)
+                    .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in (sortByAmount ? (descendingAmount ? allocations.OrderByDescending(x => x.AmountRial) : allocations.OrderBy(x => x.AmountRial)) : allocations.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
+                    lines.Add($"{lines.Count + 1}. صورتحساب {x.Invoice.TaxInvoiceNumber} | {x.FinancialTransaction.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ عملیات: {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | وضعیت تخصیص: {x.SystemStatus}{(x.IsFinanciallyReversed ? " (معکوس‌شده)" : "")}");
+                break;
+            case AccountingAssistantResultKind.Transaction:
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in (sortByAmount ? (descendingAmount ? transactions.OrderByDescending(x => x.AmountRial) : transactions.OrderBy(x => x.AmountRial)) : transactions.OrderBy(x => Array.IndexOf(selectedIds, x.Id))).Take(25))
+                    lines.Add($"{lines.Count + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ: {FormatJalaliDate(x.TransactionDate)} | روش: {x.Method} | شرح: {x.Description ?? "ثبت نشده"}");
+                break;
+        }
+
+        if (lines.Count == 0)
+        {
+            AddMessage("رکوردهای گزارش قبلی دیگر در دسترس نیستند یا از محدوده دسترسی خارج شده‌اند. گزارش را دوباره اجرا کن.", false);
+            _conversationState.ClearLastResult();
+            return true;
+        }
+
+        AddMessage($"{(sortByAmount ? (descendingAmount ? "مرتب‌سازی از بیشترین مبلغ" : "مرتب‌سازی از کمترین مبلغ") + " · " : $"صفحه {_conversationState.LastResultPage + 1:N0} · ")}جزئیات نتیجه گزارش قبلی ({lines.Count:N0} از {ids.Length:N0} رکورد)\n" +
+            string.Join("\n", lines) +
+            $"\nزمان گزارش اولیه: {captured?.ToLocalTime():yyyy/MM/dd HH:mm} | بازبینی فعلی: {refreshedAt.ToLocalTime():yyyy/MM/dd HH:mm}", false);
+        if (ids.Length > 25)
+        {
+            if (_conversationState.LastResultPage > 0) AddQuickQuestionButton("صفحه قبل", "صفحه قبل");
+            if ((_conversationState.LastResultPage + 1) * 25 < ids.Length) AddQuickQuestionButton("صفحه بعد", "صفحه بعد");
+        }
+        if (ordinal == 0 && ids.Length > 1)
+            AddMessage("برای مشاهده مورد مشخص می‌توانی بپرسی «مورد دوم» یا برای مرتب‌سازی بگویی «بیشترین مبلغ کدام است؟».", false);
         return true;
     }
 
@@ -1464,6 +1777,91 @@ public sealed class AccountingAssistantPage : WorkspacePage
         _conversation.Children.Add(button);
     }
 
+    private Button CreatePersonWorkspaceButton(Guid personId, string personName, PersonRoleType role, string? caption = null)
+    {
+        var button = new Button
+        {
+            Content = caption ?? personName,
+            Padding = new Thickness(7, 3, 7, 3),
+            Margin = new Thickness(2),
+            MinHeight = 28,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            IsEnabled = true,
+            ToolTip = $"بازکردن پرونده {personName}"
+        };
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewPeople);
+                if (PersonOpenRequested is null)
+                {
+                    AddMessage("امکان بازکردن پرونده شخص در این پنجره فراهم نشده است. صفحه دستیار را از پنجره اصلی برنامه باز کن.", false);
+                    return;
+                }
+                PersonOpenRequested.Invoke(personId, role);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                AddMessage("دسترسی مشاهده پرونده اشخاص وجود ندارد: " + ex.Message, false);
+            }
+            catch (Exception ex)
+            {
+                AddMessage("بازکردن پرونده شخص انجام نشد: " + ex.Message, false);
+            }
+        };
+        return button;
+    }
+
+    private void AddExpandableReportSection(string title, UIElement content)
+    {
+        var expanded = false;
+        var contentHost = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(218, 226, 235)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7),
+            Background = Brushes.White,
+            Padding = new Thickness(5),
+            Margin = new Thickness(0, 3, 0, 0),
+            Child = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 340,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            }
+        };
+        var toggle = new Button
+        {
+            Content = $"＋ {title} · نمایش بیشتر",
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 3, 0, 0),
+            Background = new SolidColorBrush(Color.FromRgb(239, 245, 250)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(205, 218, 231)),
+            BorderThickness = new Thickness(1),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = "برای باز یا بسته کردن جزئیات گزارش کلیک کن"
+        };
+        toggle.Click += (_, _) =>
+        {
+            expanded = !expanded;
+            contentHost.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            toggle.Content = expanded ? $"− {title} · نمایش کمتر" : $"＋ {title} · نمایش بیشتر";
+        };
+        var section = new StackPanel
+        {
+            Margin = new Thickness(0, 3, 0, 8),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        section.Children.Add(toggle);
+        section.Children.Add(contentHost);
+        _conversation.Children.Add(section);
+    }
+
     private void AddMessage(string message, bool isUser)
     {
         var bubble = new Border
@@ -1478,7 +1876,21 @@ public sealed class AccountingAssistantPage : WorkspacePage
             Margin = new Thickness(0, 4, 0, 4),
             HorizontalAlignment = isUser ? HorizontalAlignment.Left : HorizontalAlignment.Right,
             MaxWidth = 850,
-            Child = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)), FontSize = 12.5 }
+            Child = new TextBox
+            {
+                Text = message,
+                IsReadOnly = true,
+                IsReadOnlyCaretVisible = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
+                Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)),
+                FontSize = 12.5
+            }
         };
         _conversation.Children.Add(bubble);
     }

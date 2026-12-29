@@ -21,6 +21,15 @@ public sealed record AccountingAssistantConversationFilters(
     string? CheckDateBasis = null,
     string? FinancialDirectionScope = null);
 
+public enum AccountingAssistantResultKind
+{
+    None,
+    Invoice,
+    Check,
+    Allocation,
+    Transaction
+}
+
 public enum AccountingAssistantConversationTopic
 {
     None,
@@ -48,6 +57,45 @@ public sealed class AccountingAssistantConversationState
     public AccountingAssistantConversationScope Scope { get; private set; }
     public AccountingAssistantConversationFilters Filters { get; private set; } = new();
     public DateTimeOffset? LastActivityAt { get; private set; }
+    public AccountingAssistantResultKind LastResultKind { get; private set; }
+    public IReadOnlyList<Guid> LastResultIds { get; private set; } = Array.Empty<Guid>();
+    public DateTimeOffset? LastResultCapturedAt { get; private set; }
+    public int LastResultPage { get; private set; }
+
+    public void SetLastResult(AccountingAssistantResultKind kind, IEnumerable<Guid> ids)
+    {
+        LastResultKind = kind;
+        LastResultIds = ids?.Distinct().ToArray() ?? Array.Empty<Guid>();
+        LastResultCapturedAt = DateTimeOffset.UtcNow;
+        LastResultPage = 0;
+        LastActivityAt = DateTimeOffset.UtcNow;
+    }
+
+    public void ClearLastResult()
+    {
+        LastResultKind = AccountingAssistantResultKind.None;
+        LastResultIds = Array.Empty<Guid>();
+        LastResultCapturedAt = null;
+        LastResultPage = 0;
+    }
+
+    public void ResetLastResultPage() => LastResultPage = 0;
+
+    public bool GoToPreviousLastResultPage()
+    {
+        if (LastResultPage <= 0) return false;
+        LastResultPage--;
+        LastActivityAt = DateTimeOffset.UtcNow;
+        return true;
+    }
+
+    public bool AdvanceLastResultPage()
+    {
+        if ((LastResultPage + 1) * 25 >= LastResultIds.Count) return false;
+        LastResultPage++;
+        LastActivityAt = DateTimeOffset.UtcNow;
+        return true;
+    }
 
     public bool HasPendingQuestion => !string.IsNullOrWhiteSpace(PendingQuestion);
     public bool HasActiveContext => ActivePersonId.HasValue || Topic != AccountingAssistantConversationTopic.None;
@@ -60,6 +108,7 @@ public sealed class AccountingAssistantConversationState
 
     public void SetActivePerson(Guid? personId)
     {
+        if (ActivePersonId != personId) ClearLastResult();
         ActivePersonId = personId;
         if (personId.HasValue)
         {
@@ -73,6 +122,7 @@ public sealed class AccountingAssistantConversationState
 
     public void SetTopic(AccountingAssistantConversationTopic topic)
     {
+        if (Topic != topic) ClearLastResult();
         Topic = topic;
         LastActivityAt = DateTimeOffset.UtcNow;
     }
@@ -131,6 +181,7 @@ public sealed class AccountingAssistantConversationState
         PendingPersonId = null;
         LastUserQuestion = null;
         LastActivityAt = null;
+        ClearLastResult();
         Filters = new AccountingAssistantConversationFilters();
         Topic = AccountingAssistantConversationTopic.None;
         Scope = AccountingAssistantConversationScope.Unspecified;

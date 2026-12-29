@@ -72,5 +72,46 @@ public sealed class AccountingAssistantConversationStateTests
         Assert.Equal(new AccountingAssistantConversationFilters(), state.Filters);
         Assert.Null(state.LastActivityAt);
     }
+    [Fact]
+    public void LastResult_PreservesStableIdsAndKindForFollowUps()
+    {
+        var state = new AccountingAssistantConversationState();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+
+        state.SetLastResult(AccountingAssistantResultKind.Check, [first, second, first]);
+
+        Assert.Equal(AccountingAssistantResultKind.Check, state.LastResultKind);
+        Assert.Equal(new[] { first, second }, state.LastResultIds);
+        Assert.NotNull(state.LastResultCapturedAt);
+    }
+
+    [Fact]
+    public void ClearAll_AlsoClearsLastReportResult()
+    {
+        var state = new AccountingAssistantConversationState();
+        state.SetLastResult(AccountingAssistantResultKind.Transaction, [Guid.NewGuid()]);
+
+        state.ClearAll();
+
+        Assert.Equal(AccountingAssistantResultKind.None, state.LastResultKind);
+        Assert.Empty(state.LastResultIds);
+        Assert.Null(state.LastResultCapturedAt);
+    }
+
+    [Fact]
+    public void ResultPaging_AdvancesOnlyWhenAnotherPageExists()
+    {
+        var state = new AccountingAssistantConversationState();
+        state.SetLastResult(AccountingAssistantResultKind.Check, Enumerable.Range(0, 51).Select(_ => Guid.NewGuid()));
+
+        Assert.True(state.AdvanceLastResultPage());
+        Assert.Equal(1, state.LastResultPage);
+        Assert.True(state.AdvanceLastResultPage());
+        Assert.Equal(2, state.LastResultPage);
+        Assert.False(state.AdvanceLastResultPage());
+        Assert.Equal(2, state.LastResultPage);
+    }
+
 }
 
