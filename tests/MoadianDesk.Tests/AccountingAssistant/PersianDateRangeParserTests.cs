@@ -29,6 +29,17 @@ public sealed class PersianDateRangeParserTests
     }
 
     [Fact]
+    public void Parses_named_month_with_current_relative_year()
+    {
+        var reference = Calendar.ToDateTime(1405, 7, 10, 12, 0, 0, 0);
+        var result = PersianDateRangeParser.Parse("صورتحساب‌های مهر امسال", reference);
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 7, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 7, 30, 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
     public void Parses_quarter_with_explicit_year()
     {
         var result = PersianDateRangeParser.Parse("فصل دوم سال ۱۴۰۵");
