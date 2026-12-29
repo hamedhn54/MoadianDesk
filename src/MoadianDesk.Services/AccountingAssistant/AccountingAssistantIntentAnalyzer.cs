@@ -98,6 +98,16 @@ public static class AccountingAssistantIntentAnalyzer
         return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
     }
 
+    public static bool IsGlobalFinancialOperationsRequest(string? text)
+    {
+        var normalized = Normalize(text);
+        var hasFinancialOperation = ContainsAny(normalized,
+            "چک", "پرداخت", "دریافت", "واریز", "تخصیص", "اختصاص", "عملیات مالی");
+        if (!hasFinancialOperation) return false;
+        if (ContainsAny(normalized, "همین شرکت", "این شرکت", "شرکت ", "این شخص", "همین شخص")) return false;
+        return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
+    }
+
     public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(
         string? text, IReadOnlyList<AccountingAssistantPerson> people) =>
         FindPersonMatches(Normalize(text), people)
