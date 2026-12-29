@@ -340,7 +340,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return;
 
             var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId);
-            if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
+            if (parsed.Error is not null)
+            {
+                AddMessage(parsed.Prompt, false);
+                return;
+            }
+
+            if (!parsed.IsInvoiceTotalIntent)
             {
                 _pendingQuestion = null;
                 _pendingPersonId = null;
