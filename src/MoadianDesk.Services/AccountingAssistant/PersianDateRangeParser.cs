@@ -62,11 +62,6 @@ public static class PersianDateRangeParser
         if (text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal))
             year = yearMatch.Success ? year - 1 : currentYear - 1;
 
-        if (text.Contains("امسال", StringComparison.Ordinal) || text.Contains("سال جاری", StringComparison.Ordinal) ||
-            text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal) ||
-            yearMatch.Success)
-            return JalaliYear(year);
-
         var monthIndex = Array.FindIndex(MonthNames, m => text.Contains(m, StringComparison.Ordinal));
         if (monthIndex >= 0)
         {
@@ -78,7 +73,7 @@ public static class PersianDateRangeParser
             text.Contains("ماه گذشته", StringComparison.Ordinal))
         {
             var month = Calendar.GetMonth(now);
-            var monthYear = Calendar.GetYear(now);
+            var monthYear = yearMatch.Success ? year : Calendar.GetYear(now);
             if (text.Contains("ماه قبل", StringComparison.Ordinal) || text.Contains("ماه گذشته", StringComparison.Ordinal))
             {
                 month--;
@@ -105,6 +100,11 @@ public static class PersianDateRangeParser
             var to = ToDate(year, endMonth, Calendar.GetDaysInMonth(year, endMonth));
             return from is null || to is null ? null : new(from.Value, to.Value);
         }
+
+        if (text.Contains("امسال", StringComparison.Ordinal) || text.Contains("سال جاری", StringComparison.Ordinal) ||
+            text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal) ||
+            yearMatch.Success)
+            return JalaliYear(year);
 
         return null;
     }
