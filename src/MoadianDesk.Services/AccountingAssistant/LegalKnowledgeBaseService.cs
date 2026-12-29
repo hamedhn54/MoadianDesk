@@ -247,7 +247,8 @@ public sealed class LegalKnowledgeBaseService
             {
                 foreach (var chunk in record.Chunks)
                 {
-                    var normalizedChunk = Normalize(chunk.Text);
+                    var normalizedChunk = Normalize(
+                        $"{record.Document.Title} {record.Document.Authority} {record.Document.ReferenceNumber} {record.Document.IssueDateLabel} {chunk.Text}");
                     var matchedTerms = queryTerms.Where(term =>
                         normalizedChunk.Contains(term, StringComparison.Ordinal)).Distinct().ToList();
                     if (matchedTerms.Count == 0 || (queryTerms.Count >= 4 && matchedTerms.Count < 2))
