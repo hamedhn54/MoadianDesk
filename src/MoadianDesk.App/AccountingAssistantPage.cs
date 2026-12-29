@@ -500,11 +500,42 @@ public sealed class AccountingAssistantPage : WorkspacePage
         AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
         static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
+        AccountingAssistantDateRange? dateRange = null;
+        if (PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            dateRange = PersianDateRangeParser.Parse(question);
+            if (dateRange is null)
+            {
+                AddMessage("بازه زمانی را معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا «ماه قبل» مشخص کن.", false);
+                return true;
+            }
+        }
+
         if (asksChecks)
         {
-            var checks = await db.CheckInstruments.AsNoTracking()
-                .Where(x => x.PersonId == personId)
-                .ToListAsync();
+            var normalizedCheckDate = normalized;
+            var useDueDate = normalizedCheckDate.Contains("سررسید", StringComparison.Ordinal) ||
+                normalizedCheckDate.Contains("موعد", StringComparison.Ordinal);
+            var useInstrumentDate = normalizedCheckDate.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+                normalizedCheckDate.Contains("تاریخ چک", StringComparison.Ordinal);
+            if (dateRange is not null && !useDueDate && !useInstrumentDate)
+            {
+                _pendingQuestion = question;
+                _pendingPersonId = personId;
+                AddMessage("بازه زمانی چک را بر اساس کدام تاریخ بررسی کنم؟", false);
+                AddChoiceButton("تاریخ سررسید");
+                AddChoiceButton("تاریخ صدور");
+                return true;
+            }
+
+            var checkQuery = db.CheckInstruments.AsNoTracking().Where(x => x.PersonId == personId);
+            if (dateRange is { } checkRange)
+            {
+                checkQuery = useDueDate
+                    ? checkQuery.Where(x => x.DueDate >= checkRange.FromDate && x.DueDate <= checkRange.ToDate)
+                    : checkQuery.Where(x => x.InstrumentDate >= checkRange.FromDate && x.InstrumentDate <= checkRange.ToDate);
+            }
+            var checks = await checkQuery.ToListAsync();
             if (checks.Count == 0)
             {
                 AddMessage($"برای «{personName}» هیچ چکی در برنامه ثبت نشده است.", false);
@@ -522,18 +553,25 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
             }
 
-            AddMessage($"وضعیت چک‌های «{personName}»\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+            var checkDateDescription = dateRange is { } checkSelectedRange
+                ? $"\nبازه شمسی: {FormatJalaliDate(checkSelectedRange.FromDate)} تا {FormatJalaliDate(checkSelectedRange.ToDate)} ({(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")})"
+                : "\nبازه زمانی: کل سوابق";
+            AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
             return true;
         }
 
         if (asksAllocations)
         {
-            var allocations = await db.PaymentAllocations.AsNoTracking()
+            var allocationQuery = db.PaymentAllocations.AsNoTracking()
                 .Include(x => x.FinancialTransaction)
                 .Include(x => x.Invoice)
-                .Where(x => x.Invoice.PersonId == personId)
-                .ToListAsync();
+                .Where(x => x.Invoice.PersonId == personId);
+            if (dateRange is { } allocationRange)
+                allocationQuery = allocationQuery.Where(x =>
+                    x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
+                    x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
+            var allocations = await allocationQuery.ToListAsync();
             if (allocations.Count == 0)
             {
                 AddMessage($"برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
@@ -553,7 +591,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 $"در انتظار واکنش: {pending.Count:N0} مورد، {F(pending.Sum(x => x.AmountRial))} ریال\n" +
                 $"بدون پاسخ: {noResponse.Count:N0} مورد، {F(noResponse.Sum(x => x.AmountRial))} ریال\n" +
                 $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => x.AmountRial))} ریال\n" +
-                $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => x.AmountRial))} ریال",
+                $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => x.AmountRial))} ریال" +
+                (dateRange is { } allocationSelectedRange
+                    ? $"\nبازه شمسی بر اساس تاریخ عملیات: {FormatJalaliDate(allocationSelectedRange.FromDate)} تا {FormatJalaliDate(allocationSelectedRange.ToDate)}"
+                    : "\nبازه زمانی: کل سوابق"),
                 false);
             AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
             return true;
@@ -575,9 +616,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
         var direction = asksPayment
             ? FinancialTransactionDirection.Payment
             : FinancialTransactionDirection.Receipt;
-        var transactions = await db.FinancialTransactions.AsNoTracking()
+        var transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(x => x.Allocations)
-            .Where(x => x.PersonId == personId && x.Direction == direction)
+            .Where(x => x.PersonId == personId && x.Direction == direction);
+        if (dateRange is { } transactionRange)
+            transactionQuery = transactionQuery.Where(x =>
+                x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
+        var transactions = await transactionQuery
             .OrderBy(x => x.TransactionDate)
             .ToListAsync();
         if (transactions.Count == 0)
@@ -608,7 +653,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             $"جمع مبلغ: {F((long)total)} ریال\n" +
             $"مبلغ تخصیص‌یافته/رزروشده: {F((long)allocated)} ریال\n" +
             $"مبلغ تخصیص‌نیافته: {F(Math.Max(0L, (long)(total - allocated)))} ریال\n" +
-            string.Join("\n", methods),
+            string.Join("\n", methods) +
+            (dateRange is { } transactionSelectedRange
+                ? $"\nبازه شمسی: {FormatJalaliDate(transactionSelectedRange.FromDate)} تا {FormatJalaliDate(transactionSelectedRange.ToDate)}"
+                : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
         return true;
