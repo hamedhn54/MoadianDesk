@@ -830,8 +830,26 @@ public sealed class AccountingAssistantPage : WorkspacePage
         static string F(decimal value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
         var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var previousTopic = _conversationState.Topic;
+        var hasExplicitDateFilter = PersianDateRangeParser.ContainsDateFilter(question);
+        var clearsDateFilter = normalized.Contains("کل سوابق", StringComparison.Ordinal) ||
+            normalized.Contains("همه تاریخ ها", StringComparison.Ordinal) ||
+            normalized.Contains("بدون محدودیت زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("بدون فیلتر زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("از ابتدا", StringComparison.Ordinal);
+        var clearsMethodFilter = normalized.Contains("همه روش ها", StringComparison.Ordinal) ||
+            normalized.Contains("بدون محدودیت روش", StringComparison.Ordinal) ||
+            normalized.Contains("بدون فیلتر روش", StringComparison.Ordinal);
+        var parsedMethodFilter = ParseFinancialTransactionMethod(normalized);
+        FinancialTransactionMethod? previousMethodFilter = null;
+        if (!clearsMethodFilter &&
+            (previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
+            Enum.TryParse<FinancialTransactionMethod>(_conversationState.Filters.FinancialMethod, out var savedMethod))
+            previousMethodFilter = savedMethod;
+        var methodFilter = parsedMethodFilter ?? previousMethodFilter;
+
         AccountingAssistantDateRange? dateRange = null;
-        if (PersianDateRangeParser.ContainsDateFilter(question))
+        if (hasExplicitDateFilter)
         {
             dateRange = PersianDateRangeParser.Parse(question);
             if (dateRange is null)
@@ -840,13 +858,26 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return;
             }
         }
+        else if (!clearsDateFilter && _conversationState.Filters.FromDate is DateOnly previousFrom &&
+                 _conversationState.Filters.ToDate is DateOnly previousTo)
+        {
+            dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
+        }
+
+        void SaveGlobalFilters() =>
+            _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                FromDate: dateRange?.FromDate,
+                ToDate: dateRange?.ToDate,
+                FinancialMethod: methodFilter?.ToString()));
 
         var dateDescription = dateRange is { } selectedRange
             ? $"\nبازه شمسی بر اساس تاریخ عملیات: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
             : "\nبازه زمانی: کل سوابق";
 
         var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
-            normalized.Contains("اختصاص", StringComparison.Ordinal);
+            normalized.Contains("اختصاص", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Allocation &&
+             (hasExplicitDateFilter || clearsDateFilter));
         if (asksAllocations)
         {
             var query = db.PaymentAllocations.AsNoTracking()
@@ -861,6 +892,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (allocations.Count == 0)
             {
                 AddMessage("در محدوده اطلاعات شرکت فعال، تخصیصی با این فیلترها ثبت نشده است." + dateDescription, false);
+                SaveGlobalFilters();
                 return;
             }
 
@@ -879,12 +911,18 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => (decimal)x.AmountRial))} ریال\n" +
                 $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => (decimal)x.AmountRial))} ریال",
                 false);
+            SaveGlobalFilters();
             return;
         }
 
-        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Payment &&
+             !normalized.Contains("دریافت", StringComparison.Ordinal) &&
+             !normalized.Contains("واریز", StringComparison.Ordinal));
         var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
-            normalized.Contains("واریز", StringComparison.Ordinal);
+            normalized.Contains("واریز", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Receipt &&
+             !normalized.Contains("پرداخت", StringComparison.Ordinal));
         var asksAllOperations = normalized.Contains("عملیات مالی", StringComparison.Ordinal) ||
             (asksPayment && asksReceipt);
 
@@ -898,7 +936,6 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return;
         }
 
-        var methodFilter = ParseFinancialTransactionMethod(normalized);
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(x => x.Allocations)
             .AsQueryable();
@@ -919,6 +956,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (transactions.Count == 0)
         {
             AddMessage("در محدوده اطلاعات شرکت فعال، عملیاتی با این فیلترها ثبت نشده است." + dateDescription, false);
+            SaveGlobalFilters();
             return;
         }
 
@@ -960,6 +998,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        SaveGlobalFilters();
     }
 
     private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db, string question)
