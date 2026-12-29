@@ -1180,9 +1180,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return true;
         }
 
-        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Payment &&
+             !normalized.Contains("دریافت", StringComparison.Ordinal) &&
+             !normalized.Contains("واریز", StringComparison.Ordinal));
         var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
-            normalized.Contains("واریز", StringComparison.Ordinal);
+            normalized.Contains("واریز", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Receipt &&
+             !normalized.Contains("پرداخت", StringComparison.Ordinal));
         if (asksPayment == asksReceipt)
         {
             _pendingQuestion = question;
