@@ -144,7 +144,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
                 interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
 
-            var globalChecksRequest = AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(question) &&
+            var globalFinancialRequest = AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(question) &&
                 !intent.MatchedPersonId.HasValue;
 
             // The cloud model only clarifies Persian phrasing. It receives the current
@@ -154,7 +154,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
                 (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue);
 
-            if (!globalChecksRequest && !contextWasReset && shouldUseLanguageModel)
+            if (!globalFinancialRequest && !contextWasReset && shouldUseLanguageModel)
             {
                 var apiKey = KiloApiKeyStore.Read();
                 if (!string.IsNullOrWhiteSpace(apiKey))
@@ -183,12 +183,27 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // Keep the selected entity as conversation context across consecutive turns.
             // If a short follow-up is not classified by a keyword, still route it through
             // the accounting parser instead of dropping into a generic fallback.
-            if (globalChecksRequest)
+            if (globalFinancialRequest)
             {
                 _conversationState.SetScope(AccountingAssistantConversationScope.Global);
-                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
                 _conversationState.SetFilters(new AccountingAssistantConversationFilters());
-                await TryHandleGlobalChecksQuestionAsync(db, question);
+                var normalizedGlobal = AccountingAssistantIntentAnalyzer.Normalize(question);
+                if (normalizedGlobal.Contains("چک", StringComparison.Ordinal))
+                {
+                    _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+                    await TryHandleGlobalChecksQuestionAsync(db, question);
+                }
+                else
+                {
+                    _conversationState.SetTopic(normalizedGlobal.Contains("تخصیص", StringComparison.Ordinal) ||
+                        normalizedGlobal.Contains("اختصاص", StringComparison.Ordinal)
+                            ? AccountingAssistantConversationTopic.Allocation
+                            : normalizedGlobal.Contains("دریافت", StringComparison.Ordinal) ||
+                              normalizedGlobal.Contains("واریز", StringComparison.Ordinal)
+                                ? AccountingAssistantConversationTopic.Receipt
+                                : AccountingAssistantConversationTopic.Payment);
+                    await TryHandleGlobalFinancialOperationsQuestionAsync(db, question);
+                }
                 return;
             }
 
@@ -317,7 +332,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 p.Id != _lastPersonId &&
                 normalizedQuestion.Contains(AccountingAssistantIntentAnalyzer.Normalize(p.DisplayName), StringComparison.Ordinal));
             if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson &&
-                !AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(interpretedQuestion))
+                !AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(interpretedQuestion))
                 contextualPersonId = _lastPersonId;
 
             if (intent.MatchedPersonId.HasValue)
