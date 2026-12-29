@@ -1511,7 +1511,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var open = new Button { Content = check.CheckNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن چک در فهرست مدیریت چک‌ها" };
             open.Click += (_, _) =>
             {
-                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                var session = AccessControlContext.Current;
+                if (session is not null && !session.HasPermission(CompanyPermission.ManageChecks))
+                {
+                    AddMessage("برای بازکردن پرونده چک در فهرست مدیریت، دسترسی مدیریت چک‌ها لازم است؛ جزئیات همین گزارش در دسترس است.", false);
+                    return;
+                }
                 CheckOpenRequested?.Invoke(check.Id);
             };
             row.Children.Add(new TextBlock { Text = $"{(check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {check.Person.DisplayName} | {check.AmountRial:N0} ریال | سررسید {FormatJalaliDate(check.DueDate)} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
