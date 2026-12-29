@@ -374,13 +374,18 @@ public sealed class AccountingAssistantPage : WorkspacePage
             _conversationState.SetScope(AccountingAssistantConversationScope.Person);
             _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
             _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                FromDate: parsed.DateRange?.FromDate,
+                ToDate: parsed.DateRange?.ToDate,
                 InvoiceDirection: parsed.Direction,
                 Metric: parsed.Metric,
                 InvoiceStatus: parsed.StatusScope));
 
-            var invoices = await db.Invoices.AsNoTracking()
-                .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
-                .ToListAsync();
+            var invoiceQuery = db.Invoices.AsNoTracking()
+                .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value);
+            if (parsed.DateRange is { } dateRange)
+                invoiceQuery = invoiceQuery.Where(x => x.IssueDate.HasValue &&
+                    x.IssueDate.Value >= dateRange.FromDate && x.IssueDate.Value <= dateRange.ToDate);
+            var invoices = await invoiceQuery.ToListAsync();
             var selected = invoices.Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value)).ToList();
 
             decimal amount = parsed.Metric.Value switch
@@ -411,7 +416,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
             };
             var directionTitle = parsed.Direction == InvoiceDirection.Sales ? "فروش" : "خرید";
             var result = amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
-            AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nجمع: {result} ریال", false);
+            var dateDescription = parsed.DateRange is { } selectedRange
+                ? $"\\nبازه شمسی: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
+                : "\\nبازه زمانی: کل سوابق";
+            AddMessage($"نتیجه محاسبه\\nشخص: {parsed.Person.DisplayName}\\nجهت: صورتحساب‌های {directionTitle}\\nشاخص: {metricTitle}\\nوضعیت: {statusTitle}{dateDescription}\\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\\nجمع: {result} ریال", false);
             if (parsed.Metric == AccountingAssistantMetric.InternalBalance)
                 AddMessage("توضیح: این عدد جمع مستقیم فیلد «مانده داخلی» ذخیره‌شده در برنامه است؛ آن را با مانده تسویه سامانه یکسان در نظر نگرفته‌ام.", false);
             if (parsed.StatusScope == AccountingAssistantStatusScope.All)
@@ -432,6 +440,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
     }
 
+
+    private static string FormatJalaliDate(DateOnly date)
+    {
+        var calendar = new PersianCalendar();
+        var value = date.ToDateTime(TimeOnly.MinValue);
+        return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
+    }
 
     private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db)
     {
