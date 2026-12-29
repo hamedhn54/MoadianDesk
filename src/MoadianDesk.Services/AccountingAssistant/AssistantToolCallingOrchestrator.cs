@@ -34,8 +34,6 @@ public sealed class AssistantToolCallingChatClient
 
     public AssistantToolCallingChatClient(Uri endpoint, string model, string? apiKey, HttpClient? httpClient = null)
     {
-        if (!endpoint.IsLoopback && string.IsNullOrWhiteSpace(apiKey))
-            throw new ArgumentException("Remote model endpoint requires an API key.", nameof(apiKey));
         _endpoint = endpoint;
         _model = model;
         _apiKey = apiKey;
