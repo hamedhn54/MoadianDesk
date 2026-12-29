@@ -113,6 +113,9 @@ public static class AccountingAssistantIntentAnalyzer
     public static bool ContainsSensitiveIdentifier(string? text) =>
         Regex.IsMatch(Normalize(text), @"(?<!\d)\d(?:\s*\d){9,10}(?!\d)");
 
+    public static bool ContainsLongNumericToken(string? text) =>
+        Regex.IsMatch(Normalize(text), @"(?<!\d)\d(?:\s*\d){9,}(?!\d)");
+
     public static bool IsCheckRegisterQuestion(string? text)
     {
         var normalized = Normalize(text);
