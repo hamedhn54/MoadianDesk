@@ -247,11 +247,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             // An unmatched national/economic identifier must never fall back to the
             // previously active person. Keep the request pending for an explicit name.
-            var explicitlyLabelsPersonIdentifier = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion)
-                .Contains("کد ملی", StringComparison.Ordinal) ||
-                AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion).Contains("شناسه ملی", StringComparison.Ordinal) ||
-                AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion).Contains("کد اقتصادی", StringComparison.Ordinal) ||
-                AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion).Contains("شناسه اقتصادی", StringComparison.Ordinal);
+            var normalizedIdentifierQuestion = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
+            var explicitlyLabelsPersonIdentifier =
+                normalizedIdentifierQuestion.Contains("کد ملی", StringComparison.Ordinal) ||
+                normalizedIdentifierQuestion.Contains("شناسه ملی", StringComparison.Ordinal) ||
+                normalizedIdentifierQuestion.Contains("کد اقتصادی", StringComparison.Ordinal) ||
+                normalizedIdentifierQuestion.Contains("شناسه اقتصادی", StringComparison.Ordinal);
             if (!intent.MatchedPersonId.HasValue && explicitlyLabelsPersonIdentifier &&
                 AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(interpretedQuestion))
             {
