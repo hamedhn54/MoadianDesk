@@ -52,6 +52,30 @@ public sealed class AccountingAssistantQuestionParserTests
     }
 
     [Fact]
+    public void Attaches_current_previous_period_comparison_to_invoice_query()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "مقایسه مبلغ کل صورتحساب‌های فروش شرکت نمونه تأییدشده در ماه جاری با ماه قبل", [person]);
+
+        Assert.Null(result.Error);
+        Assert.NotNull(result.ComparisonRange);
+        Assert.Equal(result.ComparisonRange!.CurrentPeriod, result.DateRange);
+    }
+
+    [Fact]
+    public void Unsupported_custom_comparison_returns_clarification_instead_of_one_period()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "مقایسه مبلغ کل صورتحساب‌های فروش شرکت نمونه تأییدشده در فروردین با اردیبهشت ۱۴۰۵", [person]);
+
+        Assert.NotNull(result.Error);
+        Assert.Null(result.ComparisonRange);
+        Assert.Contains("مقایسه سفارشی", result.Prompt);
+    }
+
+    [Fact]
     public void Parses_invoice_count_as_a_metric()
     {
         var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
