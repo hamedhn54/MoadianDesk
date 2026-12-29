@@ -1007,8 +1007,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
         static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
         var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var hasExplicitDateFilter = PersianDateRangeParser.ContainsDateFilter(question);
+        var clearsDateFilter = normalized.Contains("کل سوابق", StringComparison.Ordinal) ||
+            normalized.Contains("همه تاریخ ها", StringComparison.Ordinal) ||
+            normalized.Contains("بدون محدودیت زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("بدون فیلتر زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("از ابتدا", StringComparison.Ordinal);
+        var checkDateBasis = _conversationState.Filters.CheckDateBasis;
         AccountingAssistantDateRange? dateRange = null;
-        if (PersianDateRangeParser.ContainsDateFilter(question))
+        if (hasExplicitDateFilter)
         {
             dateRange = PersianDateRangeParser.Parse(question);
             if (dateRange is null)
@@ -1016,27 +1023,42 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AddMessage("بازه زمانی را معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا «ماه قبل» مشخص کن.", false);
                 return;
             }
-
-            var useDueDate = normalized.Contains("سررسید", StringComparison.Ordinal) ||
-                normalized.Contains("موعد", StringComparison.Ordinal);
-            var useInstrumentDate = normalized.Contains("تاریخ صدور", StringComparison.Ordinal) ||
-                normalized.Contains("تاریخ چک", StringComparison.Ordinal);
-            if (!useDueDate && !useInstrumentDate)
-            {
-                _pendingQuestion = question;
-                _pendingPersonId = null;
-                AddMessage("بازه زمانی چک‌ها را بر اساس کدام تاریخ بررسی کنم؟", false);
-                AddChoiceButton("تاریخ سررسید");
-                AddChoiceButton("تاریخ صدور");
-                return;
-            }
         }
+        else if (!clearsDateFilter && _conversationState.Filters.FromDate is DateOnly previousFrom &&
+                 _conversationState.Filters.ToDate is DateOnly previousTo)
+        {
+            dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
+        }
+
+        var explicitlyUsesDueDate = normalized.Contains("سررسید", StringComparison.Ordinal) ||
+            normalized.Contains("موعد", StringComparison.Ordinal);
+        var explicitlyUsesInstrumentDate = normalized.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+            normalized.Contains("تاریخ چک", StringComparison.Ordinal);
+        var useDueDate = explicitlyUsesDueDate ||
+            (!explicitlyUsesInstrumentDate && checkDateBasis == "DueDate");
+        var useInstrumentDate = explicitlyUsesInstrumentDate ||
+            (!explicitlyUsesDueDate && checkDateBasis == "InstrumentDate");
+        if (dateRange is not null && !useDueDate && !useInstrumentDate)
+        {
+            _pendingQuestion = question;
+            _pendingPersonId = null;
+            AddMessage("بازه زمانی چک‌ها را بر اساس کدام تاریخ بررسی کنم؟", false);
+            AddChoiceButton("تاریخ سررسید");
+            AddChoiceButton("تاریخ صدور");
+            return;
+        }
+        if (useDueDate) checkDateBasis = "DueDate";
+        else if (useInstrumentDate) checkDateBasis = "InstrumentDate";
+
+        void SaveGlobalCheckFilters() =>
+            _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                FromDate: dateRange?.FromDate,
+                ToDate: dateRange?.ToDate,
+                CheckDateBasis: checkDateBasis));
 
         var checkQuery = db.CheckInstruments.AsNoTracking();
         if (dateRange is { } selectedRange)
         {
-            var useDueDate = normalized.Contains("سررسید", StringComparison.Ordinal) ||
-                normalized.Contains("موعد", StringComparison.Ordinal);
             checkQuery = useDueDate
                 ? checkQuery.Where(x => x.DueDate >= selectedRange.FromDate && x.DueDate <= selectedRange.ToDate)
                 : checkQuery.Where(x => x.InstrumentDate >= selectedRange.FromDate && x.InstrumentDate <= selectedRange.ToDate);
@@ -1048,6 +1070,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"در بازه {FormatJalaliDate(emptyRange.FromDate)} تا {FormatJalaliDate(emptyRange.ToDate)} بر اساس {(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")}"
                 : "در کل اطلاعات شرکت فعال";
             AddMessage($"{emptyRangeDescription} هیچ چکی ثبت نشده است.", false);
+            SaveGlobalCheckFilters();
             return;
         }
 
@@ -1067,6 +1090,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             : "\nبازه زمانی: کل سوابق";
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
+        SaveGlobalCheckFilters();
     }
 
     private async Task<bool> TryHandleFinancialOperationsQuestionAsync(
