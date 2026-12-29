@@ -38,4 +38,15 @@ public sealed class AssistantReadOnlyToolPolicyTests
     [InlineData("unknown_operation")]
     public void Rejects_unknown_tool_names(string name) =>
         Assert.False(_policy.IsAllowed(name));
+
+    [Fact]
+    public void Default_accounting_tools_are_explicitly_read_only_and_allowed()
+    {
+        var tools = AssistantAccountingReadTools.CreateDefault();
+
+        Assert.Equal(7, tools.Count);
+        Assert.All(tools, tool => Assert.True(_policy.IsAllowed(tool.Descriptor.Name)));
+        Assert.Contains(tools, tool => tool.Descriptor.Area == AssistantReadOnlyArea.LegalKnowledge);
+        Assert.Contains(tools, tool => tool.Descriptor.Area == AssistantReadOnlyArea.Dashboard);
+    }
 }
