@@ -46,7 +46,7 @@ public sealed class PersianDateRangeParserTests
 
         Assert.NotNull(result);
         Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, 1, 0, 0, 0, 0)), result!.FromDate);
-        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, 29, 0, 0, 0, 0)), result.ToDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, Calendar.GetDaysInMonth(1404, 12), 0, 0, 0, 0)), result.ToDate);
     }
 
     [Fact]
