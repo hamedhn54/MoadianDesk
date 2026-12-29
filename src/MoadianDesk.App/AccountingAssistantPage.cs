@@ -1000,10 +1000,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
         var previousTopic = _conversationState.Topic;
         var clearsMethodFilter = normalized.Contains("همه روش ها", StringComparison.Ordinal) ||
             normalized.Contains("بدون محدودیت روش", StringComparison.Ordinal) ||
-            normalized.Contains("همه روش ها", StringComparison.Ordinal);
+            normalized.Contains("بدون فیلتر روش", StringComparison.Ordinal);
         var parsedMethodFilter = ParseFinancialTransactionMethod(normalized);
         FinancialTransactionMethod? previousMethodFilter = null;
-        if (!clearsMethodFilter && previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt &&
+        if (!clearsMethodFilter &&
+            (previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
             Enum.TryParse<FinancialTransactionMethod>(_conversationState.Filters.FinancialMethod, out var savedMethod))
             previousMethodFilter = savedMethod;
         var methodFilter = parsedMethodFilter ?? previousMethodFilter;
@@ -1011,6 +1012,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? _conversationState.Filters.CheckDateBasis
             : null;
         var mentionsCheckDateBasis = normalized.Contains("سررسید", StringComparison.Ordinal) ||
+            normalized.Contains("موعد", StringComparison.Ordinal) ||
             normalized.Contains("تاریخ صدور", StringComparison.Ordinal) ||
             normalized.Contains("تاریخ چک", StringComparison.Ordinal);
         var isCheckDateFollowUp = previousTopic == AccountingAssistantConversationTopic.Check &&
@@ -1063,12 +1065,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (asksChecks)
         {
             var normalizedCheckDate = normalized;
-            var useDueDate = normalizedCheckDate.Contains("سررسید", StringComparison.Ordinal) ||
-                normalizedCheckDate.Contains("موعد", StringComparison.Ordinal) ||
-                checkDateBasis == "DueDate";
-            var useInstrumentDate = normalizedCheckDate.Contains("تاریخ صدور", StringComparison.Ordinal) ||
-                normalizedCheckDate.Contains("تاریخ چک", StringComparison.Ordinal) ||
-                checkDateBasis == "InstrumentDate";
+            var explicitlyUsesDueDate = normalizedCheckDate.Contains("سررسید", StringComparison.Ordinal) ||
+                normalizedCheckDate.Contains("موعد", StringComparison.Ordinal);
+            var explicitlyUsesInstrumentDate = normalizedCheckDate.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+                normalizedCheckDate.Contains("تاریخ چک", StringComparison.Ordinal);
+            var useDueDate = explicitlyUsesDueDate ||
+                (!explicitlyUsesInstrumentDate && checkDateBasis == "DueDate");
+            var useInstrumentDate = explicitlyUsesInstrumentDate ||
+                (!explicitlyUsesDueDate && checkDateBasis == "InstrumentDate");
             if (dateRange is not null && !useDueDate && !useInstrumentDate)
             {
                 _pendingQuestion = question;
