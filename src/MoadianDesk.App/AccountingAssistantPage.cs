@@ -197,6 +197,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 normalizedGlobalCandidate.Contains("تاریخ چک", StringComparison.Ordinal);
             var hasGlobalDateFilter = PersianDateRangeParser.ContainsDateFilter(question);
             var hasGlobalMethodFilter = ParseFinancialTransactionMethod(normalizedGlobalCandidate).HasValue;
+            var mentionsGlobalDirection = normalizedGlobalCandidate.Contains("پرداخت", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("دریافت", StringComparison.Ordinal) ||
+                normalizedGlobalCandidate.Contains("واریز", StringComparison.Ordinal);
             var isGlobalFollowUp =
                 _conversationState.Scope == AccountingAssistantConversationScope.Global &&
                 (_conversationState.Topic == AccountingAssistantConversationTopic.Check &&
@@ -204,7 +207,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                  _conversationState.Topic == AccountingAssistantConversationTopic.Allocation &&
                     (hasGlobalDateFilter || clearsGlobalDateFilter) ||
                  (_conversationState.Topic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
-                    (hasGlobalDateFilter || clearsGlobalDateFilter || hasGlobalMethodFilter || clearsGlobalMethodFilter));
+                    (hasGlobalDateFilter || clearsGlobalDateFilter || hasGlobalMethodFilter || clearsGlobalMethodFilter || mentionsGlobalDirection));
             var isNewGlobalRequest = AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(question) &&
                 !intent.MatchedPersonId.HasValue;
             var globalFinancialRequest = isNewGlobalRequest || isGlobalFollowUp;
@@ -269,6 +272,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     else
                         _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
                 }
+                else if (normalizedGlobal.Contains("دریافت", StringComparison.Ordinal) ||
+                         normalizedGlobal.Contains("واریز", StringComparison.Ordinal))
+                    _conversationState.SetTopic(AccountingAssistantConversationTopic.Receipt);
+                else if (normalizedGlobal.Contains("پرداخت", StringComparison.Ordinal))
+                    _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
 
                 if (_conversationState.Topic == AccountingAssistantConversationTopic.Check)
                     await TryHandleGlobalChecksQuestionAsync(db, question);
