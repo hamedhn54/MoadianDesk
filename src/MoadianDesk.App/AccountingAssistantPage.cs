@@ -89,7 +89,6 @@ public sealed class AccountingAssistantPage : WorkspacePage
             {
                 var current = AssistantModelSettingsStore.Read();
                 AssistantModelSettingsStore.Save(current with { Mode = mode });
-                _modelConversation.Clear();
                 AddMessage(mode == AssistantModelMode.Online
                     ? "موتور آنلاین انتخاب شد. پیام‌های بعدی با مدل Nemotron پردازش می‌شوند."
                     : "موتور آفلاین انتخاب شد. برای استفاده، سرویس مدل محلی باید روی این رایانه اجرا باشد.", false);
