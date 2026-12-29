@@ -1596,10 +1596,32 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return false;
 
         var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
-        var asksForDetails = new[] { "جزئیات", "شماره", "ردیف", "مورد اول", "مورد دوم", "مورد سوم",
-            "مورد چهارم", "مورد پنجم", "اولی", "دومی", "سومی", "همه موارد", "نمایش بده", "کدام" }
-            .Any(x => normalized.Contains(x, StringComparison.Ordinal));
-        if (!asksForDetails) return false;
+        var explicitlyStartsAnotherEntityRequest =
+            normalized.Contains("شرکت", StringComparison.Ordinal) ||
+            normalized.Contains("مشتری", StringComparison.Ordinal) ||
+            normalized.Contains("تامین کننده", StringComparison.Ordinal) ||
+            normalized.Contains("کد ملی", StringComparison.Ordinal) ||
+            normalized.Contains("شناسه ملی", StringComparison.Ordinal) ||
+            normalized.Contains("کد اقتصادی", StringComparison.Ordinal) ||
+            normalized.Contains("شناسه اقتصادی", StringComparison.Ordinal);
+        var refersToPreviousResult =
+            normalized.Contains("اون", StringComparison.Ordinal) ||
+            normalized.Contains("آن", StringComparison.Ordinal) ||
+            normalized.Contains("همون", StringComparison.Ordinal) ||
+            normalized.Contains("همان", StringComparison.Ordinal) ||
+            normalized.Contains("مورد اول", StringComparison.Ordinal) ||
+            normalized.Contains("مورد دوم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد سوم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد چهارم", StringComparison.Ordinal) ||
+            normalized.Contains("مورد پنجم", StringComparison.Ordinal) ||
+            normalized.Contains("اولی", StringComparison.Ordinal) ||
+            normalized.Contains("دومی", StringComparison.Ordinal) ||
+            normalized.Contains("سومی", StringComparison.Ordinal) ||
+            normalized.Contains("جزئیات", StringComparison.Ordinal) ||
+            normalized.Contains("ریز", StringComparison.Ordinal) ||
+            normalized.Contains("شماره", StringComparison.Ordinal) ||
+            normalized.Contains("همه موارد", StringComparison.Ordinal);
+        if (!refersToPreviousResult || explicitlyStartsAnotherEntityRequest) return false;
 
         var ids = _conversationState.LastResultIds.ToArray();
         var ordinal = normalized.Contains("مورد اول", StringComparison.Ordinal) || normalized.Contains("اولی", StringComparison.Ordinal) ? 1
