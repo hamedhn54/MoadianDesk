@@ -79,6 +79,16 @@ public sealed class AccountingAssistantConversationState
         LastResultPage = 0;
     }
 
+    public void ResetLastResultPage() => LastResultPage = 0;
+
+    public bool GoToPreviousLastResultPage()
+    {
+        if (LastResultPage <= 0) return false;
+        LastResultPage--;
+        LastActivityAt = DateTimeOffset.UtcNow;
+        return true;
+    }
+
     public bool AdvanceLastResultPage()
     {
         if ((LastResultPage + 1) * 25 >= LastResultIds.Count) return false;
