@@ -992,7 +992,18 @@ public partial class MainWindow : Window
         var page = new AccountingAssistantPage();
         page.InvoiceOpenRequested += OpenInvoiceWorkspace;
         page.PersonOpenRequested += OpenPersonWorkspace;
+        page.CheckOpenRequested += OpenCheckManagement;
         OpenTab("دستیار اطلاعات حسابداری", "accounting-assistant", page);
+    }
+
+
+    private void OpenCheckManagement(Guid? focusCheckId = null)
+    {
+        Demand(CompanyPermission.ViewFinancialOperations);
+        if (_session is not null && !_session.HasPermission(CompanyPermission.ManageChecks))
+            throw new UnauthorizedAccessException("دسترسی مشاهده فهرست چک‌ها برای این کاربر فعال نیست.");
+        var key = focusCheckId.HasValue ? $"check-management-{focusCheckId.Value:N}" : "check-management";
+        OpenTab("مدیریت چک‌ها", key, new CheckManagementPage(focusCheckId));
     }
 
     private void UpdateWorkspaceTabTitle(string key, string title)
