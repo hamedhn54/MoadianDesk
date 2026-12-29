@@ -505,6 +505,141 @@ public sealed class AccountingAssistantPage : WorkspacePage
         return $"{calendar.GetYear(value):0000}/{calendar.GetMonth(value):00}/{calendar.GetDayOfMonth(value):00}";
     }
 
+    private async Task TryHandleGlobalFinancialOperationsQuestionAsync(MoadianDbContext db, string question)
+    {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        static string F(decimal value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        AccountingAssistantDateRange? dateRange = null;
+        if (PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            dateRange = PersianDateRangeParser.Parse(question);
+            if (dateRange is null)
+            {
+                AddMessage("بازه زمانی را معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا «ماه قبل» مشخص کن.", false);
+                return;
+            }
+        }
+
+        var dateDescription = dateRange is { } selectedRange
+            ? $"\nبازه شمسی بر اساس تاریخ عملیات: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
+            : "\nبازه زمانی: کل سوابق";
+
+        var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
+            normalized.Contains("اختصاص", StringComparison.Ordinal);
+        if (asksAllocations)
+        {
+            var query = db.PaymentAllocations.AsNoTracking()
+                .Include(x => x.FinancialTransaction)
+                .Include(x => x.Invoice);
+            var allocationQuery = query.AsQueryable();
+            if (dateRange is { } allocationRange)
+                allocationQuery = allocationQuery.Where(x =>
+                    x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
+                    x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
+            var allocations = await allocationQuery.ToListAsync();
+            if (allocations.Count == 0)
+            {
+                AddMessage("در محدوده اطلاعات شرکت فعال، تخصیصی با این فیلترها ثبت نشده است." + dateDescription, false);
+                return;
+            }
+
+            var active = allocations.Where(x => !x.IsFinanciallyReversed).ToList();
+            var confirmed = active.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).ToList();
+            var pending = active.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).ToList();
+            var noResponse = active.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).ToList();
+            var rejected = active.Where(x => x.SystemStatus == AllocationSystemStatus.Rejected).ToList();
+            var reversed = allocations.Where(x => x.IsFinanciallyReversed).ToList();
+            AddMessage(
+                "گزارش سراسری تخصیص‌ها در محدوده اطلاعات شرکت فعال" + dateDescription + "\n" +
+                $"تعداد کل: {allocations.Count:N0}\n" +
+                $"تأییدشده: {confirmed.Count:N0} مورد، {F(confirmed.Sum(x => (decimal)x.AmountRial))} ریال\n" +
+                $"در انتظار واکنش: {pending.Count:N0} مورد، {F(pending.Sum(x => (decimal)x.AmountRial))} ریال\n" +
+                $"بدون پاسخ: {noResponse.Count:N0} مورد، {F(noResponse.Sum(x => (decimal)x.AmountRial))} ریال\n" +
+                $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => (decimal)x.AmountRial))} ریال\n" +
+                $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => (decimal)x.AmountRial))} ریال",
+                false);
+            return;
+        }
+
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal);
+        var asksAllOperations = normalized.Contains("عملیات مالی", StringComparison.Ordinal) ||
+            (asksPayment && asksReceipt);
+
+        if (!asksAllOperations && asksPayment == asksReceipt)
+        {
+            _pendingQuestion = question;
+            _pendingPersonId = null;
+            AddMessage("گزارش سراسری پرداخت‌ها را می‌خواهی یا دریافت‌ها؟", false);
+            AddChoiceButton("پرداخت‌ها");
+            AddChoiceButton("دریافت‌ها");
+            return;
+        }
+
+        var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Allocations)
+            .AsQueryable();
+        if (!asksAllOperations)
+        {
+            var direction = asksPayment
+                ? FinancialTransactionDirection.Payment
+                : FinancialTransactionDirection.Receipt;
+            transactionQuery = transactionQuery.Where(x => x.Direction == direction);
+        }
+        if (dateRange is { } transactionRange)
+            transactionQuery = transactionQuery.Where(x =>
+                x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
+
+        var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ToListAsync();
+        if (transactions.Count == 0)
+        {
+            AddMessage("در محدوده اطلاعات شرکت فعال، عملیاتی با این فیلترها ثبت نشده است." + dateDescription, false);
+            return;
+        }
+
+        static string MethodTitle(FinancialTransactionMethod method) => method switch
+        {
+            FinancialTransactionMethod.BankTransfer => "انتقال بانکی",
+            FinancialTransactionMethod.Check => "چک",
+            FinancialTransactionMethod.Setoff => "تهاتر",
+            FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+            _ => "سایر"
+        };
+
+        string DirectionSummary(FinancialTransactionDirection direction)
+        {
+            var rows = transactions.Where(x => x.Direction == direction).ToList();
+            if (rows.Count == 0) return direction == FinancialTransactionDirection.Payment
+                ? "پرداخت‌ها: موردی ثبت نشده است."
+                : "دریافت‌ها: موردی ثبت نشده است.";
+            var total = rows.Sum(x => (decimal)x.AmountRial);
+            var allocated = rows.Sum(x => x.Allocations
+                .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+                .Sum(a => (decimal)a.AmountRial));
+            var methods = rows.GroupBy(x => x.Method).OrderBy(x => x.Key)
+                .Select(g => $"{MethodTitle(g.Key)}: {F(g.Sum(x => (decimal)x.AmountRial))} ریال");
+            return $"{(direction == FinancialTransactionDirection.Payment ? "پرداخت‌ها" : "دریافت‌ها")}:\n" +
+                $"تعداد: {rows.Count:N0} | جمع مبلغ: {F(total)} ریال\n" +
+                $"تخصیص‌یافته/رزروشده: {F(allocated)} ریال | تخصیص‌نیافته: {F(Math.Max(0m, total - allocated))} ریال\n" +
+                string.Join("\n", methods);
+        }
+
+        var reportTitle = asksAllOperations
+            ? "گزارش سراسری عملیات مالی"
+            : asksPayment ? "گزارش سراسری پرداخت‌ها" : "گزارش سراسری دریافت‌ها";
+        var report = asksAllOperations
+            ? DirectionSummary(FinancialTransactionDirection.Payment) + "\n\n" +
+              DirectionSummary(FinancialTransactionDirection.Receipt)
+            : DirectionSummary(asksPayment
+                ? FinancialTransactionDirection.Payment
+                : FinancialTransactionDirection.Receipt);
+        AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
+        AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+    }
+
     private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db, string question)
     {
         AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
