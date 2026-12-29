@@ -30,7 +30,7 @@ public static class PersianDateRangeParser
              text.Contains("ماه قبل", StringComparison.Ordinal) ||
              text.Contains("ماه گذشته", StringComparison.Ordinal) ||
              text.Contains("فصل", StringComparison.Ordinal) ||
-             MonthNames.Any(m => text.Contains(m, StringComparison.Ordinal)) ||
+             (text.Contains("ماه ", StringComparison.Ordinal) && MonthNames.Any(m => text.Contains(m, StringComparison.Ordinal))) ||
              Regex.IsMatch(text, @"(?<!\d)(?:13|14)\d{2}(?!\d)") ||
              Regex.IsMatch(text, @"(?<!\d)\d{4}/\d{1,2}/\d{1,2}(?!\d)"));
     }
@@ -62,7 +62,10 @@ public static class PersianDateRangeParser
         if (text.Contains("سال گذشته", StringComparison.Ordinal) || text.Contains("سال قبل", StringComparison.Ordinal))
             year = yearMatch.Success ? year - 1 : currentYear - 1;
 
-        var monthIndex = Array.FindIndex(MonthNames, m => text.Contains(m, StringComparison.Ordinal));
+        var hasExplicitMonthWord = text.Contains("ماه ", StringComparison.Ordinal) || yearMatch.Success;
+        var monthIndex = hasExplicitMonthWord
+            ? Array.FindIndex(MonthNames, m => text.Contains(m, StringComparison.Ordinal))
+            : -1;
         if (monthIndex >= 0)
         {
             var month = monthIndex + 1;
