@@ -155,8 +155,9 @@ public sealed class AssistantToolCallingOrchestrator(AssistantReadOnlyToolRegist
                 throw new InvalidOperationException("مدل نه پاسخ متنی داد و نه ابزار معتبری درخواست کرد.");
             }
 
-            messages.Add(new AssistantChatMessage("assistant", turn.Content, ToolCalls: turn.ToolCalls));
-            foreach (var call in turn.ToolCalls.Take(8))
+            var requestedCalls = turn.ToolCalls.Take(8).ToArray();
+            messages.Add(new AssistantChatMessage("assistant", turn.Content, ToolCalls: requestedCalls));
+            foreach (var call in requestedCalls)
             {
                 string result;
                 try
@@ -165,9 +166,16 @@ public sealed class AssistantToolCallingOrchestrator(AssistantReadOnlyToolRegist
                     result = await registry.ExecuteAsync(call.Name, args.RootElement, cancellationToken);
                     if (result.Length > 12000) result = result[..12000];
                 }
-                catch (Exception ex) when (ex is JsonException or UnauthorizedAccessException or InvalidOperationException)
+                catch (UnauthorizedAccessException ex)
                 {
                     result = JsonSerializer.Serialize(new { error = ex.Message });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    result = JsonSerializer.Serialize(new
+                    {
+                        error = "ابزار نتوانست این درخواست خواندنی را کامل کند. ورودی یا دسترسی را بررسی کن."
+                    });
                 }
                 messages.Add(new AssistantChatMessage("tool", result, ToolCallId: call.Id));
             }
