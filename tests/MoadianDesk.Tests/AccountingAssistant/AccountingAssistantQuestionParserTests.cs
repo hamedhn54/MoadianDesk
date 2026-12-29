@@ -64,6 +64,17 @@ public sealed class AccountingAssistantQuestionParserTests
     }
 
     [Fact]
+    public void Parses_combined_base_and_VAT_breakdown_metric()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "تفکیک مبلغ پایه و ارزش افزوده صورتحساب‌های فروش شرکت نمونه تأییدشده", [person]);
+
+        Assert.Equal(AccountingAssistantClarification.None, result.Clarification);
+        Assert.Equal(AccountingAssistantMetric.AmountBreakdown, result.Metric);
+    }
+
+    [Fact]
     public void Person_with_both_roles_requires_direction_clarification()
     {
         var person = NewPerson("شرکت نمونه", PersonRoleType.Customer, PersonRoleType.Supplier);
