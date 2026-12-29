@@ -203,7 +203,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     (hasGlobalDateFilter || clearsGlobalDateFilter || mentionsGlobalCheckDateBasis) ||
                  _conversationState.Topic == AccountingAssistantConversationTopic.Allocation &&
                     (hasGlobalDateFilter || clearsGlobalDateFilter) ||
-                 _conversationState.Topic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt &&
+                 (_conversationState.Topic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
                     (hasGlobalDateFilter || clearsGlobalDateFilter || hasGlobalMethodFilter || clearsGlobalMethodFilter));
             var isNewGlobalRequest = AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(question) &&
                 !intent.MatchedPersonId.HasValue;
