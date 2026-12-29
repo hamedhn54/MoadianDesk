@@ -65,6 +65,21 @@ public sealed class PersianDateRangeParserTests
     }
 
     [Fact]
+    public void Parses_next_month_and_quarter_using_reference_date()
+    {
+        var reference = Calendar.ToDateTime(1405, 12, 10, 12, 0, 0, 0);
+        var nextMonth = PersianDateRangeParser.Parse("ماه آینده", reference);
+        var nextQuarter = PersianDateRangeParser.Parse("فصل بعد", reference);
+
+        Assert.NotNull(nextMonth);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1406, 1, 1, 0, 0, 0, 0)), nextMonth!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1406, 1, 31, 0, 0, 0, 0)), nextMonth.ToDate);
+        Assert.NotNull(nextQuarter);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1406, 1, 1, 0, 0, 0, 0)), nextQuarter!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1406, 3, 31, 0, 0, 0, 0)), nextQuarter.ToDate);
+    }
+
+    [Fact]
     public void Parses_second_half_of_explicit_Jalali_year()
     {
         var result = PersianDateRangeParser.Parse("نیمه دوم سال ۱۴۰۵");
