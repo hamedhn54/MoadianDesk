@@ -47,11 +47,17 @@ public static class PersianDateRangeParser
              Regex.IsMatch(text, @"(?<!\d)\d{4}/\d{1,2}/\d{1,2}(?!\d)"));
     }
 
+    public static bool ContainsComparisonIntent(string? question)
+    {
+        var text = Normalize(question);
+        return ContainsAny(text, "مقایسه", "نسبت به", "تغییر", "رشد");
+    }
+
     public static AccountingAssistantDateComparison? ParseComparison(
         string? question, DateTime? referenceDate = null)
     {
         var text = Normalize(question);
-        if (!ContainsAny(text, "مقایسه", "در مقایسه", "نسبت به", "تغییر", "رشد"))
+        if (!ContainsComparisonIntent(text))
             return null;
 
         var comparesCurrentAndPreviousMonth =
