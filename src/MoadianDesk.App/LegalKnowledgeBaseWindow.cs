@@ -171,10 +171,10 @@ public sealed class LegalKnowledgeBaseWindow : Window
                 _referenceNumber.Text,
                 _issueDate.Text,
                 SelectedValidity());
+            await RefreshAsync(result.Document.Id);
             _status.Text = result.AlreadyImported
                 ? "این فایل قبلاً به پایگاه دانش اضافه شده است؛ نسخه تکراری ذخیره نشد."
                 : $"سند «{result.Document.Title}» با موفقیت اضافه شد. {result.Document.ChunkCount:N0} قطعه متنی برای جست‌وجو آماده است.";
-            await RefreshAsync(result.Document.Id);
         }
         catch (Exception ex)
         {
@@ -204,8 +204,8 @@ public sealed class LegalKnowledgeBaseWindow : Window
                 _referenceNumber.Text,
                 _issueDate.Text,
                 SelectedValidity());
-            _status.Text = updated ? "مشخصات سند به‌روزرسانی شد." : "سند موردنظر پیدا نشد.";
             await RefreshAsync(selected.Document.Id);
+            _status.Text = updated ? "مشخصات سند به‌روزرسانی شد." : "سند موردنظر پیدا نشد.";
         }
         catch (Exception ex)
         {
@@ -233,8 +233,8 @@ public sealed class LegalKnowledgeBaseWindow : Window
             SetBusy(true, "در حال حذف سند...");
             await _service.DeleteAsync(selected.Document.Id);
             ClearFields();
-            _status.Text = "سند از پایگاه دانش حذف شد.";
             await RefreshAsync();
+            _status.Text = "سند از پایگاه دانش حذف شد.";
         }
         catch (Exception ex)
         {
@@ -270,7 +270,7 @@ public sealed class LegalKnowledgeBaseWindow : Window
             .OfType<ComboBoxItem>()
             .FirstOrDefault(item => item.Tag is LegalDocumentValidity validity &&
                                     validity == selected.Document.Validity);
-        _filePath.Text = selected.Document.OriginalFileName;
+        _filePath.Clear();
     }
 
     private LegalDocumentValidity SelectedValidity() =>
