@@ -149,6 +149,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
             await using var db = MoadianDatabase.CreateContext();
+            if (await TryHandleResultFollowUpAsync(db, question)) return;
             // Load only fields required for entity matching and the overview.
             // Phone numbers, addresses and free-form personal descriptions stay out of this pipeline.
             var personRows = await db.Persons.AsNoTracking()
@@ -944,6 +945,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
                     x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
             var allocations = await allocationQuery.ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Allocation, allocations.Select(x => x.Id));
             if (allocations.Count == 0)
             {
                 AddMessage("در محدوده اطلاعات شرکت فعال، تخصیصی با این فیلترها ثبت نشده است." + dateDescription, false);
@@ -1008,7 +1010,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
 
-        var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ToListAsync();
+        var transactions = await transactionQuery.OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Transaction, transactions.Select(x => x.Id));
         if (transactions.Count == 0)
         {
             AddMessage("در محدوده اطلاعات شرکت فعال، عملیاتی با این فیلترها ثبت نشده است." + dateDescription, false);
@@ -1119,7 +1122,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? checkQuery.Where(x => x.DueDate >= selectedRange.FromDate && x.DueDate <= selectedRange.ToDate)
                 : checkQuery.Where(x => x.InstrumentDate >= selectedRange.FromDate && x.InstrumentDate <= selectedRange.ToDate);
         }
-        var checks = await checkQuery.ToListAsync();
+        var checks = await checkQuery.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Check, checks.Select(x => x.Id));
         if (checks.Count == 0)
         {
             var emptyRangeDescription = dateRange is { } emptyRange
@@ -1254,7 +1258,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     ? checkQuery.Where(x => x.DueDate >= checkRange.FromDate && x.DueDate <= checkRange.ToDate)
                     : checkQuery.Where(x => x.InstrumentDate >= checkRange.FromDate && x.InstrumentDate <= checkRange.ToDate);
             }
-            var checks = await checkQuery.ToListAsync();
+            var checks = await checkQuery.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Check, checks.Select(x => x.Id));
             if (checks.Count == 0)
             {
                 var rangeDescription = dateRange is { } emptyCheckRange
@@ -1296,6 +1301,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     x.FinancialTransaction.TransactionDate >= allocationRange.FromDate &&
                     x.FinancialTransaction.TransactionDate <= allocationRange.ToDate);
             var allocations = await allocationQuery.ToListAsync();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Allocation, allocations.Select(x => x.Id));
             if (allocations.Count == 0)
             {
                 var rangeDescription = dateRange is { } emptyAllocationRange
@@ -1359,8 +1365,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
         var transactions = await transactionQuery
-            .OrderBy(x => x.TransactionDate)
+            .OrderBy(x => x.TransactionDate).ThenBy(x => x.Id)
             .ToListAsync();
+        _conversationState.SetLastResult(AccountingAssistantResultKind.Transaction, transactions.Select(x => x.Id));
         if (transactions.Count == 0)
         {
             var rangeDescription = dateRange is { } emptyTransactionRange
@@ -1400,6 +1407,72 @@ public sealed class AccountingAssistantPage : WorkspacePage
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
         SaveFinancialFilters();
+        return true;
+    }
+
+
+    private async Task<bool> TryHandleResultFollowUpAsync(MoadianDbContext db, string question)
+    {
+        if (_conversationState.LastResultKind == AccountingAssistantResultKind.None ||
+            _conversationState.LastResultIds.Count == 0)
+            return false;
+
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var asksForDetails = new[] { "جزئیات", "شماره", "ردیف", "مورد اول", "مورد دوم", "مورد سوم",
+            "مورد چهارم", "مورد پنجم", "اولی", "دومی", "سومی", "همه موارد", "نمایش بده", "کدام" }
+            .Any(x => normalized.Contains(x, StringComparison.Ordinal));
+        if (!asksForDetails) return false;
+
+        var ids = _conversationState.LastResultIds.ToArray();
+        var ordinal = normalized.Contains("مورد اول", StringComparison.Ordinal) || normalized.Contains("اولی", StringComparison.Ordinal) ? 1
+            : normalized.Contains("مورد دوم", StringComparison.Ordinal) || normalized.Contains("دومی", StringComparison.Ordinal) ? 2
+            : normalized.Contains("مورد سوم", StringComparison.Ordinal) || normalized.Contains("سومی", StringComparison.Ordinal) ? 3
+            : normalized.Contains("مورد چهارم", StringComparison.Ordinal) ? 4
+            : normalized.Contains("مورد پنجم", StringComparison.Ordinal) ? 5 : 0;
+        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : ids;
+        var lines = new List<string>();
+        var captured = _conversationState.LastResultCapturedAt;
+        var refreshedAt = DateTimeOffset.UtcNow;
+
+        switch (_conversationState.LastResultKind)
+        {
+            case AccountingAssistantResultKind.Check:
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                var checkRows = checks.OrderBy(x => Array.IndexOf(selectedIds, x.Id)).ToList();
+                foreach (var x in checkRows)
+                    lines.Add($"{lines.Count + 1}. چک {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | صدور: {FormatJalaliDate(x.InstrumentDate)} | سررسید: {FormatJalaliDate(x.DueDate)} | بانک: {x.BankName ?? "ثبت نشده"} | وضعیت: {x.Status}");
+                break;
+            case AccountingAssistantResultKind.Allocation:
+                AccessControlContext.Demand(CompanyPermission.ViewAllocations);
+                var allocations = await db.PaymentAllocations.AsNoTracking().Include(x => x.Invoice)
+                    .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in allocations.OrderBy(x => Array.IndexOf(selectedIds, x.Id)))
+                    lines.Add($"{lines.Count + 1}. صورتحساب {x.Invoice.TaxInvoiceNumber} | {x.FinancialTransaction.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ عملیات: {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | وضعیت تخصیص: {x.SystemStatus}{(x.IsFinanciallyReversed ? " (معکوس‌شده)" : "")}");
+                break;
+            case AccountingAssistantResultKind.Transaction:
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                var transactions = await db.FinancialTransactions.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in transactions.OrderBy(x => Array.IndexOf(selectedIds, x.Id)))
+                    lines.Add($"{lines.Count + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | تاریخ: {FormatJalaliDate(x.TransactionDate)} | روش: {x.Method} | شرح: {x.Description ?? "ثبت نشده"}");
+                break;
+        }
+
+        if (lines.Count == 0)
+        {
+            AddMessage("رکوردهای گزارش قبلی دیگر در دسترس نیستند یا از محدوده دسترسی خارج شده‌اند. گزارش را دوباره اجرا کن.", false);
+            _conversationState.ClearLastResult();
+            return true;
+        }
+
+        AddMessage($"جزئیات نتیجه گزارش قبلی ({lines.Count:N0} از {ids.Length:N0} رکورد)\n" +
+            string.Join("\n", lines) +
+            $"\nزمان گزارش اولیه: {captured?.ToLocalTime():yyyy/MM/dd HH:mm} | بازبینی فعلی: {refreshedAt.ToLocalTime():yyyy/MM/dd HH:mm}", false);
+        if (ids.Length > lines.Count)
+            AddMessage($"برای دیدن همه {ids.Length:N0} رکورد، عبارت «همه موارد» یا «جزئیات همه» را بفرست. برای انتخاب ردیف مشخص، مثلاً «مورد دوم» را بپرس.", false);
         return true;
     }
 
