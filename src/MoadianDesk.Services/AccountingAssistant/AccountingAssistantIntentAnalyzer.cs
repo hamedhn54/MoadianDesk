@@ -109,6 +109,18 @@ public static class AccountingAssistantIntentAnalyzer
         return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
     }
 
+    public static bool IsCheckRegisterQuestion(string? text)
+    {
+        var normalized = Normalize(text);
+        if (!normalized.Contains("چک", StringComparison.Ordinal)) return false;
+
+        var asksPaymentOrReceipt = ContainsAny(normalized, "پرداخت", "دریافت", "واریز");
+        var specifiesCheckAsMethod = ContainsAny(normalized, "با چک", "از طریق چک", "به صورت چکی", "به شکل چکی");
+        if (asksPaymentOrReceipt && specifiesCheckAsMethod) return false;
+
+        return true;
+    }
+
     public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(
         string? text, IReadOnlyList<AccountingAssistantPerson> people) =>
         FindPersonMatches(Normalize(text), people)
