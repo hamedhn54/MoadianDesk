@@ -246,7 +246,8 @@ public sealed class LegalKnowledgeBaseService
                     var normalizedChunk = Normalize(chunk.Text);
                     var matchedTerms = queryTerms.Where(term =>
                         normalizedChunk.Contains(term, StringComparison.Ordinal)).Distinct().ToList();
-                    if (matchedTerms.Count == 0) continue;
+                    if (matchedTerms.Count == 0 || (queryTerms.Count >= 4 && matchedTerms.Count < 2))
+                        continue;
 
                     var coverage = matchedTerms.Count / (double)queryTerms.Count;
                     var phraseBonus = normalizedQuestion.Length >= 8 &&
