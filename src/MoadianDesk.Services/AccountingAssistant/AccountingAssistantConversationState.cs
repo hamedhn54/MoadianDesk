@@ -1,3 +1,5 @@
+using MoadianDesk.Core.Entities;
+
 namespace MoadianDesk.Services.AccountingAssistant;
 
 public enum AccountingAssistantConversationScope
