@@ -110,6 +110,9 @@ public static class AccountingAssistantIntentAnalyzer
         return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
     }
 
+    public static bool ContainsSensitiveIdentifier(string? text) =>
+        Regex.IsMatch(Normalize(text), @"(?<!\\d)\\d(?:\\s*\\d){9,10}(?!\\d)");
+
     public static bool IsCheckRegisterQuestion(string? text)
     {
         var normalized = Normalize(text);
