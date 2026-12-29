@@ -82,7 +82,7 @@ public static class AccountingAssistantQuestionParser
         AccountingAssistantConversationFilters? previousFilters = null)
     {
         var normalized = Normalize(question);
-        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "تعداد", "چند", "حساب کن", "محاسبه کن") ||
+        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "تعداد", "چند", "مبلغ", "مالیات", "تفکیک", "حساب کن", "محاسبه کن") ||
             (selectedPersonId.HasValue && ContainsAny(normalized,
                 "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "دریافت", "تسویه",
                 "تایید شده", "تأیید شده", "تاییدشده", "تأییدشده", "تایید نشده", "در انتظار واکنش",
