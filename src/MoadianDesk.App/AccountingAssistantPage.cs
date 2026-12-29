@@ -640,7 +640,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
 
             if (!answeredByModel)
-                AddMessage("قطعات مستند مرتبط:", false);
+            {
+                var excerpts = matches.Select((match, index) =>
+                    $"[منبع {index + 1}] {match.Document.Title} | {match.Location}\\n{match.Text}");
+                AddMessage("قطعات مستند مرتبط:\\n" + string.Join("\\n\\n", excerpts), false);
+            }
 
             var references = matches.Select((match, index) =>
                 $"{index + 1}. {match.Document.Title}" +
@@ -657,8 +661,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 }}");
             AddMessage("منابع بازیابی‌شده:\n" + string.Join("\n", references), false);
 
-            if (matches.Any(x => x.Document.Validity is LegalDocumentValidity.Unknown or LegalDocumentValidity.Amended))
-                AddMessage("توجه: وضعیت اعتبار حداقل یکی از منابع به‌طور قطعی احراز نشده است؛ پیش از اتکا به نتیجه، آخرین نسخه و اصلاحیه رسمی را بررسی کن.", false);
+            if (matches.Any(x => x.Document.Validity is LegalDocumentValidity.Unknown or LegalDocumentValidity.Amended or
+                    LegalDocumentValidity.Repealed or LegalDocumentValidity.Draft))
+                AddMessage("توجه: در میان منابع بازیابی‌شده، سندی با وضعیت بررسی‌نشده، اصلاح‌شده، منسوخ یا پیش‌نویس وجود دارد. برای نتیجه جاری، آخرین نسخه و اصلاحیه رسمی باید کنترل شود.", false);
         }
         catch (Exception)
         {
