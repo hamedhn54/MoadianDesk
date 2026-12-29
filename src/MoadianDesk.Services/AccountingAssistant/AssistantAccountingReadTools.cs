@@ -106,7 +106,7 @@ public static class AssistantAccountingReadTools
                 {
                     x.Id, x.CheckNumber, x.Direction, x.AmountRial, x.InstrumentDate,
                     x.DueDate, x.BankName, x.BranchName, x.AccountHolder,
-                    Person = x.Person.DisplayName, x.Status
+                    Person = x.Person == null ? null : x.Person.DisplayName, x.Status
                 }).ToListAsync(cancellationToken);
             return Json(new { count = rows.Count, items = rows });
         }
