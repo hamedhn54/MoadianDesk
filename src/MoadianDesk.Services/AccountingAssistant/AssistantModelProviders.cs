@@ -53,7 +53,7 @@ public static class AssistantModelSettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (!Uri.TryCreate(settings.LocalEndpoint, UriKind.Absolute, out var endpoint) ||
-            endpoint.Scheme is not ("http" or "https") ||
+            endpoint.Scheme is not ("http" or "https") || !endpoint.IsLoopback ||
             string.IsNullOrWhiteSpace(settings.LocalModel))
             throw new ArgumentException("نشانی سرویس محلی یا شناسه مدل معتبر نیست.", nameof(settings));
 
@@ -130,8 +130,8 @@ public sealed class LocalOpenAiCompatibleProvider : IAssistantModelProvider
         CancellationToken cancellationToken = default)
     {
         if (!Uri.TryCreate(_settings.LocalEndpoint, UriKind.Absolute, out var endpoint) ||
-            endpoint.Scheme is not ("http" or "https"))
-            throw new InvalidOperationException("نشانی مدل محلی معتبر نیست.");
+            endpoint.Scheme is not ("http" or "https") || !endpoint.IsLoopback)
+            throw new InvalidOperationException("نشانی مدل محلی باید یک آدرس loopback روی همین رایانه باشد.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
