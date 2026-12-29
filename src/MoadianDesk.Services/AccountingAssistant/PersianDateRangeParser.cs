@@ -40,7 +40,7 @@ public static class PersianDateRangeParser
         var text = Normalize(question);
         if (text.Length == 0) return null;
 
-        var explicitDates = Regex.Matches(text, @"(?<!\d)(?<y>(?:13|14)\d{2})\d{2}/(?<m>\d{1,2})/(?<d>\d{1,2})(?!\d)");
+        var explicitDates = Regex.Matches(text, @"(?<!\d)(?<y>(?:13|14)\d{2})/(?<m>\d{1,2})/(?<d>\d{1,2})(?!\d)");
         if (explicitDates.Count >= 2)
         {
             var first = ParseDate(explicitDates[0]);
