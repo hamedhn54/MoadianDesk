@@ -864,11 +864,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
             dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
         }
 
-        void SaveGlobalFilters() =>
+        void SaveGlobalFilters(bool allDirections = false) =>
             _conversationState.SetFilters(new AccountingAssistantConversationFilters(
                 FromDate: dateRange?.FromDate,
                 ToDate: dateRange?.ToDate,
-                FinancialMethod: methodFilter?.ToString()));
+                FinancialMethod: methodFilter?.ToString(),
+                FinancialDirectionScope: allDirections ? "AllDirections" : null));
 
         var dateDescription = dateRange is { } selectedRange
             ? $"\nبازه شمسی بر اساس تاریخ عملیات: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
@@ -915,16 +916,17 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return;
         }
 
-        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal) ||
-            (previousTopic == AccountingAssistantConversationTopic.Payment &&
-             !normalized.Contains("دریافت", StringComparison.Ordinal) &&
-             !normalized.Contains("واریز", StringComparison.Ordinal));
-        var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
-            normalized.Contains("واریز", StringComparison.Ordinal) ||
-            (previousTopic == AccountingAssistantConversationTopic.Receipt &&
-             !normalized.Contains("پرداخت", StringComparison.Ordinal));
+        var explicitlyAsksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var explicitlyAsksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal);
+        var previousAllDirections = _conversationState.Filters.FinancialDirectionScope == "AllDirections";
+        var asksPayment = explicitlyAsksPayment ||
+            (!explicitlyAsksReceipt && previousTopic == AccountingAssistantConversationTopic.Payment);
+        var asksReceipt = explicitlyAsksReceipt ||
+            (!explicitlyAsksPayment && previousTopic == AccountingAssistantConversationTopic.Receipt);
         var asksAllOperations = normalized.Contains("عملیات مالی", StringComparison.Ordinal) ||
-            (asksPayment && asksReceipt);
+            (explicitlyAsksPayment && explicitlyAsksReceipt) ||
+            (!explicitlyAsksPayment && !explicitlyAsksReceipt && previousAllDirections);
 
         if (!asksAllOperations && asksPayment == asksReceipt)
         {
@@ -956,7 +958,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (transactions.Count == 0)
         {
             AddMessage("در محدوده اطلاعات شرکت فعال، عملیاتی با این فیلترها ثبت نشده است." + dateDescription, false);
-            SaveGlobalFilters();
+            SaveGlobalFilters(asksAllOperations);
             return;
         }
 
@@ -998,7 +1000,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
-        SaveGlobalFilters();
+        SaveGlobalFilters(asksAllOperations);
     }
 
     private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db, string question)
