@@ -514,6 +514,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 normalizedQuestion.Contains("ریز", StringComparison.Ordinal) ||
                 normalizedQuestion.Contains("فهرست", StringComparison.Ordinal) ||
                 normalizedQuestion.Contains("لیست", StringComparison.Ordinal);
+            AddMessage("ادامه سریع:", false);
+            AddQuickQuestionButton("جزئیات صورتحساب‌ها", "جزئیاتش را نمایش بده");
+            AddQuickQuestionButton("فقط در انتظار واکنش", "فقط در انتظار واکنش");
+            AddQuickQuestionButton("ماه قبل", "ماه قبل");
+            AddQuickQuestionButton("مانده داخلی", "مانده داخلی");
+
             if (asksForInvoiceDetails)
             {
                 var detailRows = selected
@@ -988,6 +994,24 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
         foreach (var choice in choices)
             AddChoiceButton(choice);
+    }
+
+    private void AddQuickQuestionButton(string label, string question)
+    {
+        var button = new Button
+        {
+            Content = label,
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 4, 6, 0),
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        button.Click += async (_, _) =>
+        {
+            if (_busy) return;
+            AddMessage(question, true);
+            await ProcessQuestionAsync(question);
+        };
+        _conversation.Children.Add(button);
     }
 
     private void AddChoiceButton(string label, Guid? selectedPersonId = null)
