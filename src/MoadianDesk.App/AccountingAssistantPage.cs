@@ -304,11 +304,58 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 var kindName = person.Kind == PersonKind.LegalEntity ? "شخص حقوقی" :
                     person.Kind == PersonKind.Individual ? "شخص حقیقی" : "نوع شخص ثبت نشده";
                 static string FormatAmount(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+                var financialSummary = string.Empty;
+                try
+                {
+                    AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                    var transactions = await db.FinancialTransactions.AsNoTracking()
+                        .Include(x => x.Allocations)
+                        .Where(x => x.PersonId == matchedPersonId)
+                        .ToListAsync();
+                    var checks = await db.CheckInstruments.AsNoTracking()
+                        .Where(x => x.PersonId == matchedPersonId)
+                        .ToListAsync();
+
+                    string TransactionSummary(FinancialTransactionDirection direction, string title)
+                    {
+                        var rows = transactions.Where(x => x.Direction == direction).ToList();
+                        var total = rows.Sum(x => (decimal)x.AmountRial);
+                        var reserved = rows.Sum(x => x.Allocations
+                            .Where(a => !a.IsFinanciallyReversed &&
+                                a.SystemStatus is AllocationSystemStatus.Confirmed or
+                                    AllocationSystemStatus.Pending or AllocationSystemStatus.NoResponse)
+                            .Sum(a => (decimal)a.AmountRial));
+                        return $"{title}: {rows.Count:N0} عملیات، {FormatAmount((long)total)} ریال | تخصیص‌یافته/رزروشده: {FormatAmount((long)reserved)} ریال | تخصیص‌نیافته: {FormatAmount((long)Math.Max(0m, total - reserved))} ریال";
+                    }
+
+                    string CheckSummary(CheckDirection direction, string title)
+                    {
+                        var rows = checks.Where(x => x.Direction == direction).ToList();
+                        string StatusSummary(CheckStatus status, string label)
+                        {
+                            var items = rows.Where(x => x.Status == status).ToList();
+                            return $"{label}: {items.Count:N0} فقره، {FormatAmount(items.Sum(x => x.AmountRial))} ریال";
+                        }
+                        return $"{title}: {StatusSummary(CheckStatus.Pending, "در جریان")} | {StatusSummary(CheckStatus.Cleared, "پاس‌شده/وصول‌شده")} | {StatusSummary(CheckStatus.Bounced, "برگشتی")} | {StatusSummary(CheckStatus.Cancelled, "ابطال‌شده")}";
+                    }
+
+                    financialSummary =
+                        "\n\nعملیات مالی واقعی (مستقل از مبلغ صورتحساب):\n" +
+                        TransactionSummary(FinancialTransactionDirection.Payment, "پرداخت‌ها") + "\n" +
+                        TransactionSummary(FinancialTransactionDirection.Receipt, "دریافت‌ها") + "\n" +
+                        "چک‌ها:\n" +
+                        CheckSummary(CheckDirection.Issued, "صادره") + "\n" +
+                        CheckSummary(CheckDirection.Received, "دریافتی");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    financialSummary = "\n\nجزئیات عملیات مالی و چک‌ها به دلیل سطح دسترسی فعلی نمایش داده نشد.";
+                }
 
                 _lastPersonId = person.Id;
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.PersonOverview);
                 AddMessage(
-                    $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
+                    $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال{financialSummary}",
                     false);
                 AddMessage("توجه: جمع مبلغ‌های بالا بر اساس همه صورتحساب‌های ثبت‌شده و بدون فیلتر وضعیت است؛ این اعداد به معنی مانده قطعی نیستند.", false);
                 AddMessage("برای ادامه می‌توانی مثلاً بپرسی: «مجموع مبلغ کل صورتحساب‌های فروش این شرکت چقدر است؟» یا «مانده داخلی این شخص را بگو».", false);
