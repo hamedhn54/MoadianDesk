@@ -21,6 +21,14 @@ public sealed record AccountingAssistantConversationFilters(
     string? CheckDateBasis = null,
     string? FinancialDirectionScope = null);
 
+public enum AccountingAssistantResultKind
+{
+    None,
+    Check,
+    Allocation,
+    Transaction
+}
+
 public enum AccountingAssistantConversationTopic
 {
     None,
@@ -48,6 +56,24 @@ public sealed class AccountingAssistantConversationState
     public AccountingAssistantConversationScope Scope { get; private set; }
     public AccountingAssistantConversationFilters Filters { get; private set; } = new();
     public DateTimeOffset? LastActivityAt { get; private set; }
+    public AccountingAssistantResultKind LastResultKind { get; private set; }
+    public IReadOnlyList<Guid> LastResultIds { get; private set; } = Array.Empty<Guid>();
+    public DateTimeOffset? LastResultCapturedAt { get; private set; }
+
+    public void SetLastResult(AccountingAssistantResultKind kind, IEnumerable<Guid> ids)
+    {
+        LastResultKind = kind;
+        LastResultIds = ids?.Distinct().ToArray() ?? Array.Empty<Guid>();
+        LastResultCapturedAt = DateTimeOffset.UtcNow;
+        LastActivityAt = DateTimeOffset.UtcNow;
+    }
+
+    public void ClearLastResult()
+    {
+        LastResultKind = AccountingAssistantResultKind.None;
+        LastResultIds = Array.Empty<Guid>();
+        LastResultCapturedAt = null;
+    }
 
     public bool HasPendingQuestion => !string.IsNullOrWhiteSpace(PendingQuestion);
     public bool HasActiveContext => ActivePersonId.HasValue || Topic != AccountingAssistantConversationTopic.None;
@@ -131,6 +157,7 @@ public sealed class AccountingAssistantConversationState
         PendingPersonId = null;
         LastUserQuestion = null;
         LastActivityAt = null;
+        ClearLastResult();
         Filters = new AccountingAssistantConversationFilters();
         Topic = AccountingAssistantConversationTopic.None;
         Scope = AccountingAssistantConversationScope.Unspecified;
