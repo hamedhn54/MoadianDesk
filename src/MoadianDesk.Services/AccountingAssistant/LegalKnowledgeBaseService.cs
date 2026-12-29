@@ -459,3 +459,46 @@ public sealed class LegalKnowledgeBaseService
     private sealed record LegalKnowledgeChunk(string Location, string Text);
     private sealed record StoredDocumentRecord(LegalKnowledgeDocument Document, IReadOnlyList<LegalKnowledgeChunk> Chunks);
 }
+
+
+/// <summary>Explicit opt-in for sending short legal excerpts to the configured online model.</summary>
+public static class LegalKnowledgeBasePrivacySettings
+{
+    private static readonly object Gate = new();
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MoadianDesk", "LegalKnowledgeBase", "privacy-settings.json");
+
+    public static bool AllowOnlineSynthesis
+    {
+        get
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    if (!File.Exists(SettingsPath)) return false;
+                    var settings = JsonSerializer.Deserialize<PrivacySettings>(File.ReadAllText(SettingsPath));
+                    return settings?.AllowOnlineSynthesis == true;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                var directory = Path.GetDirectoryName(SettingsPath)!;
+                Directory.CreateDirectory(directory);
+                var temporaryPath = SettingsPath + ".tmp";
+                File.WriteAllText(temporaryPath, JsonSerializer.Serialize(new PrivacySettings(value)));
+                File.Move(temporaryPath, SettingsPath, overwrite: true);
+            }
+        }
+    }
+
+    private sealed record PrivacySettings(bool AllowOnlineSynthesis);
+}
