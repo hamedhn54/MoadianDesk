@@ -42,6 +42,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
     }
     private bool _busy;
 
+    public event Action<Guid, string>? InvoiceOpenRequested;
+    public event Action<Guid, PersonRoleType>? PersonOpenRequested;
+
     public AccountingAssistantPage()
     {
         FlowDirection = FlowDirection.RightToLeft;
@@ -706,7 +709,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                         return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {detailAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
                     })
                     .ToList();
-                AddResultExpander("ریز صورتحساب‌های گزارش‌شده", selected.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Select((invoice, index) => $"{index + 1}. {invoice.TaxInvoiceNumber} | {(invoice.IssueDate is DateOnly d ? FormatJalaliDate(d) : "بدون تاریخ")} | {invoice.PersonId} | کل: {invoice.TotalAmountRial:N0} ریال | مانده: {invoice.InternalBalanceRial:N0} ریال").ToList());
+                AddInvoiceResultExpander(selected, parsed.Person);
                 AddMessage(
                     detailRows.Count == 0
                         ? "برای فیلترهای انتخاب‌شده رکوردی جهت نمایش جزئیات وجود ندارد."
@@ -1420,6 +1423,43 @@ public sealed class AccountingAssistantPage : WorkspacePage
     }
 
 
+
+
+    private void AddInvoiceResultExpander(IReadOnlyList<Invoice> invoices, AccountingAssistantPerson person)
+    {
+        if (invoices.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        var role = invoices[0].Direction == InvoiceDirection.Sales ? PersonRoleType.Customer : PersonRoleType.Supplier;
+        foreach (var invoice in invoices.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var number = new Button { Content = invoice.TaxInvoiceNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده صورتحساب" };
+            number.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                InvoiceOpenRequested?.Invoke(invoice.Id, invoice.TaxInvoiceNumber);
+            };
+            var personLink = new Button { Content = person.DisplayName, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده شخص/شرکت" };
+            personLink.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewPeople);
+                PersonOpenRequested?.Invoke(person.Id, role);
+            };
+            row.Children.Add(new TextBlock { Text = $"{(invoice.IssueDate is DateOnly d ? FormatJalaliDate(d) : "بدون تاریخ")} | {invoice.TotalAmountRial:N0} ریال | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(number);
+            row.Children.Add(new TextBlock { Text = " | ", VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(personLink);
+            panel.Children.Add(row);
+        }
+        var expander = new Expander
+        {
+            Header = $"ریز صورتحساب‌ها · {invoices.Count:N0} مورد · نمایش بیشتر",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            IsExpanded = false,
+            Margin = new Thickness(0, 3, 0, 8)
+        };
+        _conversation.Children.Add(expander);
+    }
 
     private void AddResultExpander(string title, IReadOnlyList<string> rows)
     {
