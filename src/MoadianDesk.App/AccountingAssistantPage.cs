@@ -150,6 +150,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
         AddMessage("سلام. سؤال حسابداری خود را درباره صورتحساب‌های اشخاص بنویس. اگر نوع مبلغ یا وضعیت صورتحساب مشخص نباشد، پیش از محاسبه از تو سؤال می‌کنم.", false);
     }
 
+    private static bool ShouldUseModelDrivenAssistant(string question) =>
+        !string.IsNullOrWhiteSpace(question);
+
     private async Task RespondConversationallyAsync(string question)
     {
         try
@@ -215,6 +218,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (contextWasReset)
         {
             _conversationState.ClearAll();
+            _modelConversation.Clear();
             _lastPersonId = null;
             selectedPersonId = null;
             question = remainingQuestion;
@@ -229,6 +233,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
         _sendButton.IsEnabled = false;
         try
         {
+            if (ShouldUseModelDrivenAssistant(question))
+            {
+                await RespondConversationallyAsync(question);
+                return;
+            }
+
             AccessControlContext.Demand(CompanyPermission.ViewPeople);
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
