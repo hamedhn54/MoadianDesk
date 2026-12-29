@@ -121,9 +121,8 @@ public static class AccountingAssistantIntentAnalyzer
         var normalized = Normalize(text);
         if (!normalized.Contains("چک", StringComparison.Ordinal)) return false;
 
-        var asksPaymentOrReceipt = ContainsAny(normalized, "پرداخت", "دریافت", "واریز");
         var specifiesCheckAsMethod = ContainsAny(normalized, "با چک", "از طریق چک", "به صورت چکی", "به شکل چکی");
-        if (asksPaymentOrReceipt && specifiesCheckAsMethod) return false;
+        if (specifiesCheckAsMethod) return false;
 
         return true;
     }
