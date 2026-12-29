@@ -99,5 +99,19 @@ public sealed class AccountingAssistantConversationStateTests
         Assert.Null(state.LastResultCapturedAt);
     }
 
+    [Fact]
+    public void ResultPaging_AdvancesOnlyWhenAnotherPageExists()
+    {
+        var state = new AccountingAssistantConversationState();
+        state.SetLastResult(AccountingAssistantResultKind.Check, Enumerable.Range(0, 51).Select(_ => Guid.NewGuid()));
+
+        Assert.True(state.AdvanceLastResultPage());
+        Assert.Equal(1, state.LastResultPage);
+        Assert.True(state.AdvanceLastResultPage());
+        Assert.Equal(2, state.LastResultPage);
+        Assert.False(state.AdvanceLastResultPage());
+        Assert.Equal(2, state.LastResultPage);
+    }
+
 }
 
