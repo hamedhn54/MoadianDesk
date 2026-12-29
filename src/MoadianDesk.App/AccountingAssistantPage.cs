@@ -17,6 +17,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly TextBox _questionBox = new() { MinHeight = 42, MaxHeight = 110, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10) };
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
     private readonly AccountingAssistantConversationState _conversationState = new();
+    private readonly ComboBox _modelModeSelector = new() { MinWidth = 150, Padding = new Thickness(6), Margin = new Thickness(0, 0, 8, 8) };
+    private readonly List<(string Role, string Content)> _modelConversation = [];
     private string? _pendingQuestion
     {
         get => _conversationState.PendingQuestion;
@@ -74,6 +76,37 @@ public sealed class AccountingAssistantPage : WorkspacePage
         DockPanel.SetDock(intro, Dock.Top);
         root.Children.Add(intro);
 
+        var modelSettingsRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        modelSettingsRow.Children.Add(new TextBlock { Text = "موتور هوش مصنوعی:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 8) });
+        _modelModeSelector.Items.Add(new ComboBoxItem { Content = "مدل آنلاین · Nemotron", Tag = AssistantModelMode.Online });
+        _modelModeSelector.Items.Add(new ComboBoxItem { Content = "مدل آفلاین · محلی", Tag = AssistantModelMode.Offline });
+        var savedModelSettings = AssistantModelSettingsStore.Read();
+        _modelModeSelector.SelectedItem = _modelModeSelector.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(x => Equals(x.Tag, savedModelSettings.Mode)) ?? _modelModeSelector.Items[0];
+        _modelModeSelector.SelectionChanged += (_, _) =>
+        {
+            if (_modelModeSelector.SelectedItem is ComboBoxItem item && item.Tag is AssistantModelMode mode)
+            {
+                var current = AssistantModelSettingsStore.Read();
+                AssistantModelSettingsStore.Save(current with { Mode = mode });
+                AddMessage(mode == AssistantModelMode.Online
+                    ? "موتور آنلاین انتخاب شد. پیام‌های بعدی با مدل Nemotron پردازش می‌شوند."
+                    : "موتور آفلاین انتخاب شد. برای استفاده، سرویس مدل محلی باید روی این رایانه اجرا باشد.", false);
+            }
+        };
+        modelSettingsRow.Children.Add(_modelModeSelector);
+        var localModelSettingsButton = new Button
+        {
+            Content = "تنظیم مدل محلی",
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        localModelSettingsButton.Click += (_, _) =>
+            new AssistantLocalModelSettingsWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+        modelSettingsRow.Children.Add(localModelSettingsButton);
+        DockPanel.SetDock(modelSettingsRow, Dock.Top);
+        root.Children.Add(modelSettingsRow);
+
         var legalKnowledgeButton = new Button
         {
             Content = "مدیریت اسناد قوانین و مقررات",
@@ -117,6 +150,55 @@ public sealed class AccountingAssistantPage : WorkspacePage
         AddMessage("سلام. سؤال حسابداری خود را درباره صورتحساب‌های اشخاص بنویس. اگر نوع مبلغ یا وضعیت صورتحساب مشخص نباشد، پیش از محاسبه از تو سؤال می‌کنم.", false);
     }
 
+    private static bool ShouldUseModelDrivenAssistant(string question) =>
+        !string.IsNullOrWhiteSpace(question);
+
+    private async Task RespondConversationallyAsync(string question)
+    {
+        try
+        {
+            var settings = AssistantModelSettingsStore.Read();
+            var apiKey = settings.Mode == AssistantModelMode.Online ? KiloApiKeyStore.Read() : null;
+            var provider = new AssistantModelProviderFactory().CreateSelected(apiKey);
+            var systemPrompt = """
+                تو دستیار هوشمند MoadianDesk هستی. با کاربر به فارسی طبیعی، صمیمی و متناسب با لحن او گفت‌وگو کن.
+                فقط به سناریوهای حسابداری محدود نیستی؛ به سلام و احوال‌پرسی، متن‌های آزاد، درخواست توضیح، خلاصه‌سازی، تحلیل و پرسش‌های عمومی پاسخ بده.
+                متن ارسالی بدون دستور صریح را هم به‌عنوان محتوای قابل‌فهم بررسی کن؛ اگر هدف کاربر واقعاً نامشخص است، یک سؤال طبیعی و کوتاه بپرس.
+                پاسخ‌ها را از روی چند عبارت ثابت انتخاب نکن؛ هر بار منظور و بافت مکالمه را تحلیل کن.
+                به دیتابیس دسترسی مستقیم نداری؛ اما ابزارهای جست‌وجوی فقط‌خواندنی برنامه را در اختیار داری.
+                وقتی سؤال درباره اشخاص، صورتحساب‌ها، چک‌ها، پرداخت‌ها، دریافت‌ها یا تخصیص‌هاست، خودت تشخیص بده کدام ابزار جست‌وجو لازم است و آن را فراخوانی کن.
+                برای سؤال‌های عمومی یا گفت‌وگوی عادی، بدون فراخوانی ابزار پاسخ بده. اگر نتیجه ابزار کافی نیست، محدودیت را شفاف بگو و سؤال تکمیلی بپرس.
+                فقط از داده‌ای استفاده کن که ابزار برگردانده است؛ هیچ مبلغ، شماره، تاریخ، وضعیت یا نامی را حدس نزن.
+                هرگز SQL، کد، دستور shell یا عملیات تغییردهنده داده تولید یا اجرا نکن. ابزارهای در دسترس فقط خواندنی هستند و دسترسی هر حوزه با مجوز کاربر کنترل می‌شود.
+                برای سؤال حقوقی/مالیاتی، بدون سند معتبر و قابل استناد حکم قطعی نده.
+                """;
+            _modelConversation.Add(("user", question));
+            if (_modelConversation.Count > 16)
+                _modelConversation.RemoveRange(0, _modelConversation.Count - 16);
+
+            if (provider is not IAssistantToolCallingModelProvider toolProvider)
+                throw new InvalidOperationException("موتور انتخاب‌شده از ابزارهای گفت‌وگویی پشتیبانی نمی‌کند.");
+
+            var registry = new AssistantReadOnlyToolRegistry(AssistantAccountingReadTools.CreateDefault());
+            var orchestrator = new AssistantToolCallingOrchestrator(registry);
+            var messages = new List<AssistantChatMessage> { new("system", systemPrompt) };
+            messages.AddRange(_modelConversation.Select(x => new AssistantChatMessage(x.Role, x.Content)));
+            var answer = await orchestrator.RunAsync(toolProvider, messages);
+            if (string.IsNullOrWhiteSpace(answer))
+                throw new InvalidOperationException("مدل پاسخ متنی تولید نکرد.");
+            _modelConversation.Add(("assistant", answer.Trim()));
+            AddMessage(answer.Trim(), false);
+        }
+        catch (Exception ex)
+        {
+            var mode = AssistantModelSettingsStore.Read().Mode;
+            var hint = mode == AssistantModelMode.Online
+                ? "اتصال آنلاین یا کلید Kilo را بررسی کن."
+                : "مطمئن شو سرویس مدل محلی روی این رایانه اجراست و نشانی API آن درست تنظیم شده است.";
+            AddMessage($"مدل زبانی در دسترس نبود. {hint}\nجزئیات: {ex.Message}", false);
+        }
+    }
+
     private async Task SubmitAsync()
     {
         if (_busy) return;
@@ -136,6 +218,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (contextWasReset)
         {
             _conversationState.ClearAll();
+            _modelConversation.Clear();
             _lastPersonId = null;
             selectedPersonId = null;
             question = remainingQuestion;
@@ -150,6 +233,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
         _sendButton.IsEnabled = false;
         try
         {
+            if (ShouldUseModelDrivenAssistant(question))
+            {
+                await RespondConversationallyAsync(question);
+                return;
+            }
+
             AccessControlContext.Demand(CompanyPermission.ViewPeople);
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
@@ -222,33 +311,46 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // question and, when needed, the active person's name; it never receives
             // database rows and never calculates or executes an accounting operation.
             var shouldUseLanguageModel =
-                (intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
+                (intent.Kind == AccountingAssistantIntentKind.FollowUp ||
+                 (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue) ||
                  (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue)) &&
                 !AccountingAssistantIntentAnalyzer.ContainsLongNumericToken(question);
 
             if (!globalFinancialRequest && !contextWasReset && shouldUseLanguageModel)
             {
-                var apiKey = KiloApiKeyStore.Read();
-                if (!string.IsNullOrWhiteSpace(apiKey))
+                try
                 {
-                    try
+                    var modelSettings = AssistantModelSettingsStore.Read();
+                    var apiKey = modelSettings.Mode == AssistantModelMode.Online ? KiloApiKeyStore.Read() : null;
+                    var provider = new AssistantModelProviderFactory().CreateSelected(apiKey);
+                    var activePersonName = _lastPersonId.HasValue
+                        ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                        : null;
+                    var modelContext = string.IsNullOrWhiteSpace(activePersonName)
+                        ? "زمینه شخص یا شرکت قبلی وجود ندارد."
+                        : $"زمینه مکالمه: شخص/شرکت «{activePersonName}». فقط برای ارجاع‌های روشن مثل «این شرکت» از آن استفاده کن.";
+                    var normalizedByModel = await provider.CompleteAsync(
+                    [
+                        ("system", """
+                            تو مفسر زبان فارسی برای دستیار حسابداری هستی.
+                            فقط درخواست کاربر را به یک عبارت کوتاه و روشن برای تحلیلگر داخلی برنامه بازنویسی کن.
+                            هیچ نام، عدد، تاریخ، مبلغ، وضعیت، فیلتر یا شرطی را تغییر نده و چیزی اضافه نکن.
+                            اگر پیام سلام، گفت‌وگوی عمومی، متن آزاد یا درخواست غیرحسابداری است، آن را به همان شکل برگردان؛ آن را به پرسش صورتحساب تبدیل نکن.
+                            اگر درخواست مبهم است، ابهام را حفظ کن و حدس نزن.
+                            فقط متن بازنویسی‌شده را برگردان؛ بدون مقدمه و توضیح.
+                            """),
+                        ("user", $"{modelContext}\nمتن کاربر: {question}")
+                    ]);
+                    if (!string.IsNullOrWhiteSpace(normalizedByModel) && normalizedByModel.Length <= 1200)
                     {
-                        var activePersonName = _lastPersonId.HasValue
-                            ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
-                            : null;
-                        var normalizedByModel = await new KiloGatewayChatClient()
-                            .NormalizeQuestionAsync(apiKey, question, activePersonName);
-                        if (!string.IsNullOrWhiteSpace(normalizedByModel))
-                        {
-                            interpretedQuestion = normalizedByModel;
-                            intent = AccountingAssistantIntentAnalyzer.Analyze(
-                                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
-                        }
+                        interpretedQuestion = normalizedByModel.Trim().Trim('"', '«', '»');
+                        intent = AccountingAssistantIntentAnalyzer.Analyze(
+                            interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
                     }
-                    catch
-                    {
-                        AddMessage("ارتباط با مدل هوش مصنوعی برقرار نشد؛ پرسش را با قواعد داخلی برنامه بررسی می‌کنم.", false);
-                    }
+                }
+                catch
+                {
+                    AddMessage("مدل زبانی انتخاب‌شده در دسترس نبود؛ درخواست را با قواعد داخلی بررسی می‌کنم.", false);
                 }
             }
 
@@ -333,7 +435,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.Greeting)
             {
-                AddMessage("سلام! خوشحالم که در خدمتم. می‌توانی نام یک شخص یا شرکت را بنویسی تا خلاصه پرونده‌اش را ببینی، یا درباره صورتحساب‌هایش سؤال کنی.", false);
+                await RespondConversationallyAsync(question);
                 return;
             }
 
@@ -467,26 +569,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.Unknown)
             {
-                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
-                string clarification;
-                if (normalizedUnknown.Contains("شرکت", StringComparison.Ordinal) ||
-                    normalizedUnknown.Contains("مشتری", StringComparison.Ordinal) ||
-                    normalizedUnknown.Contains("تامین کننده", StringComparison.Ordinal))
-                {
-                    clarification = "نامی که نوشتی با اطمینان در پرونده‌های شرکت جاری پیدا نشد. بخشی از نام، نام کامل یا شناسه ملی/کد ملی را وارد کن تا گزینه‌های نزدیک را بررسی کنم.";
-                }
-                else if (normalizedUnknown.Contains("مبلغ", StringComparison.Ordinal) ||
-                         normalizedUnknown.Contains("مانده", StringComparison.Ordinal) ||
-                         normalizedUnknown.Contains("پرداخت", StringComparison.Ordinal) ||
-                         normalizedUnknown.Contains("صورتحساب", StringComparison.Ordinal))
-                {
-                    clarification = "درخواستت به اطلاعات مالی مربوط است، اما برای انتخاب محاسبه درست هنوز یک بخش مشخص نیست. نام شخص/شرکت و اینکه مبلغ کل، مانده تسویه سامانه یا مانده داخلی را می‌خواهی مشخص کن.";
-                }
-                else
-                {
-                    clarification = $"درخواست «{question}» را دریافت کردم، اما هدف آن برایم روشن نیست. می‌خواهی اطلاعات یک شخص/شرکت را بررسی کنیم یا درباره مقررات سامانه مؤدیان سؤال داری؟";
-                }
-                AddMessage(clarification, false);
+                await RespondConversationallyAsync(question);
                 return;
             }
 
