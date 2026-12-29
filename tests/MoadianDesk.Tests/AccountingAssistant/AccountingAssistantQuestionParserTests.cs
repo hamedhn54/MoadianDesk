@@ -1,3 +1,4 @@
+using System.Globalization;
 using MoadianDesk.Core.Entities;
 using MoadianDesk.Services.AccountingAssistant;
 using Xunit;
@@ -102,15 +103,18 @@ public sealed class AccountingAssistantQuestionParserTests
     }
 
     [Fact]
-    public void Explicit_year_is_not_silently_ignored()
+    public void Explicit_Jalali_year_is_returned_as_a_date_filter()
     {
         var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
         var result = AccountingAssistantQuestionParser.Parse(
             "مجموع مبلغ کل صورتحساب های فروش شرکت نمونه تایید شده در سال 1405", [person]);
 
-        Assert.Equal("فیلتر زمانی هنوز پشتیبانی نمی‌شود.", result.Error);
+        Assert.Null(result.Error);
+        Assert.NotNull(result.DateRange);
+        var calendar = new PersianCalendar();
+        Assert.Equal(1405, calendar.GetYear(result.DateRange!.FromDate.ToDateTime(TimeOnly.MinValue)));
+        Assert.Equal(1405, calendar.GetYear(result.DateRange.ToDate.ToDateTime(TimeOnly.MinValue)));
     }
-
     [Fact]
     public void Definitive_status_excludes_awaiting_rejected_and_voided_invoices()
     {
