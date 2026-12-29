@@ -975,7 +975,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => (decimal)x.AmountRial))} ریال\n" +
                 $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => (decimal)x.AmountRial))} ریال",
                 false);
-            AddResultExpander("ریز تخصیص‌های گزارش‌شده", allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Select((x, i) => $"{i + 1}. {x.Invoice.TaxInvoiceNumber} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | {x.SystemStatus}").ToList());
+            AddAllocationResultExpander(allocations, "ریز تخصیص‌های گزارش‌شده");
             SaveGlobalFilters();
             return;
         }
@@ -1305,8 +1305,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (asksAllocations)
         {
             var allocationQuery = db.PaymentAllocations.AsNoTracking()
-                .Include(x => x.FinancialTransaction)
-                .Include(x => x.Invoice)
+                .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                .Include(x => x.Invoice).ThenInclude(x => x.Person)
                 .Where(x => x.Invoice.PersonId == personId);
             if (dateRange is { } allocationRange)
                 allocationQuery = allocationQuery.Where(x =>
@@ -1343,7 +1343,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     : "\nبازه زمانی: کل سوابق"),
                 false);
             AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
-            AddResultExpander("ریز تخصیص‌های این شخص", allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Select((x, i) => $"{i + 1}. {x.Invoice.TaxInvoiceNumber} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.FinancialTransaction.TransactionDate)} | {x.SystemStatus}").ToList());
+            AddAllocationResultExpander(allocations, "ریز تخصیص‌های این شخص");
             SaveFinancialFilters();
             return true;
         }
@@ -1429,6 +1429,40 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
 
 
+
+
+    private void AddAllocationResultExpander(IReadOnlyList<PaymentAllocation> allocations, string title)
+    {
+        if (allocations.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var allocation in allocations.OrderBy(x => x.FinancialTransaction.TransactionDate).ThenBy(x => x.Id).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var invoice = new Button { Content = allocation.Invoice.TaxInvoiceNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن پرونده صورتحساب" };
+            invoice.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                InvoiceOpenRequested?.Invoke(allocation.InvoiceId, allocation.Invoice.TaxInvoiceNumber);
+            };
+            var transaction = new Button { Content = $"{allocation.AmountRial:N0} ریال", Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن عملیات مالی مرتبط" };
+            transaction.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                TransactionOpenRequested?.Invoke(allocation.FinancialTransactionId, allocation.FinancialTransaction.Direction);
+            };
+            row.Children.Add(new TextBlock { Text = $"{allocation.FinancialTransaction.Person.DisplayName} | {FormatJalaliDate(allocation.FinancialTransaction.TransactionDate)} | {allocation.SystemStatus} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(invoice);
+            row.Children.Add(transaction);
+            panel.Children.Add(row);
+        }
+        _conversation.Children.Add(new Expander
+        {
+            Header = $"{title} · {allocations.Count:N0} مورد · نمایش بیشتر",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            IsExpanded = false,
+            Margin = new Thickness(0, 3, 0, 8)
+        });
+    }
 
     private void AddTransactionResultExpander(IReadOnlyList<FinancialTransaction> transactions, string title)
     {
