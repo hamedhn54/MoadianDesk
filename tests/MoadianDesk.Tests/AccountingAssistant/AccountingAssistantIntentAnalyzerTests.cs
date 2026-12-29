@@ -60,6 +60,20 @@ public sealed class AccountingAssistantIntentAnalyzerTests
         Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(text));
     }
 
+    [Theory]
+    [InlineData("1234567890")]
+    [InlineData("12345678901")]
+    public void Analyze_Matches_exact_person_identifiers(string identifier)
+    {
+        var person = new AccountingAssistantPerson(
+            Guid.NewGuid(), "شرکت شناسه‌دار", [PersonRoleType.Customer], [identifier]);
+
+        var result = AccountingAssistantIntentAnalyzer.Analyze(
+            $"مجموع مبلغ کل صورتحساب‌های فروش {identifier} تأییدشده", [person]);
+
+        Assert.Equal(person.Id, result.MatchedPersonId);
+    }
+
     [Fact]
     public void Analyze_RecognizesStandaloneCompanyName()
     {
