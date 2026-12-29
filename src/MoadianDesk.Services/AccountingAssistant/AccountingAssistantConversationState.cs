@@ -87,6 +87,7 @@ public sealed class AccountingAssistantConversationState
 
     public void SetActivePerson(Guid? personId)
     {
+        if (ActivePersonId != personId) ClearLastResult();
         ActivePersonId = personId;
         if (personId.HasValue)
         {
@@ -100,6 +101,7 @@ public sealed class AccountingAssistantConversationState
 
     public void SetTopic(AccountingAssistantConversationTopic topic)
     {
+        if (Topic != topic) ClearLastResult();
         Topic = topic;
         LastActivityAt = DateTimeOffset.UtcNow;
     }
