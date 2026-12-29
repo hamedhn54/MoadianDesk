@@ -1370,6 +1370,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? FinancialTransactionDirection.Payment
             : FinancialTransactionDirection.Receipt;
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Person)
             .Include(x => x.Allocations)
             .Where(x => x.PersonId == personId && x.Direction == direction);
         if (dateRange is { } transactionRange)
