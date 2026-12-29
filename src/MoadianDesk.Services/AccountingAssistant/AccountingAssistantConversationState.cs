@@ -60,12 +60,14 @@ public sealed class AccountingAssistantConversationState
     public AccountingAssistantResultKind LastResultKind { get; private set; }
     public IReadOnlyList<Guid> LastResultIds { get; private set; } = Array.Empty<Guid>();
     public DateTimeOffset? LastResultCapturedAt { get; private set; }
+    public int LastResultPage { get; private set; }
 
     public void SetLastResult(AccountingAssistantResultKind kind, IEnumerable<Guid> ids)
     {
         LastResultKind = kind;
         LastResultIds = ids?.Distinct().ToArray() ?? Array.Empty<Guid>();
         LastResultCapturedAt = DateTimeOffset.UtcNow;
+        LastResultPage = 0;
         LastActivityAt = DateTimeOffset.UtcNow;
     }
 
@@ -74,6 +76,15 @@ public sealed class AccountingAssistantConversationState
         LastResultKind = AccountingAssistantResultKind.None;
         LastResultIds = Array.Empty<Guid>();
         LastResultCapturedAt = null;
+        LastResultPage = 0;
+    }
+
+    public bool AdvanceLastResultPage()
+    {
+        if ((LastResultPage + 1) * 25 >= LastResultIds.Count) return false;
+        LastResultPage++;
+        LastActivityAt = DateTimeOffset.UtcNow;
+        return true;
     }
 
     public bool HasPendingQuestion => !string.IsNullOrWhiteSpace(PendingQuestion);
