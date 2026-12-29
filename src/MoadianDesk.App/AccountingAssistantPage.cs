@@ -1125,7 +1125,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ToDate: dateRange?.ToDate,
                 CheckDateBasis: checkDateBasis));
 
-        var checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person);
+        IQueryable<CheckInstrument> checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person);
         if (dateRange is { } selectedRange)
         {
             checkQuery = useDueDate
