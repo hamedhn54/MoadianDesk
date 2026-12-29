@@ -417,9 +417,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var directionTitle = parsed.Direction == InvoiceDirection.Sales ? "فروش" : "خرید";
             var result = amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
             var dateDescription = parsed.DateRange is { } selectedRange
-                ? $"\\nبازه شمسی: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
-                : "\\nبازه زمانی: کل سوابق";
-            AddMessage($"نتیجه محاسبه\\nشخص: {parsed.Person.DisplayName}\\nجهت: صورتحساب‌های {directionTitle}\\nشاخص: {metricTitle}\\nوضعیت: {statusTitle}{dateDescription}\\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\\nجمع: {result} ریال", false);
+                ? $"\nبازه شمسی: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
+                : "\nبازه زمانی: کل سوابق";
+            AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}{dateDescription}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nجمع: {result} ریال", false);
             if (parsed.Metric == AccountingAssistantMetric.InternalBalance)
                 AddMessage("توضیح: این عدد جمع مستقیم فیلد «مانده داخلی» ذخیره‌شده در برنامه است؛ آن را با مانده تسویه سامانه یکسان در نظر نگرفته‌ام.", false);
             if (parsed.StatusScope == AccountingAssistantStatusScope.All)
