@@ -202,7 +202,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 _conversationState.SetScope(AccountingAssistantConversationScope.Global);
                 _conversationState.SetFilters(new AccountingAssistantConversationFilters());
                 var normalizedGlobal = AccountingAssistantIntentAnalyzer.Normalize(question);
-                if (normalizedGlobal.Contains("چک", StringComparison.Ordinal))
+                if (AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalizedGlobal))
                 {
                     _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
                     await TryHandleGlobalChecksQuestionAsync(db, question);
@@ -723,7 +723,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         MoadianDbContext db, Guid personId, string question, string personName)
     {
         var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
-        var asksChecks = normalized.Contains("چک", StringComparison.Ordinal);
+        var asksChecks = AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalized);
         var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
             normalized.Contains("اختصاص", StringComparison.Ordinal);
         var asksPaymentOrReceipt =
