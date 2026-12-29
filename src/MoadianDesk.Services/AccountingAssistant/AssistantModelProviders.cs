@@ -73,13 +73,13 @@ public sealed class AssistantModelProviderFactory
 
     public AssistantModelProviderFactory(HttpClient? httpClient = null) => _httpClient = httpClient;
 
-    public IAssistantModelProvider CreateSelected()
+    public IAssistantModelProvider CreateSelected(string? onlineApiKey)
     {
         var settings = AssistantModelSettingsStore.Read();
         return settings.Mode switch
         {
             AssistantModelMode.Offline => new LocalOpenAiCompatibleProvider(settings, _httpClient),
-            _ => new KiloGatewayModelProvider(_httpClient)
+            _ => new KiloGatewayModelProvider(onlineApiKey, _httpClient)
         };
     }
 }
@@ -87,9 +87,13 @@ public sealed class AssistantModelProviderFactory
 public sealed class KiloGatewayModelProvider : IAssistantModelProvider
 {
     private readonly KiloGatewayChatClient _client;
+    private readonly string? _apiKey;
 
-    public KiloGatewayModelProvider(HttpClient? httpClient = null) =>
+    public KiloGatewayModelProvider(string? apiKey, HttpClient? httpClient = null)
+    {
+        _apiKey = apiKey;
         _client = new KiloGatewayChatClient(httpClient);
+    }
 
     public string DisplayName => "Nemotron · Kilo Gateway";
 
@@ -97,7 +101,7 @@ public sealed class KiloGatewayModelProvider : IAssistantModelProvider
         IReadOnlyList<(string Role, string Content)> messages,
         CancellationToken cancellationToken = default)
     {
-        var key = KiloApiKeyStore.Read();
+        var key = _apiKey;
         if (string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException("کلید اتصال مدل آنلاین تنظیم نشده است.");
         return _client.CompleteAsync(key, messages, 2200, cancellationToken);
