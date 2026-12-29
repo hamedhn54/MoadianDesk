@@ -155,23 +155,32 @@ public sealed class AccountingAssistantPage : WorkspacePage
         try
         {
             var settings = AssistantModelSettingsStore.Read();
-            var provider = new AssistantModelProviderFactory().CreateSelected(KiloApiKeyStore.Read());
+            var apiKey = settings.Mode == AssistantModelMode.Online ? KiloApiKeyStore.Read() : null;
+            var provider = new AssistantModelProviderFactory().CreateSelected(apiKey);
             var systemPrompt = """
                 تو دستیار هوشمند MoadianDesk هستی. با کاربر به فارسی طبیعی، صمیمی و متناسب با لحن او گفت‌وگو کن.
                 فقط به سناریوهای حسابداری محدود نیستی؛ به سلام و احوال‌پرسی، متن‌های آزاد، درخواست توضیح، خلاصه‌سازی، تحلیل و پرسش‌های عمومی پاسخ بده.
                 متن ارسالی بدون دستور صریح را هم به‌عنوان محتوای قابل‌فهم بررسی کن؛ اگر هدف کاربر واقعاً نامشخص است، یک سؤال طبیعی و کوتاه بپرس.
                 پاسخ‌ها را از روی چند عبارت ثابت انتخاب نکن؛ هر بار منظور و بافت مکالمه را تحلیل کن.
-                به اطلاعات دیتابیس، پرونده‌ها یا بخش‌های برنامه دسترسی مستقیم نداری. درباره داده‌های واقعی شرکت، صورتحساب، اشخاص، چک یا عملیات مالی هرگز حدس نزن و ادعای مشاهده اطلاعات نکن.
-                هرگز SQL، کد یا دستور تغییردهنده داده تولید یا اجرا نکن. این مسیر فقط گفت‌وگوی زبانی است و دسترسی مالی فقط از ابزارهای خواندنی کنترل‌شده برنامه مجاز خواهد بود.
+                به دیتابیس دسترسی مستقیم نداری؛ اما ابزارهای جست‌وجوی فقط‌خواندنی برنامه را در اختیار داری.
+                وقتی سؤال درباره اشخاص، صورتحساب‌ها، چک‌ها، پرداخت‌ها، دریافت‌ها یا تخصیص‌هاست، خودت تشخیص بده کدام ابزار جست‌وجو لازم است و آن را فراخوانی کن.
+                برای سؤال‌های عمومی یا گفت‌وگوی عادی، بدون فراخوانی ابزار پاسخ بده. اگر نتیجه ابزار کافی نیست، محدودیت را شفاف بگو و سؤال تکمیلی بپرس.
+                فقط از داده‌ای استفاده کن که ابزار برگردانده است؛ هیچ مبلغ، شماره، تاریخ، وضعیت یا نامی را حدس نزن.
+                هرگز SQL، کد، دستور shell یا عملیات تغییردهنده داده تولید یا اجرا نکن. ابزارهای در دسترس فقط خواندنی هستند و دسترسی هر حوزه با مجوز کاربر کنترل می‌شود.
                 برای سؤال حقوقی/مالیاتی، بدون سند معتبر و قابل استناد حکم قطعی نده.
                 """;
             _modelConversation.Add(("user", question));
             if (_modelConversation.Count > 16)
                 _modelConversation.RemoveRange(0, _modelConversation.Count - 16);
 
-            var messages = new List<(string Role, string Content)> { ("system", systemPrompt) };
-            messages.AddRange(_modelConversation);
-            var answer = await provider.CompleteAsync(messages);
+            if (provider is not IAssistantToolCallingModelProvider toolProvider)
+                throw new InvalidOperationException("موتور انتخاب‌شده از ابزارهای گفت‌وگویی پشتیبانی نمی‌کند.");
+
+            var registry = new AssistantReadOnlyToolRegistry(AssistantAccountingReadTools.CreateDefault());
+            var orchestrator = new AssistantToolCallingOrchestrator(registry);
+            var messages = new List<AssistantChatMessage> { new("system", systemPrompt) };
+            messages.AddRange(_modelConversation.Select(x => new AssistantChatMessage(x.Role, x.Content)));
+            var answer = await orchestrator.RunAsync(toolProvider, messages);
             if (string.IsNullOrWhiteSpace(answer))
                 throw new InvalidOperationException("مدل پاسخ متنی تولید نکرد.");
             _modelConversation.Add(("assistant", answer.Trim()));
