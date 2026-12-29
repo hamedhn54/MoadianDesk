@@ -74,11 +74,15 @@ public static class AccountingAssistantQuestionParser
     public static AccountingAssistantParseResult Parse(
         string question,
         IReadOnlyList<AccountingAssistantPerson> people,
-        Guid? selectedPersonId = null)
+        Guid? selectedPersonId = null,
+        AccountingAssistantConversationFilters? previousFilters = null)
     {
         var normalized = Normalize(question);
         var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن") ||
-            (selectedPersonId.HasValue && ContainsAny(normalized, "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "تسویه"));
+            (selectedPersonId.HasValue && ContainsAny(normalized,
+                "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "دریافت", "تسویه",
+                "تایید شده", "تأیید شده", "تاییدشده", "تأییدشده", "تایید نشده", "در انتظار واکنش",
+                "رد شده", "باطل", "همه وضعیت", "ماه", "سال", "فصل", "تاریخ", "فقط", "همین گزارش"));
         // When the conversation already has a selected person, allow follow-up questions
         // to omit the words invoice/factor and inherit that entity from the active context.
         var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید") ||
@@ -115,7 +119,7 @@ public static class AccountingAssistantQuestionParser
         var person = distinctMatched[0];
         var mentionsPurchase = ContainsAny(normalized, "خرید", "تامین کننده", "تأمین کننده", "فروشنده");
         var mentionsSales = ContainsAny(normalized, "فروش", "مشتری", "خریدار");
-        var direction = ParseDirection(normalized);
+        var direction = ParseDirection(normalized) ?? previousFilters?.InvoiceDirection;
         if (mentionsPurchase && mentionsSales)
             return Result(true, AccountingAssistantClarification.Direction,
                 "در سؤال هم به خرید و هم فروش اشاره شده است. فقط یکی را انتخاب کن تا جمع اشتباه نشود.",
@@ -131,13 +135,13 @@ public static class AccountingAssistantQuestionParser
             direction = hasCustomer ? InvoiceDirection.Sales : hasSupplier ? InvoiceDirection.Purchase : null;
         }
 
-        var metric = ParseMetric(normalized);
+        var metric = ParseMetric(normalized) ?? previousFilters?.Metric;
         if (metric is null)
             return Result(true, AccountingAssistantClarification.Metric,
                 "منظورت کدام مبلغ است؟ «مبلغ کل صورتحساب»، «مانده تسویه سامانه» یا «مانده داخلی ثبت‌شده»؟",
                 [person], person, direction, null, ParseStatus(normalized));
 
-        var status = ParseStatus(normalized);
+        var status = ParseStatus(normalized) ?? previousFilters?.InvoiceStatus;
         if (status is null)
             return Result(true, AccountingAssistantClarification.Status,
                 "صورتحساب‌های کدام وضعیت را جمع کنم؟ «تأییدشده و قطعی»، «در انتظار واکنش»، «ردشده»، «باطل‌شده»، «سایر تأییدنشده» یا «همه وضعیت‌ها»؟",
@@ -148,19 +152,25 @@ public static class AccountingAssistantQuestionParser
                 "مشخص کن منظور صورتحساب‌های خرید است یا فروش.",
                 [person], person, null, metric, status);
 
+        AccountingAssistantDateRange? dateRange = null;
+        var clearsDateFilter = ContainsAny(normalized, "کل سوابق", "همه تاریخ ها", "همه تاریخ‌ها",
+            "بدون محدودیت زمانی", "بدون فیلتر زمانی", "از ابتدا");
         if (PersianDateRangeParser.ContainsDateFilter(question))
         {
-            var dateRange = PersianDateRangeParser.Parse(question);
+            dateRange = PersianDateRangeParser.Parse(question);
             if (dateRange is null)
                 return Result(true, AccountingAssistantClarification.None,
                     "بازه زمانی را به‌طور معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا با عبارتی مثل «ماه قبل» و «فصل دوم ۱۴۰۵» مشخص کن.",
                     [person], person, direction, metric, status, "بازه زمانی نامعتبر یا پشتیبانی‌نشده است.");
-            return Result(true, AccountingAssistantClarification.None, string.Empty,
-                [person], person, direction, metric, status, dateRange: dateRange);
+        }
+        else if (!clearsDateFilter && previousFilters?.FromDate is DateOnly previousFrom &&
+                 previousFilters.ToDate is DateOnly previousTo)
+        {
+            dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
         }
 
         return Result(true, AccountingAssistantClarification.None, string.Empty,
-            [person], person, direction, metric, status);
+            [person], person, direction, metric, status, dateRange: dateRange);
     }
 
     public static bool MatchesStatus(Invoice invoice, AccountingAssistantStatusScope scope) => scope switch
