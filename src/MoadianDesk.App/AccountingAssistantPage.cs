@@ -575,6 +575,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     x.IssueDate.Value >= dateRange.FromDate && x.IssueDate.Value <= dateRange.ToDate);
             var invoices = await invoiceQuery.ToListAsync();
             var selected = invoices.Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value)).ToList();
+            _conversationState.SetLastResult(AccountingAssistantResultKind.Invoice, selected.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Select(x => x.Id));
 
             var comparisonSelected = new List<Invoice>();
             if (parsed.ComparisonRange is { } comparisonRange)
@@ -705,6 +706,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                         return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {detailAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
                     })
                     .ToList();
+                AddResultExpander("ریز صورتحساب‌های گزارش‌شده", selected.OrderByDescending(x => x.IssueDate).ThenBy(x => x.TaxInvoiceNumber, StringComparer.Ordinal).Select((invoice, index) => $"{index + 1}. {invoice.TaxInvoiceNumber} | {(invoice.IssueDate is DateOnly d ? FormatJalaliDate(d) : "بدون تاریخ")} | {invoice.PersonId} | کل: {invoice.TotalAmountRial:N0} ریال | مانده: {invoice.InternalBalanceRial:N0} ریال").ToList());
                 AddMessage(
                     detailRows.Count == 0
                         ? "برای فیلترهای انتخاب‌شده رکوردی جهت نمایش جزئیات وجود ندارد."
@@ -1470,6 +1472,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
         switch (_conversationState.LastResultKind)
         {
+            case AccountingAssistantResultKind.Invoice:
+                AccessControlContext.Demand(CompanyPermission.ViewInvoices);
+                var invoices = await db.Invoices.AsNoTracking().Include(x => x.Person)
+                    .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
+                foreach (var x in invoices.OrderBy(x => Array.IndexOf(selectedIds, x.Id)))
+                    lines.Add($"{lines.Count + 1}. صورتحساب {x.TaxInvoiceNumber} | {x.Person.DisplayName} | {(x.Direction == InvoiceDirection.Sales ? "فروش" : "خرید")} | تاریخ: {(x.IssueDate is DateOnly issue ? FormatJalaliDate(issue) : "ثبت نشده")} | مبلغ کل: {x.TotalAmountRial:N0} ریال | مانده داخلی: {x.InternalBalanceRial:N0} ریال | وضعیت: {(x.IsVoided ? "باطل‌شده" : x.IsRejected ? "ردشده" : x.IsAwaitingResponse ? "در انتظار واکنش" : x.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر")}");
+                break;
             case AccountingAssistantResultKind.Check:
                 AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
                 var checks = await db.CheckInstruments.AsNoTracking().Include(x => x.Person)
