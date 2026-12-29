@@ -51,6 +51,17 @@ public sealed class AccountingAssistantQuestionParserTests
         Assert.Equal(AccountingAssistantStatusScope.Definitive, result.StatusScope);
     }
 
+    [Fact]
+    public void Parses_invoice_count_as_a_metric()
+    {
+        var person = NewPerson("شرکت نمونه", PersonRoleType.Customer);
+        var result = AccountingAssistantQuestionParser.Parse(
+            "تعداد صورتحساب‌های فروش شرکت نمونه تأییدشده", [person]);
+
+        Assert.Equal(AccountingAssistantClarification.None, result.Clarification);
+        Assert.Equal(AccountingAssistantMetric.InvoiceCount, result.Metric);
+    }
+
     [Theory]
     [InlineData("جمع مبلغ پایه کالا و خدمات صورتحساب‌های فروش شرکت نمونه تأییدشده", AccountingAssistantMetric.BaseAmount)]
     [InlineData("جمع مالیات بر ارزش افزوده صورتحساب‌های فروش شرکت نمونه تأییدشده", AccountingAssistantMetric.VatAmount)]
