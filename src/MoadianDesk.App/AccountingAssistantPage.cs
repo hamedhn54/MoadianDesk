@@ -190,7 +190,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var shouldUseLanguageModel =
                 (intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.FollowUp ||
                  (intent.Kind == AccountingAssistantIntentKind.AccountingQuestion && !intent.MatchedPersonId.HasValue)) &&
-                !AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(question);
+                !AccountingAssistantIntentAnalyzer.ContainsLongNumericToken(question);
 
             if (!globalFinancialRequest && !contextWasReset && shouldUseLanguageModel)
             {
