@@ -44,6 +44,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
     public event Action<Guid, string>? InvoiceOpenRequested;
     public event Action<Guid, PersonRoleType>? PersonOpenRequested;
+    public event Action<Guid>? CheckOpenRequested;
 
     public AccountingAssistantPage()
     {
@@ -1157,7 +1158,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? $"\nبازه شمسی: {FormatJalaliDate(globalRange.FromDate)} تا {FormatJalaliDate(globalRange.ToDate)} ({(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")})"
             : "\nبازه زمانی: کل سوابق";
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
-        AddResultExpander("ریز چک‌های گزارش‌شده", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | {x.Person.DisplayName} | سررسید {FormatJalaliDate(x.DueDate)} | {x.Status}").ToList());
+        AddCheckResultExpander(checks, "ریز چک‌های گزارش‌شده");
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
         SaveGlobalCheckFilters();
     }
@@ -1294,7 +1295,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"\nبازه شمسی: {FormatJalaliDate(checkSelectedRange.FromDate)} تا {FormatJalaliDate(checkSelectedRange.ToDate)} ({(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")})"
                 : "\nبازه زمانی: کل سوابق";
             AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
-            AddResultExpander("ریز چک‌های این شخص", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | صدور {FormatJalaliDate(x.InstrumentDate)} | سررسید {FormatJalaliDate(x.DueDate)} | {x.BankName ?? "ثبت نشده"} | {x.Status}").ToList());
+            AddCheckResultExpander(checks, "ریز چک‌های این شخص");
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
             SaveFinancialFilters();
             return true;
@@ -1424,6 +1425,33 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
 
 
+
+
+    private void AddCheckResultExpander(IReadOnlyList<CheckInstrument> checks, string title)
+    {
+        if (checks.Count == 0) return;
+        var panel = new StackPanel { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var check in checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Take(25))
+        {
+            var row = new WrapPanel { Margin = new Thickness(3, 5, 3, 5), VerticalAlignment = VerticalAlignment.Center };
+            var open = new Button { Content = check.CheckNumber, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(2), ToolTip = "بازکردن چک در فهرست مدیریت چک‌ها" };
+            open.Click += (_, _) =>
+            {
+                AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+                CheckOpenRequested?.Invoke(check.Id);
+            };
+            row.Children.Add(new TextBlock { Text = $"{(check.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {check.Person.DisplayName} | {check.AmountRial:N0} ریال | سررسید {FormatJalaliDate(check.DueDate)} | ", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+            row.Children.Add(open);
+            panel.Children.Add(row);
+        }
+        _conversation.Children.Add(new Expander
+        {
+            Header = $"{title} · {checks.Count:N0} مورد · نمایش بیشتر",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            IsExpanded = false,
+            Margin = new Thickness(0, 3, 0, 8)
+        });
+    }
 
     private void AddInvoiceResultExpander(IReadOnlyList<Invoice> invoices, AccountingAssistantPerson person)
     {
