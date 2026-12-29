@@ -1075,6 +1075,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     ? $"در بازه {FormatJalaliDate(emptyCheckRange.FromDate)} تا {FormatJalaliDate(emptyCheckRange.ToDate)} بر اساس {(useDueDate ? "تاریخ سررسید" : "تاریخ صدور")}"
                     : "در کل سوابق";
                 AddMessage($"{rangeDescription} برای «{personName}» چکی ثبت نشده است.", false);
+                SaveFinancialFilters();
                 return true;
             }
 
@@ -1094,6 +1095,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق";
             AddMessage($"وضعیت چک‌های «{personName}»{checkDateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
             AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
+            SaveFinancialFilters();
             return true;
         }
 
@@ -1114,6 +1116,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     ? $"در بازه {FormatJalaliDate(emptyAllocationRange.FromDate)} تا {FormatJalaliDate(emptyAllocationRange.ToDate)} بر اساس تاریخ عملیات"
                     : "در کل سوابق";
                 AddMessage($"{rangeDescription} برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
+                SaveFinancialFilters();
                 return true;
             }
 
@@ -1136,6 +1139,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     : "\nبازه زمانی: کل سوابق"),
                 false);
             AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
+            SaveFinancialFilters();
             return true;
         }
 
@@ -1173,6 +1177,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"در بازه {FormatJalaliDate(emptyTransactionRange.FromDate)} تا {FormatJalaliDate(emptyTransactionRange.ToDate)}"
                 : "در کل سوابق";
             AddMessage($"{rangeDescription} برای «{personName}» عملیات {(asksPayment ? "پرداخت" : "دریافت")} ثبت نشده است.", false);
+            SaveFinancialFilters();
             return true;
         }
 
@@ -1204,6 +1209,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 : "\nبازه زمانی: کل سوابق"),
             false);
         AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        SaveFinancialFilters();
         return true;
     }
 
