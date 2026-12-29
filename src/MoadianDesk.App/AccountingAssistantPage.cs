@@ -873,6 +873,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return;
         }
 
+        var methodFilter = ParseFinancialTransactionMethod(normalized);
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
             .Include(x => x.Allocations)
             .AsQueryable();
@@ -1206,7 +1207,6 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
-        var methodFilter = ParseFinancialTransactionMethod(normalized);
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
         var transactions = await transactionQuery
