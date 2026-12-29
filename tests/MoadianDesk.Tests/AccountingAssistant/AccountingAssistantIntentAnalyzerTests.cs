@@ -20,6 +20,8 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     [InlineData("سلام، خوبی؟", AccountingAssistantIntentKind.Greeting)]
     [InlineData("صبح بخیر", AccountingAssistantIntentKind.Greeting)]
     [InlineData("قانون مهلت تایید جدول پرداخت چیست؟", AccountingAssistantIntentKind.LegalQuestion)]
+    [InlineData("امروز آخرین فرصت برای ارسال صورتحساب چه تاریخی است؟", AccountingAssistantIntentKind.LegalQuestion)]
+    [InlineData("مهلت ارسال صورتحساب تا چند روز بعد از صدور است؟", AccountingAssistantIntentKind.LegalQuestion)]
     [InlineData("مجموع صورتحساب‌های فروش را حساب کن", AccountingAssistantIntentKind.AccountingQuestion)]
     public void Analyze_ClassifiesCommonTurns(string text, AccountingAssistantIntentKind expected)
     {
@@ -46,6 +48,64 @@ public sealed class AccountingAssistantIntentAnalyzerTests
     public void IsGlobalChecksRequest_DetectsGlobalScopeWithoutOverridingCompanyScope(string text, bool expected)
     {
         Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(text));
+    }
+
+    [Theory]
+    [InlineData("وضعیت کل پرداخت‌ها", true)]
+    [InlineData("گزارش همه دریافت‌ها در کل اطلاعات", true)]
+    [InlineData("گزارش کل تخصیص‌ها", true)]
+    [InlineData("گزارش پرداخت‌های شرکت پارس", false)]
+    [InlineData("وضعیت دریافت‌های همین شرکت", false)]
+    [InlineData("گزارش کل عملیات مالی شرکت پارس", false)]
+    public void IsGlobalFinancialOperationsRequest_RespectsExplicitEntityScope(string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(text));
+    }
+
+    [Theory]
+    [InlineData("1234567890")]
+    [InlineData("12345678901")]
+    [InlineData("123-456-7890")]
+    public void Analyze_Matches_exact_person_identifiers(string identifier)
+    {
+        var person = new AccountingAssistantPerson(
+            Guid.NewGuid(), "شرکت شناسه‌دار", [PersonRoleType.Customer], [identifier]);
+
+        var result = AccountingAssistantIntentAnalyzer.Analyze(
+            $"مجموع مبلغ کل صورتحساب‌های فروش {identifier} تأییدشده", [person]);
+
+        Assert.Equal(person.Id, result.MatchedPersonId);
+    }
+
+    [Theory]
+    [InlineData("وضعیت چک‌های دریافتی شرکت پارس", true)]
+    [InlineData("سررسید چک‌های شرکت پارس", true)]
+    [InlineData("پرداخت با چک شرکت پارس", false)]
+    [InlineData("گزارش دریافت از طریق چک شرکت پارس", false)]
+    public void IsCheckRegisterQuestion_DistinguishesCheckRegisterFromCheckMethod(
+        string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(text));
+    }
+
+    [Theory]
+    [InlineData("کد ملی ۱۲۳۴۵۶۷۸۹۰", true)]
+    [InlineData("شناسه 123-456-7890", true)]
+    [InlineData("صورتحساب‌های سال ۱۴۰۵", false)]
+    [InlineData("شماره صورتحساب 123456789012345", false)]
+    public void ContainsSensitiveIdentifier_DetectsTenAndElevenDigitCodesWithoutFlaggingDates(
+        string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(text));
+    }
+
+    [Theory]
+    [InlineData("کد ملی ۱۲۳۴۵۶۷۸۹۰", true)]
+    [InlineData("شماره صورتحساب 123456789012345", true)]
+    [InlineData("تاریخ ۱۴۰۵/۰۱/۰۱", false)]
+    public void ContainsLongNumericToken_PreventsSendingLongNumbersToOnlineModel(string text, bool expected)
+    {
+        Assert.Equal(expected, AccountingAssistantIntentAnalyzer.ContainsLongNumericToken(text));
     }
 
     [Fact]

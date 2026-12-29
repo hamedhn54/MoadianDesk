@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.Services.AccountingAssistant;
@@ -57,7 +58,8 @@ public static class AccountingAssistantIntentAnalyzer
         if (IsGreeting(normalized))
             return new(AccountingAssistantIntentKind.Greeting, normalized);
 
-        if (ContainsAny(normalized, "قانون", "بخشنامه", "مقررات", "مهلت", "تبصره",
+        if (ContainsAny(normalized, "قانون", "قانونی", "بخشنامه", "مقررات", "مهلت", "تبصره",
+                "آخرین فرصت", "فرصت ارسال", "آخرین روز ارسال", "تا چند روز", "چند روز فرصت",
                 "تایید جدول پرداخت", "تایید یا رد", "رد جدول پرداخت", "سامانه مودیان"))
             return new(AccountingAssistantIntentKind.LegalQuestion, normalized);
 
@@ -98,6 +100,33 @@ public static class AccountingAssistantIntentAnalyzer
         return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
     }
 
+    public static bool IsGlobalFinancialOperationsRequest(string? text)
+    {
+        var normalized = Normalize(text);
+        var hasFinancialOperation = ContainsAny(normalized,
+            "چک", "پرداخت", "دریافت", "واریز", "تخصیص", "اختصاص", "عملیات مالی");
+        if (!hasFinancialOperation) return false;
+        if (ContainsAny(normalized, "همین شرکت", "این شرکت", "شرکت ", "این شخص", "همین شخص")) return false;
+        return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
+    }
+
+    public static bool ContainsSensitiveIdentifier(string? text) =>
+        Regex.IsMatch(Normalize(text), @"(?<!\d)\d(?:\s*\d){9,10}(?!\d)");
+
+    public static bool ContainsLongNumericToken(string? text) =>
+        Regex.IsMatch(Normalize(text), @"(?<!\d)\d(?:\s*\d){9,}(?!\d)");
+
+    public static bool IsCheckRegisterQuestion(string? text)
+    {
+        var normalized = Normalize(text);
+        if (!normalized.Contains("چک", StringComparison.Ordinal)) return false;
+
+        var specifiesCheckAsMethod = ContainsAny(normalized, "با چک", "از طریق چک", "به صورت چکی", "به شکل چکی");
+        if (specifiesCheckAsMethod) return false;
+
+        return true;
+    }
+
     public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(
         string? text, IReadOnlyList<AccountingAssistantPerson> people) =>
         FindPersonMatches(Normalize(text), people)
@@ -115,17 +144,28 @@ public static class AccountingAssistantIntentAnalyzer
         foreach (var person in people)
         {
             var name = Normalize(person.DisplayName);
-            if (name.Length < 2) continue;
-
-            if (normalizedText.Equals(name, StringComparison.Ordinal) ||
-                normalizedText.Contains(name, StringComparison.Ordinal) ||
-                name.Contains(normalizedText, StringComparison.Ordinal))
+            if (name.Length >= 2 &&
+                (normalizedText.Equals(name, StringComparison.Ordinal) ||
+                 normalizedText.Contains(name, StringComparison.Ordinal) ||
+                 name.Contains(normalizedText, StringComparison.Ordinal)))
             {
                 scored.Add((person, 1.0));
+                continue;
             }
+
+            var identifierMatch = (person.Identifiers ?? [])
+                .Select(value => new string((value ?? string.Empty).Where(char.IsDigit).ToArray()))
+                .Where(value => value.Length is 10 or 11)
+                .Any(value =>
+                {
+                    var spacedDigitsPattern = string.Join(@"\s*", value.Select(character => Regex.Escape(character.ToString())));
+                    return Regex.IsMatch(normalizedText, $@"(?<!\d){spacedDigitsPattern}(?!\d)");
+                });
+            if (identifierMatch)
+                scored.Add((person, 1.25));
         }
 
-        return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
+        return scored.OrderByDescending(x => x.Score).ThenBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
     }
 
     private static bool IsGreeting(string text) =>

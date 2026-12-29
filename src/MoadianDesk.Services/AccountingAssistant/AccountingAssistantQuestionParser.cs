@@ -5,7 +5,11 @@ namespace MoadianDesk.Services.AccountingAssistant;
 
 public enum AccountingAssistantMetric
 {
+    InvoiceCount,
     TotalAmount,
+    AmountBreakdown,
+    BaseAmount,
+    VatAmount,
     SystemSettlementBalance,
     InternalBalance
 }
@@ -29,7 +33,7 @@ public enum AccountingAssistantClarification
     Direction
 }
 
-public sealed record AccountingAssistantPerson(Guid Id, string DisplayName, IReadOnlyList<PersonRoleType> Roles);
+public sealed record AccountingAssistantPerson(Guid Id, string DisplayName, IReadOnlyList<PersonRoleType> Roles, IReadOnlyList<string>? Identifiers = null);
 
 public sealed record AccountingAssistantParseResult(
     bool IsInvoiceTotalIntent,
@@ -40,7 +44,9 @@ public sealed record AccountingAssistantParseResult(
     InvoiceDirection? Direction,
     AccountingAssistantMetric? Metric,
     AccountingAssistantStatusScope? StatusScope,
-    string? Error = null);
+    string? Error = null,
+    AccountingAssistantDateRange? DateRange = null,
+    AccountingAssistantDateComparison? ComparisonRange = null);
 
 /// <summary>
 /// Deterministic Persian question parser for the first, read-only accounting assistant pilot.
@@ -73,11 +79,17 @@ public static class AccountingAssistantQuestionParser
     public static AccountingAssistantParseResult Parse(
         string question,
         IReadOnlyList<AccountingAssistantPerson> people,
-        Guid? selectedPersonId = null)
+        Guid? selectedPersonId = null,
+        AccountingAssistantConversationFilters? previousFilters = null)
     {
         var normalized = Normalize(question);
-        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "حساب کن", "محاسبه کن") ||
-            (selectedPersonId.HasValue && ContainsAny(normalized, "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "تسویه"));
+        var sumIntent = ContainsAny(normalized, "مجموع", "جمع", "کل", "روی هم", "چقدر", "تعداد", "چند", "مبلغ", "مالیات", "تفکیک", "مقایسه", "رشد", "تغییر", "نسبت به", "حساب کن", "محاسبه کن") ||
+            (selectedPersonId.HasValue && ContainsAny(normalized,
+                "مانده", "چند", "تعداد", "فروش", "خرید", "پرداخت", "دریافت", "تسویه",
+                "تایید شده", "تأیید شده", "تاییدشده", "تأییدشده", "تایید نشده", "در انتظار واکنش",
+                "رد شده", "باطل", "همه وضعیت", "ماه", "سال", "فصل", "تاریخ", "فقط", "همین گزارش",
+                "جزئیات", "ریز", "فهرست", "لیست", "بیشتر", "وضعیتش", "بدون محدودیت زمانی",
+                "بدون فیلتر زمانی", "همه تاریخ", "از ابتدا"));
         // When the conversation already has a selected person, allow follow-up questions
         // to omit the words invoice/factor and inherit that entity from the active context.
         var invoiceIntent = ContainsAny(normalized, "فاکتور", "صورتحساب", "صورت حساب", "فاکتور فروش", "فاکتور خرید") ||
@@ -114,7 +126,7 @@ public static class AccountingAssistantQuestionParser
         var person = distinctMatched[0];
         var mentionsPurchase = ContainsAny(normalized, "خرید", "تامین کننده", "تأمین کننده", "فروشنده");
         var mentionsSales = ContainsAny(normalized, "فروش", "مشتری", "خریدار");
-        var direction = ParseDirection(normalized);
+        var direction = ParseDirection(normalized) ?? previousFilters?.InvoiceDirection;
         if (mentionsPurchase && mentionsSales)
             return Result(true, AccountingAssistantClarification.Direction,
                 "در سؤال هم به خرید و هم فروش اشاره شده است. فقط یکی را انتخاب کن تا جمع اشتباه نشود.",
@@ -130,13 +142,13 @@ public static class AccountingAssistantQuestionParser
             direction = hasCustomer ? InvoiceDirection.Sales : hasSupplier ? InvoiceDirection.Purchase : null;
         }
 
-        var metric = ParseMetric(normalized);
+        var metric = ParseMetric(normalized) ?? previousFilters?.Metric;
         if (metric is null)
             return Result(true, AccountingAssistantClarification.Metric,
                 "منظورت کدام مبلغ است؟ «مبلغ کل صورتحساب»، «مانده تسویه سامانه» یا «مانده داخلی ثبت‌شده»؟",
                 [person], person, direction, null, ParseStatus(normalized));
 
-        var status = ParseStatus(normalized);
+        var status = ParseStatus(normalized) ?? previousFilters?.InvoiceStatus;
         if (status is null)
             return Result(true, AccountingAssistantClarification.Status,
                 "صورتحساب‌های کدام وضعیت را جمع کنم؟ «تأییدشده و قطعی»، «در انتظار واکنش»، «ردشده»، «باطل‌شده»، «سایر تأییدنشده» یا «همه وضعیت‌ها»؟",
@@ -147,14 +159,35 @@ public static class AccountingAssistantQuestionParser
                 "مشخص کن منظور صورتحساب‌های خرید است یا فروش.",
                 [person], person, null, metric, status);
 
-        if (ContainsAny(normalized, "امسال", "سال جاری", "سال گذشته", "ماه جاری", "ماه قبل", "فصل", "بازه زمانی") ||
-            Regex.IsMatch(normalized, @"(?<!\d)1[34-5]\d{2}(?!\d)"))
+        var comparisonRange = PersianDateRangeParser.ParseComparison(question);
+        if (comparisonRange is null &&
+            PersianDateRangeParser.ContainsComparisonIntent(question) &&
+            PersianDateRangeParser.ContainsDateFilter(question))
+        {
             return Result(true, AccountingAssistantClarification.None,
-                "فیلتر بازه زمانی در این نسخه آزمایشی هنوز فعال نیست؛ برای جلوگیری از نتیجه ناقص، فعلاً درخواست را بدون قید زمانی دوباره بفرست.",
-                [person], person, direction, metric, status, "فیلتر زمانی هنوز پشتیبانی نمی‌شود.");
+                "این نوع مقایسه را به‌صورت خودکار تشخیص ندادم. فعلاً مقایسه «ماه جاری با ماه قبل»، «فصل جاری با فصل قبل» و «سال جاری با سال گذشته» پشتیبانی می‌شود. مقایسه سفارشی دو بازه دیگر هنوز پشتیبانی نمی‌شود؛ فعلاً هر دوره را جداگانه گزارش بگیر.",
+                [person], person, direction, metric, status, "بازه مقایسه پشتیبانی نمی‌شود.");
+        }
+        AccountingAssistantDateRange? dateRange = comparisonRange?.CurrentPeriod;
+        var clearsDateFilter = ContainsAny(normalized, "کل سوابق", "همه تاریخ ها", "همه تاریخ‌ها",
+            "بدون محدودیت زمانی", "بدون فیلتر زمانی", "از ابتدا");
+        if (comparisonRange is null && PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            dateRange = PersianDateRangeParser.Parse(question);
+            if (dateRange is null)
+                return Result(true, AccountingAssistantClarification.None,
+                    "بازه زمانی را به‌طور معتبر تشخیص ندادم. تاریخ را به شکل ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱ یا با عبارتی مثل «ماه قبل» و «فصل دوم ۱۴۰۵» مشخص کن.",
+                    [person], person, direction, metric, status, "بازه زمانی نامعتبر یا پشتیبانی‌نشده است.");
+        }
+        else if (comparisonRange is null && !clearsDateFilter && previousFilters?.FromDate is DateOnly previousFrom &&
+                 previousFilters.ToDate is DateOnly previousTo)
+        {
+            dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
+        }
 
         return Result(true, AccountingAssistantClarification.None, string.Empty,
-            [person], person, direction, metric, status);
+            [person], person, direction, metric, status,
+            dateRange: dateRange, comparisonRange: comparisonRange);
     }
 
     public static bool MatchesStatus(Invoice invoice, AccountingAssistantStatusScope scope) => scope switch
@@ -162,7 +195,7 @@ public static class AccountingAssistantQuestionParser
         AccountingAssistantStatusScope.Definitive =>
             invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse,
         AccountingAssistantStatusScope.AwaitingResponse => invoice.IsAwaitingResponse && !invoice.IsRejected && !invoice.IsVoided,
-        AccountingAssistantStatusScope.Rejected => invoice.IsRejected,
+        AccountingAssistantStatusScope.Rejected => invoice.IsRejected && !invoice.IsVoided,
         AccountingAssistantStatusScope.Voided => invoice.IsVoided,
         AccountingAssistantStatusScope.Other =>
             !invoice.IsEligibleForDefinitiveBalance && !invoice.IsRejected && !invoice.IsVoided && !invoice.IsAwaitingResponse,
@@ -172,8 +205,15 @@ public static class AccountingAssistantQuestionParser
 
     private static AccountingAssistantMetric? ParseMetric(string text)
     {
+        if (ContainsAny(text, "تعداد صورتحساب", "تعداد فاکتور", "چند صورتحساب", "چند فاکتور"))
+            return AccountingAssistantMetric.InvoiceCount;
+        if (ContainsAny(text, "تفکیک مبلغ", "تفکیک مبالغ", "تفکیک پایه و مالیات",
+                "مبلغ پایه و ارزش افزوده", "مبلغ پایه و مالیات", "پایه و مالیات بر ارزش افزوده"))
+            return AccountingAssistantMetric.AmountBreakdown;
         if (ContainsAny(text, "مانده تسویه", "مانده سامانه", "مانده سیستمی")) return AccountingAssistantMetric.SystemSettlementBalance;
         if (ContainsAny(text, "مانده داخلی", "مانده ثبت شده", "مانده ثبت‌شده", "مانده برنامه")) return AccountingAssistantMetric.InternalBalance;
+        if (ContainsAny(text, "مبلغ پایه", "مبلغ بدون مالیات", "اصل مبلغ", "مبلغ کالا و خدمات")) return AccountingAssistantMetric.BaseAmount;
+        if (ContainsAny(text, "مالیات ارزش افزوده", "مالیات بر ارزش افزوده", "مبلغ ارزش افزوده", "ارزش افزوده")) return AccountingAssistantMetric.VatAmount;
         if (ContainsAny(text, "مبلغ کل", "جمع مبلغ کل", "ارزش کل", "مبلغ صورتحساب")) return AccountingAssistantMetric.TotalAmount;
         return null;
     }
@@ -206,6 +246,8 @@ public static class AccountingAssistantQuestionParser
         bool intent, AccountingAssistantClarification clarification, string prompt,
         IReadOnlyList<AccountingAssistantPerson> candidates, AccountingAssistantPerson? person,
         InvoiceDirection? direction, AccountingAssistantMetric? metric,
-        AccountingAssistantStatusScope? status, string? error = null) =>
-        new(intent, clarification, prompt, candidates, person, direction, metric, status, error);
+        AccountingAssistantStatusScope? status, string? error = null,
+        AccountingAssistantDateRange? dateRange = null,
+        AccountingAssistantDateComparison? comparisonRange = null) =>
+        new(intent, clarification, prompt, candidates, person, direction, metric, status, error, dateRange, comparisonRange);
 }
