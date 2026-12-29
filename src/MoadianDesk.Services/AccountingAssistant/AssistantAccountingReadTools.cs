@@ -66,7 +66,7 @@ public static class AssistantAccountingReadTools
     }
 
     private sealed class SearchInvoicesTool() : ReadTool(new(
-        "search_invoices", "جست‌وجوی صورتحساب خرید و فروش بر اساس شماره یا نام شخص. ورودی: query و limit.", AssistantReadOnlyArea.Invoices))
+        "search_invoices", "جست‌وجوی صورتحساب خرید و فروش بر اساس شماره یا نام شخص. ورودی: query (اختیاری؛ خالی یعنی آخرین موارد) و limit.", AssistantReadOnlyArea.Invoices))
     {
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
@@ -90,7 +90,7 @@ public static class AssistantAccountingReadTools
     }
 
     private sealed class SearchChecksTool() : ReadTool(new(
-        "search_checks", "جست‌وجوی چک‌های صادره و دریافتی با شماره چک یا نام شخص. ورودی: query و limit. چک‌های باطل‌شده را نیز فقط با وضعیت مشخص نمایش بده.", AssistantReadOnlyArea.Checks))
+        "search_checks", "جست‌وجوی چک‌های صادره و دریافتی با شماره چک یا نام شخص. ورودی: query (اختیاری؛ خالی یعنی آخرین موارد) و limit. چک‌های باطل‌شده را نیز فقط با وضعیت مشخص نمایش بده.", AssistantReadOnlyArea.Checks))
     {
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
@@ -113,7 +113,7 @@ public static class AssistantAccountingReadTools
     }
 
     private sealed class SearchFinancialOperationsTool() : ReadTool(new(
-        "search_financial_operations", "جست‌وجوی پرداخت‌ها و دریافت‌های ثبت‌شده بر اساس شرح یا نام شخص. ورودی: query و limit.", AssistantReadOnlyArea.FinancialOperations))
+        "search_financial_operations", "جست‌وجوی پرداخت‌ها و دریافت‌های ثبت‌شده بر اساس شرح یا نام شخص. ورودی: query (اختیاری؛ خالی یعنی آخرین موارد) و limit.", AssistantReadOnlyArea.FinancialOperations))
     {
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
@@ -210,7 +210,7 @@ public static class AssistantAccountingReadTools
     }
 
     private sealed class SearchAllocationsTool() : ReadTool(new(
-        "search_allocations", "جست‌وجوی تخصیص‌ها بر اساس شماره صورتحساب یا نام شخص. ورودی: query و limit.", AssistantReadOnlyArea.Allocations))
+        "search_allocations", "جست‌وجوی تخصیص‌ها بر اساس شماره صورتحساب یا نام شخص. ورودی: query (اختیاری؛ خالی یعنی آخرین موارد) و limit.", AssistantReadOnlyArea.Allocations))
     {
         public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
