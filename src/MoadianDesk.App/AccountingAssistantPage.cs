@@ -937,8 +937,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (asksAllocations)
         {
             var query = db.PaymentAllocations.AsNoTracking()
-                .Include(x => x.FinancialTransaction)
-                .Include(x => x.Invoice);
+                .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
+                .Include(x => x.Invoice).ThenInclude(x => x.Person);
             var allocationQuery = query.AsQueryable();
             if (dateRange is { } allocationRange)
                 allocationQuery = allocationQuery.Where(x =>
@@ -996,6 +996,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
 
         var transactionQuery = db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Person)
             .Include(x => x.Allocations)
             .AsQueryable();
         if (!asksAllOperations)
@@ -1057,7 +1058,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? FinancialTransactionDirection.Payment
                 : FinancialTransactionDirection.Receipt);
         AddMessage($"{reportTitle} در محدوده اطلاعات شرکت فعال{dateDescription}\n{report}", false);
-        AddResultExpander("ریز عملیات مالی گزارش‌شده", transactions.Select((x, i) => $"{i + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.PersonId}").ToList());
+        AddResultExpander("ریز عملیات مالی گزارش‌شده", transactions.Select((x, i) => $"{i + 1}. {(x.Direction == FinancialTransactionDirection.Payment ? "پرداخت" : "دریافت")} | {x.AmountRial:N0} ریال | {FormatJalaliDate(x.TransactionDate)} | {x.Method} | {x.Person.DisplayName}").ToList());
         AddMessage("مبالغ تخصیص‌یافته/رزروشده شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
         SaveGlobalFilters(asksAllOperations);
     }
@@ -1117,7 +1118,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ToDate: dateRange?.ToDate,
                 CheckDateBasis: checkDateBasis));
 
-        var checkQuery = db.CheckInstruments.AsNoTracking();
+        var checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person);
         if (dateRange is { } selectedRange)
         {
             checkQuery = useDueDate
@@ -1151,7 +1152,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             ? $"\nبازه شمسی: {FormatJalaliDate(globalRange.FromDate)} تا {FormatJalaliDate(globalRange.ToDate)} ({(normalized.Contains("سررسید", StringComparison.Ordinal) || normalized.Contains("موعد", StringComparison.Ordinal) ? "تاریخ سررسید" : "تاریخ صدور")})"
             : "\nبازه زمانی: کل سوابق";
         AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال{dateDescription}\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
-        AddResultExpander("ریز چک‌های گزارش‌شده", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | {x.PersonId} | سررسید {FormatJalaliDate(x.DueDate)} | {x.Status}").ToList());
+        AddResultExpander("ریز چک‌های گزارش‌شده", checks.OrderBy(x => x.InstrumentDate).ThenBy(x => x.CheckNumber).Select((x, i) => $"{i + 1}. {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.AmountRial:N0} ریال | {x.Person.DisplayName} | سررسید {FormatJalaliDate(x.DueDate)} | {x.Status}").ToList());
         AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
         SaveGlobalCheckFilters();
     }
@@ -1254,7 +1255,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             if (useDueDate) checkDateBasis = "DueDate";
             else if (useInstrumentDate) checkDateBasis = "InstrumentDate";
 
-            var checkQuery = db.CheckInstruments.AsNoTracking().Where(x => x.PersonId == personId);
+            var checkQuery = db.CheckInstruments.AsNoTracking().Include(x => x.Person).Where(x => x.PersonId == personId);
             if (dateRange is { } checkRange)
             {
                 checkQuery = useDueDate
