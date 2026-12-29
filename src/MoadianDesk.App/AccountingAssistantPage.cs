@@ -399,7 +399,10 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     financialSummary = "\n\nجزئیات عملیات مالی و چک‌ها به دلیل سطح دسترسی فعلی نمایش داده نشد.";
                 }
 
+                if (_lastPersonId != person.Id)
+                    _conversationState.SetFilters(new AccountingAssistantConversationFilters());
                 _lastPersonId = person.Id;
+                _conversationState.SetActivePerson(person.Id);
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.PersonOverview);
                 AddMessage(
                     $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {totalInvoiceCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {(salesSummary?.Count ?? 0).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesSummary?.TotalAmountRial ?? 0)} ریال\nصورتحساب‌های خرید: {(purchaseSummary?.Count ?? 0).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseSummary?.TotalAmountRial ?? 0)} ریال{financialSummary}",
@@ -443,8 +446,13 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 !AccountingAssistantIntentAnalyzer.IsGlobalFinancialOperationsRequest(interpretedQuestion))
                 contextualPersonId = _lastPersonId;
 
-            if (intent.MatchedPersonId.HasValue)
-                _lastPersonId = intent.MatchedPersonId.Value;
+            if (contextualPersonId.HasValue)
+            {
+                if (_lastPersonId != contextualPersonId.Value)
+                    _conversationState.SetFilters(new AccountingAssistantConversationFilters());
+                _lastPersonId = contextualPersonId.Value;
+                _conversationState.SetActivePerson(contextualPersonId.Value);
+            }
 
             if (normalizedQuestion.Contains("صورتحساب", StringComparison.Ordinal) ||
                 normalizedQuestion.Contains("فاکتور", StringComparison.Ordinal))
