@@ -997,15 +997,29 @@ public sealed class AccountingAssistantPage : WorkspacePage
             normalized.Contains("بدون محدودیت زمانی", StringComparison.Ordinal) ||
             normalized.Contains("بدون فیلتر زمانی", StringComparison.Ordinal) ||
             normalized.Contains("از ابتدا", StringComparison.Ordinal);
-        var methodFilter = ParseFinancialTransactionMethod(normalized);
         var previousTopic = _conversationState.Topic;
+        var clearsMethodFilter = normalized.Contains("همه روش ها", StringComparison.Ordinal) ||
+            normalized.Contains("بدون محدودیت روش", StringComparison.Ordinal) ||
+            normalized.Contains("همه روش ها", StringComparison.Ordinal);
+        var parsedMethodFilter = ParseFinancialTransactionMethod(normalized);
+        FinancialTransactionMethod? previousMethodFilter = null;
+        if (!clearsMethodFilter && previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt &&
+            Enum.TryParse<FinancialTransactionMethod>(_conversationState.Filters.FinancialMethod, out var savedMethod))
+            previousMethodFilter = savedMethod;
+        var methodFilter = parsedMethodFilter ?? previousMethodFilter;
+        var checkDateBasis = previousTopic == AccountingAssistantConversationTopic.Check
+            ? _conversationState.Filters.CheckDateBasis
+            : null;
+        var mentionsCheckDateBasis = normalized.Contains("سررسید", StringComparison.Ordinal) ||
+            normalized.Contains("تاریخ صدور", StringComparison.Ordinal) ||
+            normalized.Contains("تاریخ چک", StringComparison.Ordinal);
         var isCheckDateFollowUp = previousTopic == AccountingAssistantConversationTopic.Check &&
-            (hasExplicitDateFilter || clearsDateFilter);
+            (hasExplicitDateFilter || clearsDateFilter || mentionsCheckDateBasis);
         var isAllocationFollowUp = previousTopic == AccountingAssistantConversationTopic.Allocation &&
             (hasExplicitDateFilter || clearsDateFilter);
         var isTransactionFollowUp =
             (previousTopic is AccountingAssistantConversationTopic.Payment or AccountingAssistantConversationTopic.Receipt) &&
-            (hasExplicitDateFilter || clearsDateFilter || methodFilter.HasValue);
+            (hasExplicitDateFilter || clearsDateFilter || methodFilter.HasValue || clearsMethodFilter);
 
         var asksChecks = AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalized) || isCheckDateFollowUp;
         var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
@@ -1042,15 +1056,19 @@ public sealed class AccountingAssistantPage : WorkspacePage
         void SaveFinancialFilters() =>
             _conversationState.SetFilters(new AccountingAssistantConversationFilters(
                 FromDate: dateRange?.FromDate,
-                ToDate: dateRange?.ToDate));
+                ToDate: dateRange?.ToDate,
+                FinancialMethod: asksPaymentOrReceipt ? methodFilter?.ToString() : null,
+                CheckDateBasis: asksChecks ? checkDateBasis : null));
 
         if (asksChecks)
         {
             var normalizedCheckDate = normalized;
             var useDueDate = normalizedCheckDate.Contains("سررسید", StringComparison.Ordinal) ||
-                normalizedCheckDate.Contains("موعد", StringComparison.Ordinal);
+                normalizedCheckDate.Contains("موعد", StringComparison.Ordinal) ||
+                checkDateBasis == "DueDate";
             var useInstrumentDate = normalizedCheckDate.Contains("تاریخ صدور", StringComparison.Ordinal) ||
-                normalizedCheckDate.Contains("تاریخ چک", StringComparison.Ordinal);
+                normalizedCheckDate.Contains("تاریخ چک", StringComparison.Ordinal) ||
+                checkDateBasis == "InstrumentDate";
             if (dateRange is not null && !useDueDate && !useInstrumentDate)
             {
                 _pendingQuestion = question;
@@ -1060,6 +1078,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AddChoiceButton("تاریخ صدور");
                 return true;
             }
+            if (useDueDate) checkDateBasis = "DueDate";
+            else if (useInstrumentDate) checkDateBasis = "InstrumentDate";
 
             var checkQuery = db.CheckInstruments.AsNoTracking().Where(x => x.PersonId == personId);
             if (dateRange is { } checkRange)
