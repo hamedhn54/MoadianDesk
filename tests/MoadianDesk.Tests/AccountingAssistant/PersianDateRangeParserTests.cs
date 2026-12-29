@@ -64,6 +64,41 @@ public sealed class PersianDateRangeParserTests
         Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 6, 31, 0, 0, 0, 0)), previous.ToDate);
     }
 
+    [Theory]
+    [InlineData("مقایسه این ماه با ماه قبل")]
+    [InlineData("مقایسه ماه جاری نسبت به ماه گذشته")]
+    public void Parses_current_versus_previous_month_comparison(string question)
+    {
+        var reference = Calendar.ToDateTime(1405, 5, 12, 12, 0, 0, 0);
+        var comparison = PersianDateRangeParser.ParseComparison(question, reference);
+
+        Assert.NotNull(comparison);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 5, 1, 0, 0, 0, 0)), comparison!.CurrentPeriod.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 4, 1, 0, 0, 0, 0)), comparison.ComparisonPeriod.FromDate);
+        Assert.Equal("ماه جاری در مقایسه با ماه قبل", comparison.PeriodLabel);
+    }
+
+    [Fact]
+    public void Parses_current_versus_previous_quarter_and_year_comparisons()
+    {
+        var reference = Calendar.ToDateTime(1405, 7, 12, 12, 0, 0, 0);
+        var quarter = PersianDateRangeParser.ParseComparison("مقایسه این فصل با فصل قبل", reference);
+        var year = PersianDateRangeParser.ParseComparison("مقایسه امسال با پارسال", reference);
+
+        Assert.NotNull(quarter);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 7, 1, 0, 0, 0, 0)), quarter!.CurrentPeriod.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 4, 1, 0, 0, 0, 0)), quarter.ComparisonPeriod.FromDate);
+        Assert.NotNull(year);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 1, 1, 0, 0, 0, 0)), year!.CurrentPeriod.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 1, 1, 0, 0, 0, 0)), year.ComparisonPeriod.FromDate);
+    }
+
+    [Fact]
+    public void Does_not_infer_a_comparison_without_comparison_language()
+    {
+        Assert.Null(PersianDateRangeParser.ParseComparison("صورتحساب‌های ماه قبل"));
+    }
+
     [Fact]
     public void Parses_next_month_and_quarter_using_reference_date()
     {
