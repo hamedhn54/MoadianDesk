@@ -1484,13 +1484,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             row.Children.Add(transaction);
             panel.Children.Add(row);
         }
-        _conversation.Children.Add(new Expander
-        {
-            Header = $"{title} · {allocations.Count:N0} مورد · نمایش بیشتر",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            IsExpanded = false,
-            Margin = new Thickness(0, 3, 0, 8)
-        });
+        AddExpandableReportSection($"{title} · {allocations.Count:N0} مورد", panel);
     }
 
     private void AddTransactionResultExpander(IReadOnlyList<FinancialTransaction> transactions, string title)
@@ -1521,13 +1515,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             row.Children.Add(open);
             panel.Children.Add(row);
         }
-        _conversation.Children.Add(new Expander
-        {
-            Header = $"{title} · {transactions.Count:N0} مورد · نمایش بیشتر",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            IsExpanded = false,
-            Margin = new Thickness(0, 3, 0, 8)
-        });
+        AddExpandableReportSection($"{title} · {transactions.Count:N0} مورد", panel);
     }
 
     private void AddCheckResultExpander(IReadOnlyList<CheckInstrument> checks, string title)
@@ -1552,13 +1540,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             row.Children.Add(open);
             panel.Children.Add(row);
         }
-        _conversation.Children.Add(new Expander
-        {
-            Header = $"{title} · {checks.Count:N0} مورد · نمایش بیشتر",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            IsExpanded = false,
-            Margin = new Thickness(0, 3, 0, 8)
-        });
+        AddExpandableReportSection($"{title} · {checks.Count:N0} مورد", panel);
     }
 
     private void AddInvoiceResultExpander(IReadOnlyList<Invoice> invoices, AccountingAssistantPerson person)
@@ -1587,14 +1569,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             row.Children.Add(personLink);
             panel.Children.Add(row);
         }
-        var expander = new Expander
-        {
-            Header = $"ریز صورتحساب‌ها · {invoices.Count:N0} مورد · نمایش بیشتر",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            IsExpanded = false,
-            Margin = new Thickness(0, 3, 0, 8)
-        };
-        _conversation.Children.Add(expander);
+        AddExpandableReportSection($"ریز صورتحساب‌ها · {invoices.Count:N0} مورد", panel);
     }
 
     private void AddResultExpander(string title, IReadOnlyList<string> rows)
@@ -1612,15 +1587,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             });
         if (rows.Count > 25)
             panel.Children.Add(new TextBlock { Text = $"۲۵ ردیف از {rows.Count:N0} مورد نمایش داده شده؛ برای سایر موارد از پرسش‌های پیگیری دستیار استفاده کن.", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 8, 4, 4) });
-        var expander = new Expander
-        {
-            Header = $"{title} · {rows.Count:N0} مورد · نمایش بیشتر",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            IsExpanded = false,
-            Margin = new Thickness(0, 3, 0, 8),
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        _conversation.Children.Add(expander);
+        AddExpandableReportSection($"{title} · {rows.Count:N0} مورد", panel);
     }
 
     private async Task<bool> TryHandleResultFollowUpAsync(MoadianDbContext db, string question)
@@ -1808,6 +1775,55 @@ public sealed class AccountingAssistantPage : WorkspacePage
         _conversation.Children.Add(button);
     }
 
+    private void AddExpandableReportSection(string title, UIElement content)
+    {
+        var expanded = false;
+        var contentHost = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(218, 226, 235)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7),
+            Background = Brushes.White,
+            Padding = new Thickness(5),
+            Margin = new Thickness(0, 3, 0, 0),
+            Child = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 340,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            }
+        };
+        var toggle = new Button
+        {
+            Content = $"＋ {title} · نمایش بیشتر",
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 3, 0, 0),
+            Background = new SolidColorBrush(Color.FromRgb(239, 245, 250)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(205, 218, 231)),
+            BorderThickness = new Thickness(1),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = "برای باز یا بسته کردن جزئیات گزارش کلیک کن"
+        };
+        toggle.Click += (_, _) =>
+        {
+            expanded = !expanded;
+            contentHost.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            toggle.Content = expanded ? $"− {title} · نمایش کمتر" : $"＋ {title} · نمایش بیشتر";
+        };
+        var section = new StackPanel
+        {
+            Margin = new Thickness(0, 3, 0, 8),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        section.Children.Add(toggle);
+        section.Children.Add(contentHost);
+        _conversation.Children.Add(section);
+    }
+
     private void AddMessage(string message, bool isUser)
     {
         var bubble = new Border
@@ -1822,7 +1838,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
             Margin = new Thickness(0, 4, 0, 4),
             HorizontalAlignment = isUser ? HorizontalAlignment.Left : HorizontalAlignment.Right,
             MaxWidth = 850,
-            Child = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)), FontSize = 12.5 }
+            Child = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+                Foreground = new SolidColorBrush(Color.FromRgb(43, 57, 74)),
+                FontSize = 12.5
+            }
         };
         _conversation.Children.Add(bubble);
     }
