@@ -63,7 +63,7 @@ public static class AccountingAssistantIntentAnalyzer
 
         var matches = FindPersonMatches(normalized, people ?? []);
         var containsAccountingTask = ContainsAny(normalized, "صورتحساب", "صورت حساب", "فاکتور",
-            "مجموع", "جمع", "مبلغ", "مانده", "پرداخت", "دریافت", "تسویه", "خرید", "فروش");
+            "مجموع", "جمع", "مبلغ", "مانده", "پرداخت", "دریافت", "تسویه", "خرید", "فروش", "چک", "تخصیص", "اختصاص");
 
         // If several candidates exist, ask the user only when their scores are close.
         // Otherwise select the clearly strongest match instead of dropping the result.
@@ -84,10 +84,18 @@ public static class AccountingAssistantIntentAnalyzer
             return new(AccountingAssistantIntentKind.FollowUp, normalized);
 
         if (ContainsAny(normalized, "صورتحساب", "صورت حساب", "فاکتور", "پرداخت",
-                "دریافت", "تخصیص", "مانده", "چک", "خرید", "فروش", "تسویه"))
+                "دریافت", "تخصیص", "اختصاص", "مانده", "چک", "خرید", "فروش", "تسویه"))
             return new(AccountingAssistantIntentKind.AccountingQuestion, normalized);
 
         return new(AccountingAssistantIntentKind.Unknown, normalized);
+    }
+
+    public static bool IsGlobalChecksRequest(string? text)
+    {
+        var normalized = Normalize(text);
+        if (!normalized.Contains("چک", StringComparison.Ordinal)) return false;
+        if (ContainsAny(normalized, "همین شرکت", "این شرکت", "شرکت ", "این شخص", "همین شخص")) return false;
+        return ContainsAny(normalized, "کل", "همه", "تمام", "سراسری", "بدون فیلتر");
     }
 
     public static IReadOnlyList<AccountingAssistantPerson> FindPersonCandidates(

@@ -16,9 +16,30 @@ public sealed class AccountingAssistantPage : WorkspacePage
     private readonly StackPanel _conversation = new() { Margin = new Thickness(18) };
     private readonly TextBox _questionBox = new() { MinHeight = 42, MaxHeight = 110, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10) };
     private readonly Button _sendButton = new() { Content = "ارسال پرسش", MinWidth = 110, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(8, 0, 0, 0) };
-    private string? _pendingQuestion;
-    private Guid? _pendingPersonId;
-    private Guid? _lastPersonId;
+    private readonly AccountingAssistantConversationState _conversationState = new();
+    private string? _pendingQuestion
+    {
+        get => _conversationState.PendingQuestion;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) _conversationState.ClearPending();
+            else _conversationState.SetPending(value, _pendingPersonId);
+        }
+    }
+    private Guid? _pendingPersonId
+    {
+        get => _conversationState.PendingPersonId;
+        set
+        {
+            if (_conversationState.HasPendingQuestion)
+                _conversationState.SetPending(_conversationState.PendingQuestion!, value);
+        }
+    }
+    private Guid? _lastPersonId
+    {
+        get => _conversationState.ActivePersonId;
+        set => _conversationState.SetActivePerson(value);
+    }
     private bool _busy;
 
     public AccountingAssistantPage()
@@ -40,7 +61,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 Children =
                 {
                     new TextBlock { Text = "دستیار اطلاعات حسابداری", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(29, 48, 73)) },
-                    new TextBlock { Text = "نسخه آزمایشی · فقط خواندنی · بدون اتصال به سرویس خارجی", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(86, 105, 126)), Margin = new Thickness(0, 5, 0, 0) },
+                    new TextBlock { Text = KiloApiKeyStore.HasKey ? "مدل Nemotron · پردازش زبانی آنلاین · دسترسی اطلاعات فقط خواندنی" : "نسخه آزمایشی · فقط خواندنی · برای فعال‌سازی مدل، کلید را در تنظیمات حساب وارد کن", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(86, 105, 126)), Margin = new Thickness(0, 5, 0, 0) },
                     new TextBlock { Text = "نمونه: «مجموع مبلغ کل صورتحساب‌های فروش شرکت نمونه، تأییدشده و قطعی را حساب کن»", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(54, 72, 94)) }
                 }
             }
@@ -86,15 +107,27 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (text.Length == 0) return;
         _questionBox.Clear();
         AddMessage(text, true);
-        var combined = string.IsNullOrWhiteSpace(_pendingQuestion) ? text : _pendingQuestion + " " + text;
-        var selectedPersonId = _pendingPersonId;
-        _pendingQuestion = null;
-        _pendingPersonId = null;
-        await ProcessQuestionAsync(combined, selectedPersonId);
+        var pending = _conversationState.TakePending(text);
+        await ProcessQuestionAsync(pending?.Question ?? text, pending?.PersonId);
     }
 
     private async Task ProcessQuestionAsync(string question, Guid? selectedPersonId = null)
     {
+        _conversationState.BeginTurn(question);
+        var contextWasReset = AccountingAssistantConversationState.TryExtractAfterResetCommand(
+            question, out var remainingQuestion);
+        if (contextWasReset)
+        {
+            _conversationState.ClearAll();
+            selectedPersonId = null;
+            question = remainingQuestion;
+            if (string.IsNullOrWhiteSpace(question))
+            {
+                AddMessage("زمینه شرکت قبلی پاک شد. از این به بعد درخواست را بدون محدودیت شرکت یا با نام شرکت جدید بررسی می‌کنم.", false);
+                return;
+            }
+        }
+
         _busy = true;
         _sendButton.IsEnabled = false;
         try
@@ -107,12 +140,71 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(x.Id, x.DisplayName, x.Roles.Select(r => r.Role).ToList())).ToList();
 
+            var interpretedQuestion = question;
             var intent = AccountingAssistantIntentAnalyzer.Analyze(
-                question, people, hasPreviousTopic: _lastPersonId.HasValue);
+                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
+
+            var globalChecksRequest = AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(question) &&
+                !intent.MatchedPersonId.HasValue;
+
+            // The cloud model only clarifies Persian phrasing. It receives the current
+            // question and, when needed, the active person's name; it never receives
+            // database rows and never calculates or executes an accounting operation.
+            if (!globalChecksRequest && !contextWasReset &&
+                intent.Kind is not AccountingAssistantIntentKind.Greeting and not AccountingAssistantIntentKind.LegalQuestion)
+            {
+                var apiKey = KiloApiKeyStore.Read();
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    try
+                    {
+                        var activePersonName = _lastPersonId.HasValue
+                            ? personRows.FirstOrDefault(p => p.Id == _lastPersonId.Value)?.DisplayName
+                            : null;
+                        var normalizedByModel = await new KiloGatewayChatClient()
+                            .NormalizeQuestionAsync(apiKey, question, activePersonName);
+                        if (!string.IsNullOrWhiteSpace(normalizedByModel))
+                        {
+                            interpretedQuestion = normalizedByModel;
+                            intent = AccountingAssistantIntentAnalyzer.Analyze(
+                                interpretedQuestion, people, hasPreviousTopic: _lastPersonId.HasValue);
+                        }
+                    }
+                    catch
+                    {
+                        AddMessage("ارتباط با مدل هوش مصنوعی برقرار نشد؛ پرسش را با قواعد داخلی برنامه بررسی می‌کنم.", false);
+                    }
+                }
+            }
 
             // Keep the selected entity as conversation context across consecutive turns.
             // If a short follow-up is not classified by a keyword, still route it through
             // the accounting parser instead of dropping into a generic fallback.
+            if (globalChecksRequest)
+            {
+                _conversationState.SetScope(AccountingAssistantConversationScope.Global);
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+                _conversationState.SetFilters(new AccountingAssistantConversationFilters());
+                await TryHandleGlobalChecksQuestionAsync(db);
+                return;
+            }
+
+            // If the user names a company but the partial/full name did not match,
+            // do not silently reuse the previous company. Keep the original request
+            // pending so the next message containing only the company name completes it.
+            var normalizedForEntityPrompt = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
+            var explicitlyAsksForCompany = normalizedForEntityPrompt.Contains("شرکت", StringComparison.Ordinal) ||
+                normalizedForEntityPrompt.Contains("مشتری", StringComparison.Ordinal) ||
+                normalizedForEntityPrompt.Contains("تامین کننده", StringComparison.Ordinal);
+            if (!intent.MatchedPersonId.HasValue && explicitlyAsksForCompany &&
+                intent.Kind is AccountingAssistantIntentKind.Unknown or AccountingAssistantIntentKind.AccountingQuestion)
+            {
+                _pendingQuestion = question;
+                _pendingPersonId = null;
+                AddMessage("نام شرکت را به‌طور مطمئن تشخیص ندادم. نام کامل یا بخشی از نام شرکت را جداگانه بفرست تا همین درخواست را برای آن اجرا کنم.", false);
+                return;
+            }
+
             if (intent.Kind == AccountingAssistantIntentKind.Unknown && _lastPersonId.HasValue)
                 intent = intent with { Kind = AccountingAssistantIntentKind.AccountingQuestion };
 
@@ -124,6 +216,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.LegalQuestion)
             {
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Legal);
                 AddMessage("متوجه شدم سؤال درباره قوانین و مقررات سامانه مؤدیان است. زیرساخت تشخیص این نوع سؤال اضافه شده، اما بانک اسناد قانونی هنوز در این نسخه به دستیار متصل نیست. تا زمان بارگذاری و پردازش اسناد معتبر، درباره مهلت‌ها و مقررات پاسخ قطعی نمی‌دهم.", false);
                 return;
             }
@@ -181,6 +274,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 static string FormatAmount(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
                 _lastPersonId = person.Id;
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.PersonOverview);
                 AddMessage(
                     $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال",
                     false);
@@ -191,7 +285,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             if (intent.Kind == AccountingAssistantIntentKind.Unknown)
             {
-                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(question);
+                var normalizedUnknown = AccountingAssistantIntentAnalyzer.Normalize(interpretedQuestion);
                 string clarification;
                 if (normalizedUnknown.Contains("شرکت", StringComparison.Ordinal) ||
                     normalizedUnknown.Contains("مشتری", StringComparison.Ordinal) ||
@@ -219,13 +313,33 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var explicitlyNamesAnotherPerson = people.Any(p =>
                 p.Id != _lastPersonId &&
                 normalizedQuestion.Contains(AccountingAssistantIntentAnalyzer.Normalize(p.DisplayName), StringComparison.Ordinal));
-            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson)
+            if (!contextualPersonId.HasValue && _lastPersonId.HasValue && !explicitlyNamesAnotherPerson &&
+                !AccountingAssistantIntentAnalyzer.IsGlobalChecksRequest(interpretedQuestion))
                 contextualPersonId = _lastPersonId;
 
             if (intent.MatchedPersonId.HasValue)
                 _lastPersonId = intent.MatchedPersonId.Value;
 
-            var parsed = AccountingAssistantQuestionParser.Parse(question, people, contextualPersonId);
+            if (normalizedQuestion.Contains("صورتحساب", StringComparison.Ordinal) ||
+                normalizedQuestion.Contains("فاکتور", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
+            else if (normalizedQuestion.Contains("چک", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Check);
+            else if (normalizedQuestion.Contains("تخصیص", StringComparison.Ordinal) ||
+                     normalizedQuestion.Contains("اختصاص", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Allocation);
+            else if (normalizedQuestion.Contains("پرداخت", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Payment);
+            else if (normalizedQuestion.Contains("دریافت", StringComparison.Ordinal))
+                _conversationState.SetTopic(AccountingAssistantConversationTopic.Receipt);
+
+            if (contextualPersonId.HasValue &&
+                await TryHandleFinancialOperationsQuestionAsync(
+                    db, contextualPersonId.Value, interpretedQuestion,
+                    personRows.FirstOrDefault(p => p.Id == contextualPersonId.Value)?.DisplayName ?? "شخص انتخاب‌شده"))
+                return;
+
+            var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId);
             if (!parsed.IsInvoiceTotalIntent || parsed.Error is not null)
             {
                 _pendingQuestion = null;
@@ -257,6 +371,12 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             _pendingPersonId = null;
             _lastPersonId = parsed.Person.Id;
+            _conversationState.SetScope(AccountingAssistantConversationScope.Person);
+            _conversationState.SetTopic(AccountingAssistantConversationTopic.Invoice);
+            _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                InvoiceDirection: parsed.Direction,
+                Metric: parsed.Metric,
+                InvoiceStatus: parsed.StatusScope));
 
             var invoices = await db.Invoices.AsNoTracking()
                 .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value)
@@ -303,13 +423,174 @@ public sealed class AccountingAssistantPage : WorkspacePage
         }
         catch (Exception ex)
         {
-            AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. جزئیات: " + ex.Message, false);
+            AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. در صورت تکرار، گزارش فنی برنامه را بررسی کن.", false);
         }
         finally
         {
             _busy = false;
             _sendButton.IsEnabled = true;
         }
+    }
+
+
+    private async Task TryHandleGlobalChecksQuestionAsync(MoadianDbContext db)
+    {
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+        var checks = await db.CheckInstruments.AsNoTracking().ToListAsync();
+        if (checks.Count == 0)
+        {
+            AddMessage("در کل اطلاعات شرکت، هیچ چکی ثبت نشده است.", false);
+            return;
+        }
+
+        var issued = checks.Where(x => x.Direction == CheckDirection.Issued).ToList();
+        var received = checks.Where(x => x.Direction == CheckDirection.Received).ToList();
+        string CheckSummary(List<CheckInstrument> rows)
+        {
+            var pending = rows.Where(x => x.Status == CheckStatus.Pending).ToList();
+            var cleared = rows.Where(x => x.Status == CheckStatus.Cleared).ToList();
+            var bounced = rows.Where(x => x.Status == CheckStatus.Bounced).ToList();
+            var cancelled = rows.Where(x => x.Status == CheckStatus.Cancelled).ToList();
+            return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
+        }
+
+        AddMessage($"وضعیت کل چک‌ها در محدوده اطلاعات شرکت فعال\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+        AddMessage("این گزارش سراسری است و به شرکت یا شخص مشخصی محدود نشده است.", false);
+    }
+
+    private async Task<bool> TryHandleFinancialOperationsQuestionAsync(
+        MoadianDbContext db, Guid personId, string question, string personName)
+    {
+        var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
+        var asksChecks = normalized.Contains("چک", StringComparison.Ordinal);
+        var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
+            normalized.Contains("اختصاص", StringComparison.Ordinal);
+        var asksPaymentOrReceipt =
+            normalized.Contains("پرداخت", StringComparison.Ordinal) ||
+            normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal) ||
+            normalized.Contains("عملیات مالی", StringComparison.Ordinal);
+
+        if (!asksChecks && !asksAllocations && !asksPaymentOrReceipt)
+            return false;
+
+        AccessControlContext.Demand(CompanyPermission.ViewFinancialOperations);
+        static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+
+        if (asksChecks)
+        {
+            var checks = await db.CheckInstruments.AsNoTracking()
+                .Where(x => x.PersonId == personId)
+                .ToListAsync();
+            if (checks.Count == 0)
+            {
+                AddMessage($"برای «{personName}» هیچ چکی در برنامه ثبت نشده است.", false);
+                return true;
+            }
+
+            var issued = checks.Where(x => x.Direction == CheckDirection.Issued).ToList();
+            var received = checks.Where(x => x.Direction == CheckDirection.Received).ToList();
+            string CheckSummary(List<CheckInstrument> rows)
+            {
+                var pending = rows.Where(x => x.Status == CheckStatus.Pending).ToList();
+                var cleared = rows.Where(x => x.Status == CheckStatus.Cleared).ToList();
+                var bounced = rows.Where(x => x.Status == CheckStatus.Bounced).ToList();
+                var cancelled = rows.Where(x => x.Status == CheckStatus.Cancelled).ToList();
+                return $"تعداد: {rows.Count:N0} | در جریان: {pending.Count:N0} فقره، {F(pending.Sum(x => x.AmountRial))} ریال | وصول/پاس‌شده: {cleared.Count:N0} فقره، {F(cleared.Sum(x => x.AmountRial))} ریال | برگشتی: {bounced.Count:N0} فقره، {F(bounced.Sum(x => x.AmountRial))} ریال | ابطال‌شده: {cancelled.Count:N0} فقره";
+            }
+
+            AddMessage($"وضعیت چک‌های «{personName}»\nچک‌های صادره:\n{CheckSummary(issued)}\n\nچک‌های دریافتی:\n{CheckSummary(received)}", false);
+            AddMessage("مبالغ چک‌های ابطال‌شده جداگانه گزارش شده‌اند و در جمع چک‌های جاری یا وصول‌شده ادغام نشده‌اند.", false);
+            return true;
+        }
+
+        if (asksAllocations)
+        {
+            var allocations = await db.PaymentAllocations.AsNoTracking()
+                .Include(x => x.FinancialTransaction)
+                .Include(x => x.Invoice)
+                .Where(x => x.Invoice.PersonId == personId)
+                .ToListAsync();
+            if (allocations.Count == 0)
+            {
+                AddMessage($"برای صورتحساب‌های «{personName}» تخصیصی ثبت نشده است.", false);
+                return true;
+            }
+
+            var active = allocations.Where(x => !x.IsFinanciallyReversed).ToList();
+            var confirmed = active.Where(x => x.SystemStatus == AllocationSystemStatus.Confirmed).ToList();
+            var pending = active.Where(x => x.SystemStatus == AllocationSystemStatus.Pending).ToList();
+            var noResponse = active.Where(x => x.SystemStatus == AllocationSystemStatus.NoResponse).ToList();
+            var rejected = active.Where(x => x.SystemStatus == AllocationSystemStatus.Rejected).ToList();
+            var reversed = allocations.Where(x => x.IsFinanciallyReversed).ToList();
+            AddMessage(
+                $"گزارش تخصیص عملیات به صورتحساب‌های «{personName}»\n" +
+                $"تعداد کل تخصیص‌ها: {allocations.Count:N0}\n" +
+                $"تأییدشده: {confirmed.Count:N0} مورد، {F(confirmed.Sum(x => x.AmountRial))} ریال\n" +
+                $"در انتظار واکنش: {pending.Count:N0} مورد، {F(pending.Sum(x => x.AmountRial))} ریال\n" +
+                $"بدون پاسخ: {noResponse.Count:N0} مورد، {F(noResponse.Sum(x => x.AmountRial))} ریال\n" +
+                $"ردشده: {rejected.Count:N0} مورد، {F(rejected.Sum(x => x.AmountRial))} ریال\n" +
+                $"معکوس‌شده: {reversed.Count:N0} مورد، {F(reversed.Sum(x => x.AmountRial))} ریال",
+                false);
+            AddMessage("این گزارش گردش تخصیص‌هاست؛ جمع آن را بدون توجه به وضعیت با مانده داخلی یا مانده تسویه سامانه یکسان ندان.", false);
+            return true;
+        }
+
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
+            normalized.Contains("واریز", StringComparison.Ordinal);
+        if (asksPayment == asksReceipt)
+        {
+            _pendingQuestion = question;
+            _pendingPersonId = personId;
+            AddMessage("منظورت گزارش پرداخت‌های این شخص است یا دریافت‌ها؟", false);
+            AddChoiceButton("پرداخت‌ها");
+            AddChoiceButton("دریافت‌ها");
+            return true;
+        }
+
+        var direction = asksPayment
+            ? FinancialTransactionDirection.Payment
+            : FinancialTransactionDirection.Receipt;
+        var transactions = await db.FinancialTransactions.AsNoTracking()
+            .Include(x => x.Allocations)
+            .Where(x => x.PersonId == personId && x.Direction == direction)
+            .OrderBy(x => x.TransactionDate)
+            .ToListAsync();
+        if (transactions.Count == 0)
+        {
+            AddMessage($"برای «{personName}» هیچ عملیات {(asksPayment ? "پرداخت" : "دریافت")} ثبت نشده است.", false);
+            return true;
+        }
+
+        var total = transactions.Sum(x => (decimal)x.AmountRial);
+        var allocated = transactions.Sum(x => x.Allocations
+            .Where(a => !a.IsFinanciallyReversed && a.SystemStatus != AllocationSystemStatus.Rejected)
+            .Sum(a => (decimal)a.AmountRial));
+        static string MethodTitle(FinancialTransactionMethod method) => method switch
+        {
+            FinancialTransactionMethod.BankTransfer => "انتقال بانکی",
+            FinancialTransactionMethod.Check => "چک",
+            FinancialTransactionMethod.Setoff => "تهاتر",
+            FinancialTransactionMethod.LetterOfCredit => "اعتبار اسنادی",
+            _ => "سایر"
+        };
+        var methods = transactions.GroupBy(x => x.Method)
+            .OrderBy(x => x.Key)
+            .Select(g => $"{MethodTitle(g.Key)}: {F((long)g.Sum(x => (decimal)x.AmountRial))} ریال")
+            .ToList();
+        AddMessage(
+            $"گزارش {(asksPayment ? "پرداخت‌های" : "دریافت‌های")} «{personName}»\n" +
+            $"تعداد عملیات: {transactions.Count:N0}\n" +
+            $"جمع مبلغ: {F((long)total)} ریال\n" +
+            $"مبلغ تخصیص‌یافته/رزروشده: {F((long)allocated)} ریال\n" +
+            $"مبلغ تخصیص‌نیافته: {F(Math.Max(0L, (long)(total - allocated)))} ریال\n" +
+            string.Join("\n", methods),
+            false);
+        AddMessage("مبلغ تخصیص‌یافته شامل تخصیص‌های تأییدشده، در انتظار واکنش و بدون پاسخ است؛ تخصیص ردشده و معکوس‌شده در آن محاسبه نشده است.", false);
+        return true;
     }
 
     private void AddClarificationChoices(AccountingAssistantParseResult parsed)
