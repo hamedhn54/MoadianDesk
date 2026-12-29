@@ -156,7 +156,11 @@ public static class AccountingAssistantIntentAnalyzer
             var identifierMatch = (person.Identifiers ?? [])
                 .Select(value => new string((value ?? string.Empty).Where(char.IsDigit).ToArray()))
                 .Where(value => value.Length is 10 or 11)
-                .Any(value => Regex.IsMatch(normalizedText, $@"(?<!\d){Regex.Escape(value)}(?!\d)"));
+                .Any(value =>
+                {
+                    var spacedDigitsPattern = string.Join(@"\s*", value.Select(character => Regex.Escape(character.ToString())));
+                    return Regex.IsMatch(normalizedText, $@"(?<!\d){spacedDigitsPattern}(?!\d)");
+                });
             if (identifierMatch)
                 scored.Add((person, 1.25));
         }
