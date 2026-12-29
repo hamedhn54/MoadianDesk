@@ -176,12 +176,17 @@ public sealed class AssistantReadOnlyToolPolicy
 
     public bool IsAllowed(string toolName) =>
         !string.IsNullOrWhiteSpace(toolName) &&
-        AllowedPrefixes.Any(prefix => toolName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) &&
+        AllowedPrefixes.Any(prefix => toolName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && toolName.Length > prefix.Length) &&
         !toolName.Contains("delete", StringComparison.OrdinalIgnoreCase) &&
         !toolName.Contains("update", StringComparison.OrdinalIgnoreCase) &&
         !toolName.Contains("create", StringComparison.OrdinalIgnoreCase) &&
         !toolName.Contains("write", StringComparison.OrdinalIgnoreCase) &&
         !toolName.Contains("save", StringComparison.OrdinalIgnoreCase) &&
         !toolName.Contains("void", StringComparison.OrdinalIgnoreCase) &&
-        !toolName.Contains("allocate", StringComparison.OrdinalIgnoreCase);
+        !toolName.Contains("allocate", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("sql", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("command", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("shell", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("script", StringComparison.OrdinalIgnoreCase) &&
+        !toolName.Contains("raw", StringComparison.OrdinalIgnoreCase);
 }
