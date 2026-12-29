@@ -18,9 +18,11 @@ public sealed class CheckManagementPage : WorkspacePage
     private readonly TextBox _actionDate = new() { Width = 125, Height = 34, Margin = new Thickness(4), Padding = new Thickness(8, 5, 8, 5) };
     private readonly TextBlock _message = new() { Margin = new Thickness(4, 8, 4, 0), TextWrapping = TextWrapping.Wrap };
     private List<CheckRow> _rows = [];
+    private readonly Guid? _focusCheckId;
 
-    public CheckManagementPage()
+    public CheckManagementPage(Guid? focusCheckId = null)
     {
+        _focusCheckId = focusCheckId;
         FlowDirection = FlowDirection.RightToLeft;
         BuildLayout();
         _grid.SelectionChanged += (_, _) => UpdateActionDateFromSelection();
@@ -113,6 +115,19 @@ public sealed class CheckManagementPage : WorkspacePage
                 x.AmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR")), FormatDate(x.InstrumentDate),
                 FormatDate(x.DueDate), x.BankName ?? "—", Label(x.Status), x.Status)).ToList();
             ApplyFilter();
+            if (_focusCheckId.HasValue)
+            {
+                var target = _rows.FirstOrDefault(x => x.Id == _focusCheckId.Value);
+                if (target is not null)
+                {
+                    _direction.SelectedIndex = 0;
+                    _status.SelectedIndex = 0;
+                    _search.Clear();
+                    ApplyFilter();
+                    _grid.SelectedItem = target;
+                    _grid.ScrollIntoView(target);
+                }
+            }
             UpdateActionDateFromSelection();
             _message.Text = $"تعداد چک‌های ثبت‌شده: {_rows.Count:N0}";
         }
