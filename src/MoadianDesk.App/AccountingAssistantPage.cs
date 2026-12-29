@@ -575,18 +575,21 @@ public sealed class AccountingAssistantPage : WorkspacePage
             var invoices = await invoiceQuery.ToListAsync();
             var selected = invoices.Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value)).ToList();
 
-            decimal amount = parsed.Metric.Value switch
+            var comparisonSelected = new List<Invoice>();
+            if (parsed.ComparisonRange is { } comparisonRange)
             {
-                AccountingAssistantMetric.InvoiceCount => selected.Count,
-                AccountingAssistantMetric.TotalAmount or AccountingAssistantMetric.AmountBreakdown =>
-                    selected.Sum(x => (decimal)x.TotalAmountRial),
-                AccountingAssistantMetric.BaseAmount => selected.Sum(x => (decimal)x.BaseAmountRial),
-                AccountingAssistantMetric.VatAmount => selected.Sum(x => (decimal)x.VatAmountRial),
-                AccountingAssistantMetric.SystemSettlementBalance => selected.Sum(x =>
-                    (decimal)TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial)),
-                AccountingAssistantMetric.InternalBalance => selected.Sum(x => (decimal)x.InternalBalanceRial),
-                _ => 0m
-            };
+                var comparisonQuery = db.Invoices.AsNoTracking()
+                    .Where(x => x.PersonId == parsed.Person.Id && x.Direction == parsed.Direction.Value);
+                comparisonQuery = comparisonQuery.Where(x => x.IssueDate.HasValue &&
+                    x.IssueDate.Value >= comparisonRange.ComparisonPeriod.FromDate &&
+                    x.IssueDate.Value <= comparisonRange.ComparisonPeriod.ToDate);
+                var comparisonInvoices = await comparisonQuery.ToListAsync();
+                comparisonSelected = comparisonInvoices
+                    .Where(x => AccountingAssistantQuestionParser.MatchesStatus(x, parsed.StatusScope.Value))
+                    .ToList();
+            }
+
+            var amount = CalculateInvoiceMetric(selected, parsed.Metric.Value);
 
             var metricTitle = parsed.Metric.Value switch
             {
@@ -616,6 +619,35 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 ? $"\nبازه شمسی: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
                 : "\nبازه زمانی: کل سوابق";
             AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}{dateDescription}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nنتیجه: {result} {resultUnit}", false);
+            if (parsed.ComparisonRange is { } comparison)
+            {
+                var previousAmount = CalculateInvoiceMetric(comparisonSelected, parsed.Metric.Value);
+                var difference = amount - previousAmount;
+                var changeLabel = difference > 0 ? "افزایش" : difference < 0 ? "کاهش" : "بدون تغییر";
+                var signedDifference = difference > 0 ? "+" + difference.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))
+                    : difference.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+                var percentageText = previousAmount == 0
+                    ? "قابل محاسبه نیست؛ مقدار دوره مقایسه صفر است"
+                    : $"{Math.Abs(difference / previousAmount * 100m).ToString("N1", CultureInfo.GetCultureInfo("fa-IR"))}%";
+                AddMessage(
+                    $"مقایسه دوره‌ای ({comparison.PeriodLabel})\n" +
+                    $"دوره جاری: {FormatJalaliDate(comparison.CurrentPeriod.FromDate)} تا {FormatJalaliDate(comparison.CurrentPeriod.ToDate)} — {amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} {resultUnit}\n" +
+                    $"دوره مقایسه: {FormatJalaliDate(comparison.ComparisonPeriod.FromDate)} تا {FormatJalaliDate(comparison.ComparisonPeriod.ToDate)} — {previousAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} {resultUnit}\n" +
+                    $"تغییر: {changeLabel} {signedDifference} {resultUnit} ({percentageText})",
+                    false);
+                if (parsed.Metric == AccountingAssistantMetric.AmountBreakdown)
+                {
+                    var currentBase = selected.Sum(x => (decimal)x.BaseAmountRial);
+                    var currentVat = selected.Sum(x => (decimal)x.VatAmountRial);
+                    var previousBase = comparisonSelected.Sum(x => (decimal)x.BaseAmountRial);
+                    var previousVat = comparisonSelected.Sum(x => (decimal)x.VatAmountRial);
+                    AddMessage(
+                        $"مقایسه تفکیک مبالغ:\n" +
+                        $"پایه: {currentBase.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال در برابر {previousBase.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال\n" +
+                        $"ارزش افزوده: {currentVat.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال در برابر {previousVat.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال",
+                        false);
+                }
+            }
             if (parsed.Metric == AccountingAssistantMetric.AmountBreakdown)
             {
                 var baseTotal = selected.Sum(x => (decimal)x.BaseAmountRial);
@@ -824,6 +856,20 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return FinancialTransactionMethod.LetterOfCredit;
         return null;
     }
+
+    private static decimal CalculateInvoiceMetric(
+        IReadOnlyCollection<Invoice> invoices, AccountingAssistantMetric metric) => metric switch
+    {
+        AccountingAssistantMetric.InvoiceCount => invoices.Count,
+        AccountingAssistantMetric.TotalAmount or AccountingAssistantMetric.AmountBreakdown =>
+            invoices.Sum(x => (decimal)x.TotalAmountRial),
+        AccountingAssistantMetric.BaseAmount => invoices.Sum(x => (decimal)x.BaseAmountRial),
+        AccountingAssistantMetric.VatAmount => invoices.Sum(x => (decimal)x.VatAmountRial),
+        AccountingAssistantMetric.SystemSettlementBalance => invoices.Sum(x =>
+            (decimal)TaxAmountCalculator.AddProportionalVat(x.SystemSettlementBalanceRial, x.BaseAmountRial, x.VatAmountRial)),
+        AccountingAssistantMetric.InternalBalance => invoices.Sum(x => (decimal)x.InternalBalanceRial),
+        _ => 0m
+    };
 
     private static string FormatJalaliDate(DateOnly date)
     {
