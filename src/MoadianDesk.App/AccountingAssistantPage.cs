@@ -148,22 +148,33 @@ public sealed class AccountingAssistantPage : WorkspacePage
             AccessControlContext.Demand(CompanyPermission.ViewInvoices);
 
             await using var db = MoadianDatabase.CreateContext();
+            // Load only fields required for entity matching and the overview.
+            // Phone numbers, addresses and free-form personal descriptions stay out of this pipeline.
             var personRows = await db.Persons.AsNoTracking()
-                .Include(x => x.Roles)
-                .Include(x => x.Identifiers)
+                .Select(x => new { x.Id, x.DisplayName, x.Kind })
                 .ToListAsync();
+            var roleRows = await db.PersonRoles.AsNoTracking()
+                .Select(x => new { x.PersonId, x.Role })
+                .ToListAsync();
+            var identifierRows = await db.PersonIdentifiers.AsNoTracking()
+                .Select(x => new { x.PersonId, x.NormalizedValue, x.Value })
+                .ToListAsync();
+            var rolesByPerson = roleRows.GroupBy(x => x.PersonId)
+                .ToDictionary(group => group.Key, group => group.Select(x => x.Role).ToList());
+            var identifiersByPerson = identifierRows.GroupBy(x => x.PersonId)
+                .ToDictionary(group => group.Key, group => group.Select(identifier =>
+                    string.IsNullOrWhiteSpace(identifier.NormalizedValue)
+                        ? identifier.Value
+                        : identifier.NormalizedValue)
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList());
             var people = personRows.Select(x =>
                 new AccountingAssistantPerson(
                     x.Id,
                     x.DisplayName,
-                    x.Roles.Select(r => r.Role).ToList(),
-                    x.Identifiers.Select(identifier =>
-                        string.IsNullOrWhiteSpace(identifier.NormalizedValue)
-                            ? identifier.Value
-                            : identifier.NormalizedValue)
-                        .Where(value => !string.IsNullOrWhiteSpace(value))
-                        .Distinct(StringComparer.Ordinal)
-                        .ToList()))
+                    rolesByPerson.GetValueOrDefault(x.Id, []),
+                    identifiersByPerson.GetValueOrDefault(x.Id, [])))
                 .ToList();
 
             var interpretedQuestion = question;
@@ -322,7 +333,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     .ToListAsync();
                 var salesInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Sales).ToList();
                 var purchaseInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Purchase).ToList();
-                var roleNames = person.Roles.Select(x => x.Role switch
+                var personRoles = people.FirstOrDefault(x => x.Id == matchedPersonId)?.Roles ?? [];
+                var roleNames = personRoles.Select(role => role switch
                 {
                     PersonRoleType.Customer => "مشتری",
                     PersonRoleType.Supplier => "تأمین‌کننده",
