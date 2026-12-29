@@ -328,11 +328,19 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     return;
                 }
 
-                var personInvoices = await db.Invoices.AsNoTracking()
+                var invoiceSummaries = await db.Invoices.AsNoTracking()
                     .Where(x => x.PersonId == matchedPersonId)
+                    .GroupBy(x => x.Direction)
+                    .Select(group => new
+                    {
+                        Direction = group.Key,
+                        Count = group.Count(),
+                        TotalAmountRial = group.Sum(x => x.TotalAmountRial)
+                    })
                     .ToListAsync();
-                var salesInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Sales).ToList();
-                var purchaseInvoices = personInvoices.Where(x => x.Direction == InvoiceDirection.Purchase).ToList();
+                var salesSummary = invoiceSummaries.FirstOrDefault(x => x.Direction == InvoiceDirection.Sales);
+                var purchaseSummary = invoiceSummaries.FirstOrDefault(x => x.Direction == InvoiceDirection.Purchase);
+                var totalInvoiceCount = invoiceSummaries.Sum(x => x.Count);
                 var personRoles = people.FirstOrDefault(x => x.Id == matchedPersonId)?.Roles ?? [];
                 var roleNames = personRoles.Select(role => role switch
                 {
@@ -394,7 +402,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 _lastPersonId = person.Id;
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.PersonOverview);
                 AddMessage(
-                    $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {personInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {salesInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesInvoices.Sum(x => x.TotalAmountRial))} ریال\nصورتحساب‌های خرید: {purchaseInvoices.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseInvoices.Sum(x => x.TotalAmountRial))} ریال{financialSummary}",
+                    $"خلاصه پرونده «{person.DisplayName}»\nنوع پرونده: {kindName}\nنقش: {(roleNames.Count == 0 ? "ثبت نشده" : string.Join("، ", roleNames))}\nتعداد کل صورتحساب‌ها: {totalInvoiceCount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nصورتحساب‌های فروش: {(salesSummary?.Count ?? 0).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(salesSummary?.TotalAmountRial ?? 0)} ریال\nصورتحساب‌های خرید: {(purchaseSummary?.Count ?? 0).ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} مورد، جمع مبلغ کل {FormatAmount(purchaseSummary?.TotalAmountRial ?? 0)} ریال{financialSummary}",
                     false);
                 AddMessage("توجه: جمع مبلغ‌های بالا بر اساس همه صورتحساب‌های ثبت‌شده و بدون فیلتر وضعیت است؛ این اعداد به معنی مانده قطعی نیستند.", false);
                 AddMessage("برای ادامه می‌توانی مثلاً بپرسی: «مجموع مبلغ کل صورتحساب‌های فروش این شرکت چقدر است؟» یا «مانده داخلی این شخص را بگو».", false);
