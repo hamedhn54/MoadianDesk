@@ -630,8 +630,18 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     ], 1400);
                     if (!string.IsNullOrWhiteSpace(answer))
                     {
-                        AddMessage(answer.Trim(), false);
-                        answeredByModel = true;
+                        var hasValidSourceCitation = matches
+                            .Select((_, index) => $"[منبع {index + 1}")
+                            .Any(marker => answer.Contains(marker, StringComparison.Ordinal));
+                        if (hasValidSourceCitation)
+                        {
+                            AddMessage(answer.Trim(), false);
+                            answeredByModel = true;
+                        }
+                        else
+                        {
+                            AddMessage("پاسخ مدل ارجاع قابل تطبیق با منابع بازیابی‌شده نداشت؛ برای جلوگیری از نمایش نتیجه حقوقی بدون استناد، فقط متن مستندها را نشان می‌دهم.", false);
+                        }
                     }
                 }
                 catch
