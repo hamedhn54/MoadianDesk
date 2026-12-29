@@ -339,7 +339,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     personRows.FirstOrDefault(p => p.Id == contextualPersonId.Value)?.DisplayName ?? "شخص انتخاب‌شده"))
                 return;
 
-            var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId);
+            var parsed = AccountingAssistantQuestionParser.Parse(interpretedQuestion, people, contextualPersonId, _conversationState.Filters);
             if (parsed.Error is not null)
             {
                 AddMessage(parsed.Prompt, false);
