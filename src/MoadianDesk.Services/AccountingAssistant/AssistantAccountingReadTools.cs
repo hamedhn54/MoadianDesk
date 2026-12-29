@@ -17,7 +17,9 @@ public static class AssistantAccountingReadTools
         new SearchInvoicesTool(),
         new SearchChecksTool(),
         new SearchFinancialOperationsTool(),
-        new SearchAllocationsTool()
+        new SearchAllocationsTool(),
+        new DashboardSummaryTool(),
+        new SearchLegalKnowledgeTool()
     ];
 
     private static string ReadQuery(JsonElement args)
@@ -136,6 +138,74 @@ public static class AssistantAccountingReadTools
                         .Sum(a => (long?)a.AmountRial) ?? 0
                 }).ToListAsync(cancellationToken);
             return Json(new { count = rows.Count, items = rows });
+        }
+    }
+
+    private sealed class DashboardSummaryTool() : ReadTool(new(
+        "get_dashboard_summary", "خلاصه آماری داشبورد شرکت جاری شامل تعداد اشخاص، صورتحساب‌ها، عملیات مالی، تخصیص‌ها و چک‌ها. بدون دریافت ردیف‌های خام.", AssistantReadOnlyArea.Dashboard))
+    {
+        public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            await using var db = MoadianDatabase.CreateContext();
+            var people = await db.Persons.AsNoTracking().CountAsync(cancellationToken);
+            var invoices = await db.Invoices.AsNoTracking().CountAsync(cancellationToken);
+            var transactions = await db.FinancialTransactions.AsNoTracking().CountAsync(cancellationToken);
+            var allocations = await db.PaymentAllocations.AsNoTracking().CountAsync(cancellationToken);
+            var checks = await db.CheckInstruments.AsNoTracking().CountAsync(cancellationToken);
+            var pendingAllocations = await db.PaymentAllocations.AsNoTracking()
+                .CountAsync(x => !x.IsFinanciallyReversed &&
+                    (x.SystemStatus == AllocationSystemStatus.Pending ||
+                     x.SystemStatus == AllocationSystemStatus.NoResponse), cancellationToken);
+            var rejectedAllocations = await db.PaymentAllocations.AsNoTracking()
+                .CountAsync(x => x.SystemStatus == AllocationSystemStatus.Rejected ||
+                    x.IsFinanciallyReversed, cancellationToken);
+            return Json(new
+            {
+                companyScope = "شرکت جاری برنامه",
+                extractedAtUtc = DateTimeOffset.UtcNow,
+                peopleCount = people,
+                invoiceCount = invoices,
+                financialOperationCount = transactions,
+                allocationCount = allocations,
+                checkCount = checks,
+                pendingOrNoResponseAllocationCount = pendingAllocations,
+                rejectedOrReversedAllocationCount = rejectedAllocations
+            });
+        }
+    }
+
+    private sealed class SearchLegalKnowledgeTool() : ReadTool(new(
+        "search_legal_documents", "جست‌وجوی متن و گزیده اسناد قانونی واردشده در پایگاه دانش محلی. ورودی: query و limit. برای مدل آنلاین، ارسال گزیده‌ها فقط در صورت فعال بودن اجازه صریح کاربر مجاز است.", AssistantReadOnlyArea.LegalKnowledge))
+    {
+        public override async Task<string> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var query = ReadQuery(arguments);
+            if (query.Length < 3) return Json(new { error = "برای جست‌وجوی سند قانونی، موضوع یا عبارت دقیق‌تری وارد کن." });
+            var settings = AssistantModelSettingsStore.Read();
+            if (settings.Mode == AssistantModelMode.Online && !LegalKnowledgeBasePrivacySettings.AllowOnlineSynthesis)
+                return Json(new
+                {
+                    blocked = true,
+                    message = "ارسال گزیده اسناد به مدل آنلاین مجاز نشده است. می‌توانی این گزینه را در منابع قوانین و مقررات فعال کنی یا از مدل محلی استفاده کنی."
+                });
+
+            var service = new LegalKnowledgeBaseService();
+            var matches = await service.SearchAsync(query, Math.Clamp(ReadLimit(arguments), 1, 6), cancellationToken);
+            return Json(new
+            {
+                count = matches.Count,
+                items = matches.Select(match => new
+                {
+                    document = match.Document.Title,
+                    authority = match.Document.Authority,
+                    referenceNumber = match.Document.ReferenceNumber,
+                    issueDate = match.Document.IssueDateLabel,
+                    validity = match.Document.Validity.ToString(),
+                    location = match.Location,
+                    excerpt = match.Text.Length > 1800 ? match.Text[..1800] : match.Text,
+                    relevance = Math.Round(match.Score, 3)
+                })
+            });
         }
     }
 
