@@ -649,7 +649,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         {
             AddMessage("دسترسی لازم برای مشاهده اشخاص و صورتحساب‌ها وجود ندارد: " + ex.Message, false);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             AddMessage("محاسبه انجام نشد. برای جلوگیری از اعلام عدد نادرست، نتیجه‌ای نمایش داده نشد. در صورت تکرار، گزارش فنی برنامه را بررسی کن.", false);
         }
