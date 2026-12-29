@@ -160,6 +160,14 @@ public static class AccountingAssistantQuestionParser
                 [person], person, null, metric, status);
 
         var comparisonRange = PersianDateRangeParser.ParseComparison(question);
+        if (comparisonRange is null &&
+            PersianDateRangeParser.ContainsComparisonIntent(question) &&
+            PersianDateRangeParser.ContainsDateFilter(question))
+        {
+            return Result(true, AccountingAssistantClarification.None,
+                "این نوع مقایسه را به‌صورت خودکار تشخیص ندادم. فعلاً مقایسه «ماه جاری با ماه قبل»، «فصل جاری با فصل قبل» و «سال جاری با سال گذشته» پشتیبانی می‌شود. برای دو بازه دیگر، تاریخ شروع و پایان هر دو دوره را مشخص کن.",
+                [person], person, direction, metric, status, "بازه مقایسه پشتیبانی نمی‌شود.");
+        }
         AccountingAssistantDateRange? dateRange = comparisonRange?.CurrentPeriod;
         var clearsDateFilter = ContainsAny(normalized, "کل سوابق", "همه تاریخ ها", "همه تاریخ‌ها",
             "بدون محدودیت زمانی", "بدون فیلتر زمانی", "از ابتدا");
