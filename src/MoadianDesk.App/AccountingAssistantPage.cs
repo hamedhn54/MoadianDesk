@@ -586,13 +586,23 @@ public sealed class AccountingAssistantPage : WorkspacePage
                             invoice.IsRejected ? "ردشده" :
                             invoice.IsAwaitingResponse ? "در انتظار واکنش" :
                             invoice.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر وضعیت‌ها";
-                        return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {invoice.TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
+                        var detailAmount = parsed.Metric.Value switch
+                        {
+                            AccountingAssistantMetric.TotalAmount => (decimal)invoice.TotalAmountRial,
+                            AccountingAssistantMetric.BaseAmount => (decimal)invoice.BaseAmountRial,
+                            AccountingAssistantMetric.VatAmount => (decimal)invoice.VatAmountRial,
+                            AccountingAssistantMetric.SystemSettlementBalance => (decimal)TaxAmountCalculator.AddProportionalVat(
+                                invoice.SystemSettlementBalanceRial, invoice.BaseAmountRial, invoice.VatAmountRial),
+                            AccountingAssistantMetric.InternalBalance => (decimal)invoice.InternalBalanceRial,
+                            _ => 0m
+                        };
+                        return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {detailAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
                     })
                     .ToList();
                 AddMessage(
                     detailRows.Count == 0
                         ? "برای فیلترهای انتخاب‌شده رکوردی جهت نمایش جزئیات وجود ندارد."
-                        : "جزئیات صورتحساب‌های منطبق (حداکثر ۱۰ مورد، جدیدترین ابتدا):\n" +
+                        : $"جزئیات صورتحساب‌های منطبق بر شاخص «{metricTitle}» (حداکثر ۱۰ مورد، جدیدترین ابتدا):\n" +
                           string.Join("\n", detailRows) +
                           (selected.Count > detailRows.Count
                               ? $"\nبرای مشاهده همه موارد، فیلتر تاریخ یا وضعیت را محدودتر کن. تعداد کل منطبق: {selected.Count:N0}"
