@@ -835,9 +835,14 @@ public sealed class AccountingAssistantPage : WorkspacePage
             return;
         }
 
-        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal);
+        var asksPayment = normalized.Contains("پرداخت", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Payment &&
+             !normalized.Contains("دریافت", StringComparison.Ordinal) &&
+             !normalized.Contains("واریز", StringComparison.Ordinal));
         var asksReceipt = normalized.Contains("دریافت", StringComparison.Ordinal) ||
-            normalized.Contains("واریز", StringComparison.Ordinal);
+            normalized.Contains("واریز", StringComparison.Ordinal) ||
+            (previousTopic == AccountingAssistantConversationTopic.Receipt &&
+             !normalized.Contains("پرداخت", StringComparison.Ordinal));
         var asksAllOperations = normalized.Contains("عملیات مالی", StringComparison.Ordinal) ||
             (asksPayment && asksReceipt);
 
@@ -864,7 +869,6 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (dateRange is { } transactionRange)
             transactionQuery = transactionQuery.Where(x =>
                 x.TransactionDate >= transactionRange.FromDate && x.TransactionDate <= transactionRange.ToDate);
-        var methodFilter = ParseFinancialTransactionMethod(normalized);
         if (methodFilter.HasValue)
             transactionQuery = transactionQuery.Where(x => x.Method == methodFilter.Value);
 
@@ -987,14 +991,31 @@ public sealed class AccountingAssistantPage : WorkspacePage
         MoadianDbContext db, Guid personId, string question, string personName)
     {
         var normalized = AccountingAssistantIntentAnalyzer.Normalize(question);
-        var asksChecks = AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalized);
+        var hasExplicitDateFilter = PersianDateRangeParser.ContainsDateFilter(question);
+        var clearsDateFilter = normalized.Contains("کل سوابق", StringComparison.Ordinal) ||
+            normalized.Contains("همه تاریخ ها", StringComparison.Ordinal) ||
+            normalized.Contains("بدون محدودیت زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("بدون فیلتر زمانی", StringComparison.Ordinal) ||
+            normalized.Contains("از ابتدا", StringComparison.Ordinal);
+        var methodFilter = ParseFinancialTransactionMethod(normalized);
+        var previousTopic = _conversationState.Topic;
+        var isCheckDateFollowUp = previousTopic == AccountingAssistantConversationTopic.Check &&
+            (hasExplicitDateFilter || clearsDateFilter);
+        var isAllocationFollowUp = previousTopic == AccountingAssistantConversationTopic.Allocation &&
+            (hasExplicitDateFilter || clearsDateFilter);
+        var isTransactionFollowUp = previousTopic is AccountingAssistantConversationTopic.Payment or
+            AccountingAssistantConversationTopic.Receipt &&
+            (hasExplicitDateFilter || clearsDateFilter || methodFilter.HasValue);
+
+        var asksChecks = AccountingAssistantIntentAnalyzer.IsCheckRegisterQuestion(normalized) || isCheckDateFollowUp;
         var asksAllocations = normalized.Contains("تخصیص", StringComparison.Ordinal) ||
-            normalized.Contains("اختصاص", StringComparison.Ordinal);
+            normalized.Contains("اختصاص", StringComparison.Ordinal) || isAllocationFollowUp;
         var asksPaymentOrReceipt =
             normalized.Contains("پرداخت", StringComparison.Ordinal) ||
             normalized.Contains("دریافت", StringComparison.Ordinal) ||
             normalized.Contains("واریز", StringComparison.Ordinal) ||
-            normalized.Contains("عملیات مالی", StringComparison.Ordinal);
+            normalized.Contains("عملیات مالی", StringComparison.Ordinal) ||
+            isTransactionFollowUp;
 
         if (!asksChecks && !asksAllocations && !asksPaymentOrReceipt)
             return false;
@@ -1003,7 +1024,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         static string F(long value) => value.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 
         AccountingAssistantDateRange? dateRange = null;
-        if (PersianDateRangeParser.ContainsDateFilter(question))
+        if (hasExplicitDateFilter)
         {
             dateRange = PersianDateRangeParser.Parse(question);
             if (dateRange is null)
@@ -1012,6 +1033,16 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 return true;
             }
         }
+        else if (!clearsDateFilter && _conversationState.Filters.FromDate is DateOnly previousFrom &&
+                 _conversationState.Filters.ToDate is DateOnly previousTo)
+        {
+            dateRange = new AccountingAssistantDateRange(previousFrom, previousTo);
+        }
+
+        void SaveFinancialFilters() =>
+            _conversationState.SetFilters(new AccountingAssistantConversationFilters(
+                FromDate: dateRange?.FromDate,
+                ToDate: dateRange?.ToDate));
 
         if (asksChecks)
         {
