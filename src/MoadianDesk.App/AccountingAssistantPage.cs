@@ -1505,7 +1505,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             : normalized.Contains("مورد سوم", StringComparison.Ordinal) || normalized.Contains("سومی", StringComparison.Ordinal) ? 3
             : normalized.Contains("مورد چهارم", StringComparison.Ordinal) ? 4
             : normalized.Contains("مورد پنجم", StringComparison.Ordinal) ? 5 : 0;
-        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : ids;
+        var selectedIds = ordinal > 0 && ordinal <= ids.Length ? new[] { ids[ordinal - 1] } : ids.Take(25).ToArray();
         var lines = new List<string>();
         var captured = _conversationState.LastResultCapturedAt;
         var refreshedAt = DateTimeOffset.UtcNow;
@@ -1555,7 +1555,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             string.Join("\n", lines) +
             $"\nزمان گزارش اولیه: {captured?.ToLocalTime():yyyy/MM/dd HH:mm} | بازبینی فعلی: {refreshedAt.ToLocalTime():yyyy/MM/dd HH:mm}", false);
         if (ids.Length > lines.Count)
-            AddMessage($"برای دیدن همه {ids.Length:N0} رکورد، عبارت «همه موارد» یا «جزئیات همه» را بفرست. برای انتخاب ردیف مشخص، مثلاً «مورد دوم» را بپرس.", false);
+            AddMessage($"در این مرحله ۲۵ ردیف اول از {ids.Length:N0} رکورد بازیابی شد. برای انتخاب ردیف مشخص، مثلاً «مورد دوم» را بپرس؛ برای گزارش طولانی‌تر فیلتر تاریخ یا وضعیت را محدود کن.", false);
         return true;
     }
 
