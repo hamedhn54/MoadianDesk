@@ -72,5 +72,32 @@ public sealed class AccountingAssistantConversationStateTests
         Assert.Equal(new AccountingAssistantConversationFilters(), state.Filters);
         Assert.Null(state.LastActivityAt);
     }
+    [Fact]
+    public void LastResult_PreservesStableIdsAndKindForFollowUps()
+    {
+        var state = new AccountingAssistantConversationState();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+
+        state.SetLastResult(AccountingAssistantResultKind.Check, [first, second, first]);
+
+        Assert.Equal(AccountingAssistantResultKind.Check, state.LastResultKind);
+        Assert.Equal(new[] { first, second }, state.LastResultIds);
+        Assert.NotNull(state.LastResultCapturedAt);
+    }
+
+    [Fact]
+    public void ClearAll_AlsoClearsLastReportResult()
+    {
+        var state = new AccountingAssistantConversationState();
+        state.SetLastResult(AccountingAssistantResultKind.Transaction, [Guid.NewGuid()]);
+
+        state.ClearAll();
+
+        Assert.Equal(AccountingAssistantResultKind.None, state.LastResultKind);
+        Assert.Empty(state.LastResultIds);
+        Assert.Null(state.LastResultCapturedAt);
+    }
+
 }
 
