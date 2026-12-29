@@ -999,10 +999,10 @@ public partial class MainWindow : Window
 
 
 
-    private void OpenCheckManagement(Guid? focusCheckId = null)
+    private void OpenCheckManagement(Guid focusCheckId)
     {
         Demand(CompanyPermission.ManageChecks);
-        var key = focusCheckId.HasValue ? $"check-{focusCheckId.Value:N}" : "checks";
+        var key = $"check-{focusCheckId:N}";
         OpenTab("سوابق عملیات و چک‌ها", key,
             new FinancialTransactionsWindow(FinancialTransactionDirection.Payment, focusCheckId, focusCheck: true));
     }
