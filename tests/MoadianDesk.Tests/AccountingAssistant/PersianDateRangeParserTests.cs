@@ -1,0 +1,66 @@
+using System.Globalization;
+using MoadianDesk.Services.AccountingAssistant;
+using Xunit;
+
+namespace MoadianDesk.Tests.AccountingAssistant;
+
+public sealed class PersianDateRangeParserTests
+{
+    private static readonly PersianCalendar Calendar = new();
+
+    [Fact]
+    public void Parses_explicit_Jalali_date_range_to_stored_Gregorian_dates()
+    {
+        var result = PersianDateRangeParser.Parse("از ۱۴۰۵/۰۱/۰۱ تا ۱۴۰۵/۰۱/۳۱");
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 1, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 1, 31, 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
+    public void Parses_named_month_with_explicit_year()
+    {
+        var result = PersianDateRangeParser.Parse("صورتحساب‌های فروردین ۱۴۰۵");
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 1, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 1, 31, 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
+    public void Parses_quarter_with_explicit_year()
+    {
+        var result = PersianDateRangeParser.Parse("فصل دوم سال ۱۴۰۵");
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 4, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1405, 6, 31, 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
+    public void Parses_previous_month_using_supplied_reference_date()
+    {
+        var reference = Calendar.ToDateTime(1405, 1, 10, 12, 0, 0, 0);
+        var result = PersianDateRangeParser.Parse("ماه قبل", reference);
+
+        Assert.NotNull(result);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, 1, 0, 0, 0, 0)), result!.FromDate);
+        Assert.Equal(DateOnly.FromDateTime(Calendar.ToDateTime(1404, 12, 29, 0, 0, 0, 0)), result.ToDate);
+    }
+
+    [Fact]
+    public void Invalid_or_reversed_explicit_range_is_not_silently_accepted()
+    {
+        Assert.Null(PersianDateRangeParser.Parse("از ۱۴۰۵/۰۲/۰۱ تا ۱۴۰۵/۰۱/۰۱"));
+        Assert.Null(PersianDateRangeParser.Parse("از ۱۴۰۵/۱۳/۰۱ تا ۱۴۰۵/۱۳/۰۲"));
+    }
+
+    [Fact]
+    public void Detects_date_filter_intent_without_guessing_an_unparseable_range()
+    {
+        Assert.True(PersianDateRangeParser.ContainsDateFilter("گزارش در ماه قبل"));
+        Assert.Null(PersianDateRangeParser.Parse("گزارش در ماه نامشخص"));
+        Assert.False(PersianDateRangeParser.ContainsDateFilter("گزارش صورتحساب‌های فروش"));
+    }
+}
