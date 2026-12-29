@@ -522,6 +522,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             decimal amount = parsed.Metric.Value switch
             {
+                AccountingAssistantMetric.InvoiceCount => selected.Count,
                 AccountingAssistantMetric.TotalAmount or AccountingAssistantMetric.AmountBreakdown =>
                     selected.Sum(x => (decimal)x.TotalAmountRial),
                 AccountingAssistantMetric.BaseAmount => selected.Sum(x => (decimal)x.BaseAmountRial),
@@ -534,6 +535,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
 
             var metricTitle = parsed.Metric.Value switch
             {
+                AccountingAssistantMetric.InvoiceCount => "تعداد صورتحساب‌ها",
                 AccountingAssistantMetric.TotalAmount => "مبلغ کل صورتحساب‌ها",
                 AccountingAssistantMetric.AmountBreakdown => "تفکیک مبلغ پایه و مالیات بر ارزش افزوده",
                 AccountingAssistantMetric.BaseAmount => "مبلغ پایه کالا و خدمات",
@@ -554,10 +556,11 @@ public sealed class AccountingAssistantPage : WorkspacePage
             };
             var directionTitle = parsed.Direction == InvoiceDirection.Sales ? "فروش" : "خرید";
             var result = amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
+            var resultUnit = parsed.Metric == AccountingAssistantMetric.InvoiceCount ? "فقره" : "ریال";
             var dateDescription = parsed.DateRange is { } selectedRange
                 ? $"\nبازه شمسی: {FormatJalaliDate(selectedRange.FromDate)} تا {FormatJalaliDate(selectedRange.ToDate)}"
                 : "\nبازه زمانی: کل سوابق";
-            AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}{dateDescription}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nجمع: {result} ریال", false);
+            AddMessage($"نتیجه محاسبه\nشخص: {parsed.Person.DisplayName}\nجهت: صورتحساب‌های {directionTitle}\nشاخص: {metricTitle}\nوضعیت: {statusTitle}{dateDescription}\nتعداد صورتحساب: {selected.Count.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))}\nنتیجه: {result} {resultUnit}", false);
             if (parsed.Metric == AccountingAssistantMetric.AmountBreakdown)
             {
                 var baseTotal = selected.Sum(x => (decimal)x.BaseAmountRial);
@@ -598,6 +601,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                             invoice.IsEligibleForDefinitiveBalance ? "قطعی" : "سایر وضعیت‌ها";
                         var detailAmount = parsed.Metric.Value switch
                         {
+                            AccountingAssistantMetric.InvoiceCount => 1m,
                             AccountingAssistantMetric.TotalAmount => (decimal)invoice.TotalAmountRial,
                             AccountingAssistantMetric.BaseAmount => (decimal)invoice.BaseAmountRial,
                             AccountingAssistantMetric.VatAmount => (decimal)invoice.VatAmountRial,
@@ -606,6 +610,8 @@ public sealed class AccountingAssistantPage : WorkspacePage
                             AccountingAssistantMetric.InternalBalance => (decimal)invoice.InternalBalanceRial,
                             _ => 0m
                         };
+                        if (parsed.Metric == AccountingAssistantMetric.InvoiceCount)
+                            return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {status}";
                         if (parsed.Metric == AccountingAssistantMetric.AmountBreakdown)
                             return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | پایه: {invoice.BaseAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} | ارزش افزوده: {invoice.VatAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} | کل: {invoice.TotalAmountRial.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
                         return $"{index + 1}. {invoice.TaxInvoiceNumber} | {issueDate} | {detailAmount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"))} ریال | {status}";
@@ -1162,7 +1168,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
     {
         IEnumerable<string> choices = parsed.Clarification switch
         {
-            AccountingAssistantClarification.Metric => ["مبلغ کل صورتحساب", "تفکیک مبلغ پایه و ارزش افزوده", "مبلغ پایه کالا و خدمات", "مبلغ مالیات بر ارزش افزوده", "مانده تسویه سامانه", "مانده داخلی ثبت‌شده"],
+            AccountingAssistantClarification.Metric => ["تعداد صورتحساب‌ها", "مبلغ کل صورتحساب", "تفکیک مبلغ پایه و ارزش افزوده", "مبلغ پایه کالا و خدمات", "مبلغ مالیات بر ارزش افزوده", "مانده تسویه سامانه", "مانده داخلی ثبت‌شده"],
             AccountingAssistantClarification.Status => ["تأییدشده و قطعی", "در انتظار واکنش", "ردشده", "باطل‌شده", "سایر تأییدنشده", "همه وضعیت‌ها"],
             AccountingAssistantClarification.Direction => ["فروش", "خرید"],
             _ => []
