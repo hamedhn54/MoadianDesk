@@ -131,6 +131,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
         if (contextWasReset)
         {
             _conversationState.ClearAll();
+            _lastPersonId = null;
             selectedPersonId = null;
             question = remainingQuestion;
             if (string.IsNullOrWhiteSpace(question))
@@ -223,6 +224,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
             // the accounting parser instead of dropping into a generic fallback.
             if (globalFinancialRequest)
             {
+                _lastPersonId = null;
                 _conversationState.SetScope(AccountingAssistantConversationScope.Global);
                 _conversationState.SetFilters(new AccountingAssistantConversationFilters());
                 var normalizedGlobal = AccountingAssistantIntentAnalyzer.Normalize(question);
@@ -257,6 +259,7 @@ public sealed class AccountingAssistantPage : WorkspacePage
                 AccountingAssistantIntentAnalyzer.ContainsSensitiveIdentifier(interpretedQuestion))
             {
                 _conversationState.ClearEntityContext();
+                _lastPersonId = null;
                 _conversationState.ClearFilters();
                 _conversationState.SetTopic(AccountingAssistantConversationTopic.None);
                 _pendingQuestion = question;
