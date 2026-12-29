@@ -96,6 +96,15 @@ public sealed class AccountingAssistantPage : WorkspacePage
             }
         };
         modelSettingsRow.Children.Add(_modelModeSelector);
+        var localModelSettingsButton = new Button
+        {
+            Content = "تنظیم مدل محلی",
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        localModelSettingsButton.Click += (_, _) =>
+            new AssistantLocalModelSettingsWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+        modelSettingsRow.Children.Add(localModelSettingsButton);
         DockPanel.SetDock(modelSettingsRow, Dock.Top);
         root.Children.Add(modelSettingsRow);
 
