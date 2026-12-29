@@ -1630,7 +1630,9 @@ public sealed class AccountingAssistantPage : WorkspacePage
                     lines.Add($"{lines.Count + 1}. چک {x.CheckNumber} | {(x.Direction == CheckDirection.Issued ? "صادره" : "دریافتی")} | {x.Person.DisplayName} | {x.AmountRial:N0} ریال | صدور: {FormatJalaliDate(x.InstrumentDate)} | سررسید: {FormatJalaliDate(x.DueDate)} | بانک: {x.BankName ?? "ثبت نشده"} | وضعیت: {x.Status}");
                 break;
             case AccountingAssistantResultKind.Allocation:
-                AccessControlContext.Demand(CompanyPermission.ViewAllocations);
+                var session = AccessControlContext.Current;
+                if (session is not null && !session.HasPermission(CompanyPermission.ViewAllocations) && !session.HasPermission(CompanyPermission.ManageAllocations))
+                    throw new UnauthorizedAccessException("دسترسی مشاهده تخصیص‌ها فعال نیست.");
                 var allocations = await db.PaymentAllocations.AsNoTracking().Include(x => x.Invoice)
                     .Include(x => x.FinancialTransaction).ThenInclude(x => x.Person)
                     .Where(x => selectedIds.Contains(x.Id)).ToListAsync();
