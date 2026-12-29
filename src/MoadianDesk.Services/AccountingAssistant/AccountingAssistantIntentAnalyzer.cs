@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoadianDesk.Core.Entities;
 
 namespace MoadianDesk.Services.AccountingAssistant;
@@ -125,14 +126,21 @@ public static class AccountingAssistantIntentAnalyzer
         foreach (var person in people)
         {
             var name = Normalize(person.DisplayName);
-            if (name.Length < 2) continue;
-
-            if (normalizedText.Equals(name, StringComparison.Ordinal) ||
-                normalizedText.Contains(name, StringComparison.Ordinal) ||
-                name.Contains(normalizedText, StringComparison.Ordinal))
+            if (name.Length >= 2 &&
+                (normalizedText.Equals(name, StringComparison.Ordinal) ||
+                 normalizedText.Contains(name, StringComparison.Ordinal) ||
+                 name.Contains(normalizedText, StringComparison.Ordinal)))
             {
                 scored.Add((person, 1.0));
+                continue;
             }
+
+            var identifierMatch = (person.Identifiers ?? [])
+                .Select(value => new string((value ?? string.Empty).Where(char.IsDigit).ToArray()))
+                .Where(value => value.Length is 10 or 11)
+                .Any(value => Regex.IsMatch(normalizedText, $@"(?<!\d){Regex.Escape(value)}(?!\d)"));
+            if (identifierMatch)
+                scored.Add((person, 1.1));
         }
 
         return scored.OrderBy(x => x.Person.DisplayName, StringComparer.Ordinal).ToList();
